@@ -34,9 +34,14 @@ export default class FeatureModel extends foundry.abstract.TypeDataModel {
       demiurges: new fields.ArrayField(new fields.StringField({ required: true, blank: false })),
       /** Кто создал элемент (id пользователя). */
       author: new fields.StringField({ required: true, blank: true, initial: "" }),
-      /** Кто видит: all — все; gm — мастер, автор и демиурги; some — ещё users. */
+      /** Когда создан (мс), для сортировки «сначала новые» (1.1). У старых элементов пусто. */
+      created: new fields.NumberField({ required: false, nullable: true, integer: true, initial: null }),
+      /**
+       * Кто видит: all — как у типа (у типа без видимости — все); gm — мастер, автор и демиурги;
+       * some — ещё users; open — все, даже если тип скрыт (1.1).
+       */
       visibility: new fields.SchemaField({
-        mode: new fields.StringField({ required: true, initial: "all", choices: ["all", "gm", "some"] }),
+        mode: new fields.StringField({ required: true, initial: "all", choices: ["all", "gm", "some", "open"] }),
         users: new fields.ArrayField(new fields.StringField({ required: true, blank: false }))
       }),
       statuses: new fields.ArrayField(statusSchema()),

@@ -136,6 +136,22 @@ function audit(selector) {
       await ev(m => window.art.studio.openTypeForm({ zones: "area", marks: "object", lines: "line" }[m]), mode);
       await look(`окно ${mode}, новый тип${tag}`, "#artarius-ui > .art-left");
       await ev(() => { window.art.studio.typeForm = null; window.art.studio.changed("ui"); });
+      // 1.1: правка типа с «Кто видит» по игрокам и галочкой «применить и к …», меню порядка плиток.
+      await ev(async m => {
+        const s = window.art.studio;
+        const kind = { zones: "area", marks: "object", lines: "line" }[m];
+        const st = [...s.states.values()].find(x => x.system.kind === kind);
+        if ( st ) { s.setField(st.id, "labelScale", 2.2); await s.flush(); }
+        const type = st ? s.typeById(st.system.typeId) : s.typesOf(kind)[0];
+        s.openTypeForm(kind, type.id);
+        s.setTypeVisMode("some");
+        s.typeForm.labelScale = "1.6";
+        s.changed("ui");
+      }, mode);
+      await look(`окно ${mode}, правка типа${tag}`, "#artarius-ui > .art-left");
+      await ev(m => { const s = window.art.studio; s.typeForm = null; s.toggleSortMenu({ zones: "area", marks: "object", lines: "line" }[m]); }, mode);
+      await look(`окно ${mode}, порядок плиток${tag}`, "#artarius-ui > .art-left");
+      await ev(() => { window.art.studio.sortMenu = null; window.art.studio.changed("ui"); });
       // Выбор аспекта в форме нового элемента.
       await ev(m => window.art.studio.toggleAspectPick({ slot: { zones: "zone", marks: "mark", lines: "line" }[m] }), mode);
       await look(`окно ${mode}, выбор аспекта${tag}`, "#artarius-ui > .art-left");
@@ -144,7 +160,14 @@ function audit(selector) {
     }
     await ev(() => window.art.studio.setMode("select"));
     await ev(() => window.art.studio.toggleLayers(true));
-    for ( const id of ["terrain", "@coast", "@heights"] ) {
+    // 1.1: свой слой в группе «Метки и подписи».
+    const viewLayer = await ev(async () => {
+      const s = window.art.studio;
+      let l = s.layers.find(x => x.folder === "@view:objects");
+      if ( !l ) { s.newInFolder("layer", "@view:objects"); s.layerForm.name = "Города и крепости"; await s.saveLayerForm(); l = s.layers.find(x => x.folder === "@view:objects"); }
+      return l.id;
+    });
+    for ( const id of ["terrain", "@coast", "@heights", viewLayer] ) {
       await ev(id => window.art.studio.pickLayer(id), id);
       await look(`окно «Слои» ${id}${tag}`, "#artarius-ui > .art-layerwin");
     }
@@ -160,8 +183,16 @@ function audit(selector) {
     await ev(() => { const s = window.art.studio; s.aspectPick = null; s.newAspect("", "status"); s.aspectForm.icon = "modules/artarius/assets/icons/castle.svg"; s.changed("ui"); });
     await look(`окно «Статусы и аспекты», новый статус${tag}`, "#artarius-ui > .art-aspectwin");
     await ev(() => window.art.studio.toggleAspects(false));
-    // Карточка гекса: раскрытая строка и правка метки.
-    const mid = await ev(() => { const s = window.art.studio; s.setTool("select", { toggle: false }); s.inspect([3, 3]); s.openDetails(); return s.contents().marks[0].id; });
+    // Карточка гекса: раскрытая строка и правка метки. 1.1: на гексе несколько меток — ручка и стрелки порядка.
+    const mid = await ev(async () => {
+      const s = window.art.studio;
+      if ( s.states.size && [...s.states.values()].filter(x => x.system.kind === "object").length < 3 ) {
+        s.setTool("mark", { toggle: false });
+        await s.placeMarks([[3, 3]]);
+        await s.placeMarks([[3, 3]]);
+      }
+      s.setTool("select", { toggle: false }); s.inspect([3, 3]); s.openDetails(); return s.contents().marks[0].id;
+    });
     await ev(id => window.art.studio.openItem?.(id), mid);
     await look(`карточка гекса${tag}`, "#artarius-ui > .art-right");
     await page.locator(`#artarius-ui [data-action="editItem"][data-id="${mid}"]`).click();

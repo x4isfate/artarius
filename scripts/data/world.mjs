@@ -32,6 +32,9 @@ export function lineLayerOf(state, types) {
   return types.find(t => t.id === state.system?.typeId)?.layerId ?? "";
 }
 
+/** Слой метки (1.1): свой, иначе слой типа, иначе пусто — метка прячется только переключателем «Метки». */
+export const markLayerOf = lineLayerOf;
+
 export function layerById(layers, id) {
   return layers.find(l => l.id === id) ?? STARTER_LAYERS.find(l => l.id === id) ?? { id, name: id, exclusive: false };
 }

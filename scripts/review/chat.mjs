@@ -21,6 +21,7 @@ function ctxFor(scene) {
   const atlas = getAtlas(scene);
   const types = getTypes(atlas), layers = getLayers(atlas);
   return {
+    types,
     t: (k, d) => (d ? F(k, d) : L(k)),
     typeName: id => types.find(x => x.id === id)?.name ?? id,
     layerName: id => layers.find(x => x.id === id)?.name ?? id
@@ -30,7 +31,7 @@ function ctxFor(scene) {
 /** Строки правок; скрытые метки не попадают в общее сообщение. */
 function lines(ops, base, scene, { hideHidden = true } = {}) {
   const ctx = ctxFor(scene);
-  const visible = ops.filter(op => !hideHidden || (!isHidden(op.state) && !isHidden(base.get(op.id))));
+  const visible = ops.filter(op => !hideHidden || (!isHidden(op.state, ctx.types) && !isHidden(base.get(op.id), ctx.types)));
   const out = visible.slice(0, MAX_LINES).map(op => `<li>${esc(describeOp(op, base, ctx))}</li>`);
   if ( visible.length > MAX_LINES ) out.push(`<li>${esc(F("ART.Chat.more", { n: visible.length - MAX_LINES }))}</li>`);
   return { html: out.join(""), count: visible.length };

@@ -1175,3 +1175,35 @@
 .artarius .art-plate.art-plate-xl { width: 52px; height: 52px; font-size: 24px; box-shadow: inset 0 0 0 2px var(--c, #c9a45c); }
 .artarius .art-plate-xl .art-emoji { font-size: 28px; }
 .artarius .art-icon-pick.art-icon-fa { font-size: 20px; }
+
+/* ---------------------------------------------------------------- */
+/*  1.1: порядок плиток, правка целого типа, порядок меток, слои      */
+/* ---------------------------------------------------------------- */
+
+/* Кнопка порядка во всю ширину под «Новый тип» и «Папка»: видно, какой порядок выбран. */
+.artarius .art-newbar .art-sort-btn { grid-column: 1 / -1; justify-content: flex-start; gap: 6px; height: 26px; font-size: 12px; color: var(--art-muted); }
+.artarius .art-newbar .art-sort-btn > span { flex: 1; text-align: left; }
+.artarius .art-newbar .art-sort-btn .art-sort-chev { font-size: 10px; opacity: 0.7; }
+.artarius .art-newbar .art-sort-btn.active { color: var(--art-text, inherit); border-color: var(--art-warn); }
+.artarius .art-sortmenu { margin-top: 4px; }
+.artarius .art-sortmenu .art-menu-row.active { color: var(--art-warn); }
+.artarius .art-sortmenu .art-menu-row > span { flex: 1; }
+/* «На карте» с выбором порядка справа. */
+.artarius .art-lab-sort .art-onmap-sort { height: 22px; max-width: 150px; padding: 0 4px; font-size: 11.5px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* Галочка «Применить и к …» в форме типа. */
+.artarius .art-check.art-apply { align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px dashed var(--art-line-2); border-radius: 6px; }
+.artarius .art-check.art-apply > span { line-height: 1.35; }
+/* Ручка и стрелки порядка меток в карточке гекса. */
+.artarius .art-citem-head .art-grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; cursor: grab; color: var(--art-muted); opacity: 0.55; }
+.artarius .art-citem-head .art-grip:hover { opacity: 1; }
+.artarius .art-citem-head .art-order { display: inline-flex; flex: none; opacity: 0.35; transition: opacity 120ms ease-out; }
+.artarius .art-citem:hover .art-order, .artarius .art-citem:focus-within .art-order { opacity: 1; }
+.artarius .art-citem-head .art-order .art-icon-btn { width: 22px; }
+.artarius .art-citem.dragging { opacity: 0.45; }
+.artarius .art-citem.drop-before { box-shadow: 0 -3px 0 0 var(--art-warn); }
+/* Слои тянутся мышью: куда встанет и в какую папку. */
+.artarius .art-lrow[draggable="true"] { cursor: grab; }
+.artarius .art-lrow.dragging { opacity: 0.45; }
+.artarius .art-lrow.drop-before { box-shadow: 0 -2px 0 0 var(--art-warn); }
+.artarius .art-fgroup.art-drop-on > .art-fh { outline: 1px dashed var(--art-warn); outline-offset: 1px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .artarius .art-citem-head .art-order { transition: none; } }

@@ -84,7 +84,7 @@ export default class MemoryBackend {
     if ( this.isGM ) return base;
     const f = this.flags[this.me];
     const open = f.claims.filter(c => ["pending", "check", "rolled"].includes(c.status)).flatMap(c => c.ops);
-    return visibleStates(applyOps(applyOps(base, open), draftOps(f.draft)), this.me, false, this.myActorIds());
+    return visibleStates(applyOps(applyOps(base, open), draftOps(f.draft)), this.me, false, this.myActorIds(), this.types());
   }
 
   permissions() { return permsFor(this.permConfig ?? {}, { id: this.me, role: this.isGM ? 4 : 1, isGM: this.isGM }); }

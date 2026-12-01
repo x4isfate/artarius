@@ -5,7 +5,7 @@
  */
 import { largestComponent, labelPath, placeLetters, fitFontSize } from "../geometry/label-path.mjs";
 import { shapePoints, shapeOf } from "../data/mark-shape.mjs";
-import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, zoneCells } from "../data/world.mjs";
+import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, markLayerOf, zoneCells } from "../data/world.mjs";
 import { COAST_DEFAULTS } from "../constants.mjs";
 import { resolveStyleOf } from "./style.mjs";
 import { isResourceType } from "../data/view.mjs";
@@ -198,6 +198,8 @@ export default class HexRenderer {
   /** Зоны, линии, метки и подписи. Неизменившиеся элементы берутся из кэша. */
   drawData(states, types, layers, world = {}, view = {}, fields = null) {
     this.rough = !!world.rough;
+    // Видимость типа (1.1): скрытое типом мастер тоже видит полупрозрачным.
+    this._types = types;
     const show = { marks: true, resources: true, lines: true, rivers: true, labels: true, borders: true, grid: true, ...view };
     this.showBorders = show.borders;
     // Снять всё с карты без уничтожения: что не поменялось, вернётся на место из кэша.
@@ -251,7 +253,7 @@ export default class HexRenderer {
       const cells = (vis.get(z.id) ?? []).filter(inside);
       if ( !cells.length ) continue;
       const style = resolveStyleOf(z, types);
-      const k = `${layerId}|${this.rough}|${this.showBorders}|${isHidden(z)}|${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
+      const k = `${layerId}|${this.rough}|${this.showBorders}|${isHidden(z, this._types)}|${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
       this._reuse(this._zoneCache, z.id, k, () => this._buildZone(z, cells, style, layerId), usedZones);
     }
     this._sweep(this._zoneCache, usedZones);
@@ -265,12 +267,14 @@ export default class HexRenderer {
       if ( lid && hidden.has(lid) ) continue;
       const box = lid && layerOf.has(lid) ? this._lineBox(layerOf.get(lid)) : this.lines;
       const style = resolveStyleOf(l, types);
-      const k = JSON.stringify([l.name, l.system.geometry, style, isHidden(l), lid]);
+      const k = JSON.stringify([l.name, l.system.geometry, style, isHidden(l, this._types), lid]);
       this._reuse(this._lineCache, l.id, k, () => this._buildLine(l, style, box), usedLines);
     }
     this._sweep(this._lineCache, usedLines);
+    // Метка в слое прячется вместе со слоем (1.1), как линия.
     this._drawMarks(all.filter(s => s.system.kind === "object"
-      && (isResourceType(s.system.typeId) ? show.resources : show.marks)), types);
+      && (isResourceType(s.system.typeId) ? show.resources : show.marks)
+      && !hidden.has(markLayerOf(s, types))), types);
     this.labels.visible = show.labels;
     this.gridLines.visible = show.grid;
     this._drawDecor(show, world);
@@ -736,7 +740,7 @@ export default class HexRenderer {
   /** Заливка зоны и её подпись: [[фигура, контейнер], [подпись, контейнер]]. */
   _buildZone(state, cells, style, layerId) {
     const g = new PIXI.Graphics();
-    if ( isHidden(state) ) g.alpha = 0.5;
+    if ( isHidden(state, this._types) ) g.alpha = 0.5;
     // Неровные границы только у местности: державы и области остаются ровно по гексам.
     const rough = this.rough && layerId === "terrain";
     const amp = this.grid.radius * 0.3;
@@ -832,7 +836,7 @@ export default class HexRenderer {
     if ( pts.length < 2 ) return [];
     const curve = lineCurve(pts, style, state.id);
     const g = new PIXI.Graphics();
-    if ( isHidden(state) ) g.alpha = 0.5;
+    if ( isHidden(state, this._types) ) g.alpha = 0.5;
     const out = [[g, box]];
     const w0 = style.widthStart ?? 3, w1 = style.widthEnd ?? 3;
     const wMax = Math.max(w0, w1);
@@ -903,7 +907,7 @@ export default class HexRenderer {
       const g = cells.get(slot.key);
       const below = slot.count > 1 ? { x: g.x, y: g.y + (this.grid.radius * 0.98) } : null;
       const at = label ? below : false;
-      const k = JSON.stringify([slot.x, slot.y, slot.d, m.name, style, isHidden(m), at]);
+      const k = JSON.stringify([slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
       this._reuse(this._markCache, m.id, k, () => this._buildMark(m, style, slot, at), used);
     }
     this._sweep(this._markCache, used);
@@ -955,7 +959,7 @@ export default class HexRenderer {
     const c = new PIXI.Container();
     c.position.set(x, y);
     // Скрытую метку мастер видит полупрозрачной, как скрытый токен.
-    if ( isHidden(state) ) c.alpha = 0.5;
+    if ( isHidden(state, this._types) ) c.alpha = 0.5;
     const bg = new PIXI.Graphics();
     const shape = shapeOf(style);
     if ( shape !== "none" ) {
@@ -1113,7 +1117,11 @@ export default class HexRenderer {
     this.drawCursor(studio);
     // Метку тащат: куда ляжет и сама метка под курсором.
     const drag = studio.markDrag;
-    if ( drag?.moved ) {
+    const swap = drag?.moved ? studio.markDropTarget?.(drag) : null;
+    if ( swap ) {
+      // Встанет на место этой метки: кольцо вокруг неё вместо подсветки гекса (1.1).
+      g.lineStyle({ width: 4, color: 0xffcf8a, alpha: 0.95 }).drawCircle(swap.x, swap.y, swap.d / 2 + 4).lineStyle(0);
+    } else if ( drag?.moved ) {
       const to = grid.cellAt(drag.at);
       const ok = grid.inBounds(to);
       if ( ok ) g.beginFill(0xffcf8a, 0.18).lineStyle({ width: 4, color: 0xffcf8a, alpha: 0.95 })

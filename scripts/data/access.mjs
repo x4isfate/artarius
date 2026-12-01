@@ -2,7 +2,9 @@
  * Кто что видит и кто что может. Чистый код без Foundry.
  *
  * Видимость элемента (метки, зоны, линии), как у скрытого токена: system.visibility = { mode, users }.
- *  mode "all" (или нет поля) — видят все; "gm" — мастер, автор и демиурги; "some" — ещё users.
+ *  mode "all" (или нет поля) — как у типа, а у типа без своей видимости — видят все;
+ *  "gm" — мастер, автор и демиурги; "some" — ещё users; "open" — видят все, даже если тип скрыт (1.1).
+ * Видимость типа (1.1): type.visibility = { mode: "gm" | "some", users }. Своя видимость элемента сильнее типа.
  * Мастер и помощник мастера видят всё. Автор — system.author (id пользователя).
  * Демиурги — system.demiurges (id персонажей); у старых элементов одно поле system.demiurge.
  * Игрок, который владеет персонажем-демиургом, видит элемент всегда: спрятать от него нельзя.
@@ -52,22 +54,42 @@ export function isDemiurge(state, actorIds) {
   return !!mine.size && demiurgesOf(state).some(id => mine.has(id));
 }
 
-/** Видит ли пользователь элемент. actorIds — персонажи, которыми он владеет. */
-export function canSee(state, userId, isGM = false, actorIds = null) {
+/** Своя видимость элемента (не «как у типа»): скрыт, открыт для выбранных или открыт всем вопреки типу. */
+export const hasOwnVisibility = state => ["gm", "some", "open"].includes(state?.system?.visibility?.mode);
+
+/** Видимость типа: { mode, users } или null, если тип видят все. */
+export function typeVisibility(type) {
+  const v = type?.visibility;
+  return v && ["gm", "some"].includes(v.mode) ? { mode: v.mode, users: [...(v.users ?? [])] } : null;
+}
+
+/**
+ * Итоговая видимость элемента: своя, иначе видимость его типа, иначе «видят все».
+ * types — список типов; без него учитывается только своя видимость.
+ */
+export function visibilityOf(state, types = null) {
+  const own = state?.system?.visibility;
+  if ( hasOwnVisibility(state) ) return own.mode === "open" ? { mode: "all", users: [] } : { mode: own.mode, users: [...(own.users ?? [])] };
+  const type = types?.find?.(t => t.id === state?.system?.typeId);
+  return typeVisibility(type) ?? { mode: "all", users: [] };
+}
+
+/** Видит ли пользователь элемент. actorIds — персонажи, которыми он владеет; types — для видимости типа. */
+export function canSee(state, userId, isGM = false, actorIds = null, types = null) {
   if ( isGM ) return true;
-  const v = state?.system?.visibility;
-  if ( !v || !v.mode || v.mode === "all" ) return true;
+  const v = visibilityOf(state, types);
+  if ( v.mode === "all" ) return true;
   if ( state.system.author && state.system.author === userId ) return true;
   if ( isDemiurge(state, actorIds) ) return true;
   return v.mode === "some" && (v.users ?? []).includes(userId);
 }
 
 /** Элементы, которые видит пользователь. */
-export function visibleStates(states, userId, isGM = false, actorIds = null) {
+export function visibleStates(states, userId, isGM = false, actorIds = null, types = null) {
   if ( isGM ) return states;
   const mine = asSet(actorIds);
   const out = new Map();
-  for ( const [id, s] of states ) if ( canSee(s, userId, isGM, mine) ) out.set(id, s);
+  for ( const [id, s] of states ) if ( canSee(s, userId, isGM, mine, types) ) out.set(id, s);
   return out;
 }
 
@@ -104,8 +126,8 @@ export function demiurgesChanged(before, after) {
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
 
-/** Спрятана ли метка от кого-то (для полупрозрачного вида у мастера). */
-export const isHidden = state => !!state?.system?.visibility?.mode && state.system.visibility.mode !== "all";
+/** Спрятана ли метка от кого-то (для полупрозрачного вида у мастера). С types учитывается и тип. */
+export const isHidden = (state, types = null) => visibilityOf(state, types).mode !== "all";
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const KIND_PERM = { object: "place", area: "draw", line: "draw" };
