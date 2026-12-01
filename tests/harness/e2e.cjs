@@ -628,9 +628,15 @@ async function shot(page, name) {
   const ids = await ev(() => window.art.studio.contents().marks.map(m => m.id));
   check(ids.length === 2, "на гексе две метки");
   await hud("hudDetails");
+  // 1.1: стрелки и ручка прямо в строке метки, без правки.
+  await act("markEarlier", `[data-id="${ids[1]}"]`);
+  check((await ev(() => window.art.studio.contents().marks.map(m => m.id).join())) === [ids[1], ids[0]].join(), "стрелка «Раньше» в строке меняет порядок меток");
+  await page.locator(`#artarius-ui [data-drag-mark="${ids[0]}"] .art-grip`).dragTo(page.locator(`#artarius-ui [data-drag-mark="${ids[1]}"] .art-citem-main`));
+  await page.waitForTimeout(100);
+  check((await ev(() => window.art.studio.contents().marks.map(m => m.id).join())) === [ids[0], ids[1]].join(), "строку метки перетащили выше другой");
+  await act("markLater", `[data-id="${ids[0]}"]`);
+  check((await ev(() => window.art.studio.contents().marks.map(m => m.id).join())) === [ids[1], ids[0]].join(), "стрелка «Позже» в строке");
   await act("editItem", `[data-id="${ids[1]}"]`);
-  await act("markUp", `[data-id="${ids[1]}"]`);
-  check((await ev(() => window.art.studio.contents().marks.map(m => m.id).join())) === [ids[1], ids[0]].join(), "кнопка «Раньше» меняет порядок меток");
   await act("setShape", `[data-id="${ids[1]}"][data-shape="shield"]`);
   check((await page.locator(`#map [data-mark="${ids[1]}"] [data-shape="shield"]`).count()) === 1, "форма метки «щит» видна на карте");
 

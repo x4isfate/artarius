@@ -248,7 +248,9 @@ export const StudioKit = {
   folderGroups(kind) {
     if ( kind === "aspect" ) return groupByFolders("aspect", this.aspects(), this.backend.aspectFolders?.() ?? []);
     if ( kind === "layer" ) {
-      return groupByFolders("layer", this.layers, this.folders(), () => ({ id: "@world", name: this.t("ART.Folder.world"), sort: 0 }));
+      // Слои во встроенных группах («Метки и подписи» и др., 1.1) окно показывает внутри этих групп.
+      const own = this.layers.filter(l => !String(l.folder ?? "").startsWith("@view:"));
+      return groupByFolders("layer", own, this.folders(), () => ({ id: "@world", name: this.t("ART.Folder.world"), sort: 0 }));
     }
     const layers = this.layers;
     const fallback = kind === "area"
@@ -369,7 +371,7 @@ export const StudioKit = {
     const g = this._group(kind, id);
     const real = g && (!g.virtual || g.legacy) ? g.id : "";
     if ( kind === "aspect" ) return this.newAspect(real);
-    if ( kind === "layer" ) return this.newLayer(real);
+    if ( kind === "layer" ) return this.newLayer(String(id).startsWith("@view:") ? id : real);
     this.openTypeForm(kind, null, { folder: real });
     if ( kind === "area" && String(id).startsWith("@layer:") && this.typeForm ) this.typeForm.layerId = id.slice(7);
     this.changed("ui");
@@ -636,7 +638,8 @@ export const StudioKit = {
     if ( !this.backend.isGM ) return;
     this.layerSel = "new";
     this.coastForm = null;
-    this.layerForm = { id: null, name: "", exclusive: true, color: "", folder };
+    // Слой для меток или линий (1.1) обычно не делит гексы: «исключающий» важен только зонам.
+    this.layerForm = { id: null, name: "", exclusive: !String(folder).startsWith("@view:"), color: "", folder };
     this.changed("ui");
   },
 
@@ -676,13 +679,26 @@ export const StudioKit = {
     this.changed("ui");
   },
 
-  /** Сколько типов зон и линий в слое. */
+  /** Сколько типов зон, линий и (1.1) меток в слое. */
   layerContents(id) {
     const zones = this.typesOf("area").filter(t => (t.layerId ?? "overlay") === id);
     const lines = this.typesOf("line").filter(t => t.layerId === id);
+    const marks = this.typesOf("object").filter(t => t.layerId === id);
     const nZones = this.zones().filter(z => layerIdOf(z, this.types) === id).length;
     const nLines = [...this.states.values()].filter(s => s.system.kind === "line" && lineLayerOf(s, this.types) === id).length;
-    return { zones, lines, nZones, nLines };
+    const nMarks = this.layerMarkCounts().get(id) ?? 0;
+    return { zones, lines, marks, nZones, nLines, nMarks };
+  },
+
+  /** Сколько меток в каждом слое: Map id слоя → число (1.1). */
+  layerMarkCounts() {
+    const out = new Map();
+    for ( const s of this.states.values() ) {
+      if ( s.system.kind !== "object" ) continue;
+      const lid = lineLayerOf(s, this.types);
+      if ( lid ) out.set(lid, (out.get(lid) ?? 0) + 1);
+    }
+    return out;
   },
 
   /* ---------------------------------------------------------------- */

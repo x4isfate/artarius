@@ -11,7 +11,7 @@
 import { esc, data, patch, icon, htmlToText, keepSizes } from "./dom.mjs";
 import { cellKey, zoneCells, layerIdOf } from "../data/world.mjs";
 import { formatStatus } from "../review/ops.mjs";
-import { demiurgesOf } from "../data/access.mjs";
+import { demiurgesOf, typeVisibility } from "../data/access.mjs";
 import { describeOp, diffOf } from "../review/describe.mjs";
 import { KIND_TOOL } from "../constants.mjs";
 import { VIEW_PART_DEFS, isShown } from "../data/view.mjs";
@@ -105,7 +105,7 @@ export default class ArtariusUI {
       <section class="art-panel art-aspectwin" data-part="aspects" hidden></section>
       <nav class="art-wheel" data-part="wheel"></nav>`;
     this.parts = Object.fromEntries([...this.root.querySelectorAll("[data-part]")].map(el => [el.dataset.part, el]));
-    for ( const el of Object.values(this.parts) ) { this._bind(el); this._bindAspectDrag(el); }
+    for ( const el of Object.values(this.parts) ) { this._bind(el); this._bindAspectDrag(el); this._bindMarkDrag(el); this._bindLayerDrag(el); }
     if ( host ) {
       for ( const [name, el] of Object.entries(this.parts) ) {
         el.hidden = false;
@@ -171,7 +171,6 @@ export default class ArtariusUI {
     document.body.appendChild(this.toastEl);
     this._bind(this.toastEl);
     studio._hasToastUI = true;
-    this._bindMarkDrag(this.hud);
     // Окна перерисовываются не чаще раза в кадр и не во время мазка кистью (он трогает только карту).
     this._unsub = studio.subscribe(what => {
       if ( what === "hover" ) return this.renderTip();
@@ -492,8 +491,6 @@ export default class ArtariusUI {
       pan: el => s.panTo(el.dataset.id),
       deleteFeature: el => s.deleteFeature(el.dataset.id),
       removeCell: el => s.removeCellFromZone(el.dataset.id),
-      markUp: el => s.shiftMark(el.dataset.id, -1),
-      markDown: el => s.shiftMark(el.dataset.id, 1),
       removeStatus: el => s.removeStatus(el.dataset.id, el.dataset.path, Number(el.dataset.n)),
       stepLevel: el => s.stepLevel(el.dataset.id, el.dataset.path, Number(el.dataset.n), Number(el.dataset.delta)),
       removeAspect: el => s.removeAspect(el.dataset.id, Number(el.dataset.n)),
@@ -1421,9 +1418,7 @@ export default class ArtariusUI {
       ${this.renderVisibility(st)}
       ${kind === "area" && !terrain ? this.renderLabelControls(st.system.style?.labelMode ?? "", st.system.style?.labelScale ?? type?.style?.labelScale ?? 1,
         { id, inherit: type?.style?.labelMode ?? ((type?.layerId ?? st.system.layerId) === "politics" ? "curved" : "straight") }) : ""}
-      ${kind === "object" && s.contents().marks.length > 1 && !s.multi ? `<div class="art-row-btns"><span class="art-muted">${esc(this.t("ART.Card.order"))}</span>
-        <button type="button" class="art-btn art-icon-only" data-action="markUp" data-id="${esc(id)}" title="${esc(this.t("ART.Card.earlier"))}">${icon("arrow-up")}</button>
-        <button type="button" class="art-btn art-icon-only" data-action="markDown" data-id="${esc(id)}" title="${esc(this.t("ART.Card.later"))}">${icon("arrow-down")}</button></div>` : ""}
+      ${/* Порядок меток на гексе с 1.1 — ручка и стрелки в строке метки (uCardSection). */ ""}
       ${kind === "area" && zoneCells(st).length > 1 ? `<p class="art-hint">${esc(this.t(s.multi ? "ART.Field.typeHereMany" : "ART.Field.typeHere"))}</p>` : ""}
       ${this.renderDemiurges(st)}
       <label class="art-field"><span>${esc(this.t("ART.Field.text"))}</span><textarea rows="3" ${f("text")}>${esc(htmlToText(st.text))}</textarea></label>
@@ -1465,7 +1460,11 @@ export default class ArtariusUI {
     const mode = v.mode || "all";
     const can = this.studio.canChangeVisibility(st);
     const locked = new Set(this.studio.lockedViewers(st));
-    const opt = m => `<option value="${m}"${mode === m ? " selected" : ""}>${esc(this.t(`ART.Vis.${m}`))}</option>`;
+    // 1.1: у типа может быть своя видимость. «all» у объекта тогда значит «как у типа», «open» — видят все вопреки типу.
+    const lower = x => x.charAt(0).toLowerCase() + x.slice(1);
+    const typeVis = typeVisibility(this.studio.typeById(st.system.typeId));
+    const label = m => m === "all" && typeVis ? this.t("ART.Vis.asType", { how: lower(this.t(`ART.TypeVis.${typeVis.mode}`)) }) : this.t(`ART.Vis.${m}`);
+    const opt = m => `<option value="${m}"${mode === m ? " selected" : ""}>${esc(label(m))}</option>`;
     const others = this.backend.players().filter(p => p.id !== st.system.author);
     const players = mode === "some" ? others.map(p => {
       const lock = locked.has(p.id);
@@ -1473,8 +1472,9 @@ export default class ArtariusUI {
       <input type="checkbox" data-change="visUser" data-id="${esc(id)}" data-user="${esc(p.id)}" ${lock || (v.users ?? []).includes(p.id) ? "checked" : ""} ${can && !lock ? "" : "disabled"}> ${esc(p.name)}${lock ? ` ${icon("lock")}` : ""}</label>`;
     }).join("") : "";
     const lockedNames = mode === "gm" ? others.filter(p => locked.has(p.id)).map(p => p.name).join(", ") : "";
-    return `<label class="art-field"><span>${icon(mode !== "all" ? "eye-slash" : "eye")} ${esc(this.t("ART.Vis.title"))}</span>
-      <select data-change="visMode" data-id="${esc(id)}" ${can ? "" : "disabled"}>${opt("all")}${opt("gm")}${opt("some")}</select></label>
+    const shut = mode === "gm" || mode === "some" || (mode === "all" && !!typeVis);
+    return `<label class="art-field"><span>${icon(shut ? "eye-slash" : "eye")} ${esc(this.t("ART.Vis.title"))}</span>
+      <select data-change="visMode" data-id="${esc(id)}" ${can ? "" : "disabled"}>${opt("all")}${opt("gm")}${opt("some")}${typeVis || mode === "open" ? opt("open") : ""}</select></label>
       ${players ? `<div class="art-parts">${players}</div>` : ""}
       ${lockedNames ? `<p class="art-hint">${esc(this.t("ART.Vis.lockedList", { names: lockedNames }))}</p>` : ""}
       ${can ? "" : `<p class="art-hint">${esc(this.t("ART.Vis.onlyDemiurge"))}</p>`}`;

@@ -9,14 +9,14 @@
  *   claims(), applyClaims(), rejectClaims(), requestCheck(), returnToDraft(), dropClaim(),
  *   panTo(point), notify(level, text), t(key, data), onChange(fn).
  */
-import { TOOL_KIND } from "./constants.mjs";
+import { TOOL_KIND, DEFAULT_STYLES } from "./constants.mjs";
 import {
   cellKey, parseKey, attachOps, detachOps, markOps, lineOp, tileContents, cellsAlong,
-  makeType, nextZoneColor, layerIdOf, zoneCells, markCell, blankState
+  makeType, nextZoneColor, layerIdOf, zoneCells, markCell, blankState, markLayerOf
 } from "./data/world.mjs";
 import { randomId, statusToAspect } from "./review/ops.mjs";
 import { simplify } from "./geometry/geometry.mjs";
-import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS } from "./data/view.mjs";
+import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS, isShown } from "./data/view.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
 import { layoutMarks, markAt, groupOrder, markFootprint } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
@@ -25,6 +25,8 @@ import { joinLine, lineAt, nameRange, rangeForCells, segmentNameAt, nearestVerte
 import { resolveStyleOf } from "./canvas/style.mjs";
 import { isResourceType } from "./data/view.mjs";
 import { StudioKit } from "./studio-kit.mjs";
+import { StudioV11 } from "./studio-v11.mjs";
+import { changedStyleKeys, visibilityChanged, typeOverrides, overrideKeys, resetOverrideOps } from "./data/type-edit.mjs";
 
 /** Раздел библиотеки, где лежит значок; для чужих картинок — первый раздел. */
 const iconCategory = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -455,6 +457,9 @@ export default class Studio {
         return;
       }
       const to = this.grid.cellAt(d.at);
+      // Бросили на соседку в своём гексе: метка меняет порядок, а не место (1.1).
+      const over = d.free ? null : this.markDropTarget(d);
+      if ( over ) { await this.dropMarkOnMark(d.id, over.id); this.changed("overlay"); return; }
       if ( d.free ) { if ( this.grid.inBounds(to) ) await this.moveMarkFree(d.id, d.at); }
       else if ( this.grid.inBounds(to) && cellKey(to) !== cellKey(d.from) ) await this.moveMark(d.id, to);
       this.changed("overlay");
@@ -673,8 +678,10 @@ export default class Studio {
   _layoutSlots() {
     const view = this.view();
     const types = this.types;
+    const hidden = this.hidden();
     const marks = [...this.states.values()].filter(s => s.system.kind === "object"
-      && (isResourceType(s.system.typeId) ? view.resources : view.marks));
+      && (isResourceType(s.system.typeId) ? view.resources : view.marks)
+      && (!markLayerOf(s, types) || isShown(markLayerOf(s, types), hidden)));
     return layoutMarks(marks, this.grid, m => resolveStyleOf(m, types).size, m => resolveStyleOf(m, types).cells ?? 1);
   }
 
@@ -786,6 +793,7 @@ export default class Studio {
     if ( !this.typeById(typeId) ) return;
     this.mark.typeId = typeId;
     this._recentTypes = [typeId, ...(this._recentTypes ?? []).filter(id => id !== typeId)].slice(0, 5);
+    this.noteRecentType("object", typeId);
     this.hudMenu = null;
     await this.markHere();
   }
@@ -899,27 +907,36 @@ export default class Studio {
   openTypeForm(kind, id = null, { folder = null } = {}) {
     const existing = id ? this.typeById(id) : null;
     if ( existing ) {
+      const vis = existing.visibility && ["gm", "some"].includes(existing.visibility.mode) ? existing.visibility : { mode: "all", users: [] };
       this.typeForm = {
         kind, id, name: existing.name, color: existing.style?.color ?? "#cccccc",
-        icon: existing.style?.icon ?? "", layerId: existing.layerId ?? (kind === "line" ? "" : "overlay"),
+        icon: existing.style?.icon ?? "", layerId: existing.layerId ?? (kind === "area" ? "overlay" : ""),
         pattern: existing.style?.pattern ?? "none", patternColor: existing.style?.patternColor ?? "#1a1a1a",
         tint: existing.style?.tint !== false, iconQuery: "", iconCat: iconCategory(existing.style?.icon),
         shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? "circle"),
         lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.pattern ?? "solid",
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
-        labelMode: existing.style?.labelMode ?? "", labelScale: existing.style?.labelScale ?? 1
+        labelMode: existing.style?.labelMode ?? "", labelScale: existing.style?.labelScale ?? 1,
+        // 1.1: размер и клетки метки, кто видит весь тип, «применить и к элементам со своими настройками».
+        size: Number(existing.style?.size) > 0 && existing.style.size <= 2 ? existing.style.size : DEFAULT_STYLES.object.size,
+        cells: existing.style?.cells ?? 1,
+        visMode: vis.mode, visUsers: [...(vis.users ?? [])], applyAll: true
       };
+      // Тип, как его собрала бы форма без правок: «что поменяли» считается от него, а не от записанного типа.
+      // Иначе поля, которые форма дописывает сама (форма значка, узор линии), выглядели бы правкой.
+      this.typeForm.orig = this._typeFromForm(this.typeForm);
     } else {
       const slot = { area: "zone", object: "mark", line: "line" }[kind];
       const cur = this.typeById(this[slot]?.typeId);
-      const layerId = kind === "area" ? (cur?.layerId ?? "terrain") : kind === "line" ? (cur?.layerId ?? "") : "";
+      const layerId = kind === "area" ? (cur?.layerId ?? "terrain") : (cur?.layerId ?? "");
       this.typeForm = {
         kind, id: null, name: "", color: nextZoneColor(this.states), icon: kind === "object" ? iconPath("castle") : "", layerId,
         pattern: "none", patternColor: "#1a1a1a", tint: true, iconQuery: "", iconCat: "settlements", shape: "circle",
         lineShape: "curved", bend: 0.5, linePattern: "solid", widthStart: 3, widthEnd: 3,
         emoji: "", labelFont: "", folder: folder ?? (cur?.kind === kind ? (cur.folder ?? "") : ""),
-        labelMode: "", labelScale: 1
+        labelMode: "", labelScale: 1, size: DEFAULT_STYLES.object.size, cells: 1,
+        visMode: "all", visUsers: [], applyAll: true
       };
     }
     this.changed("ui");
@@ -942,65 +959,105 @@ export default class Studio {
     return !!type && (this.backend.isGM || type.personal === this.backend.userId);
   }
 
-  async saveTypeForm() {
-    const f = this.typeForm;
-    if ( !f ) return;
-    const name = f.name.trim();
-    if ( !name ) return this.backend.notify("warn", this.t("ART.Type.needName"));
+  /**
+   * Тип из формы, ещё не записанный. null — у формы нет названия или тип чужой.
+   * Им пользуются и запись, и счётчик «применить и к N элементам» в самой форме.
+   */
+  _typeFromForm(f = this.typeForm) {
+    if ( !f ) return null;
+    const name = String(f.name ?? "").trim();
+    if ( !name ) return null;
     let type;
     if ( f.id ) {
       const old = this.typeById(f.id);
-      if ( !this.canEditType(old) ) return this.backend.notify("warn", this.t("ART.Type.notYours"));
+      if ( !this.canEditType(old) ) return null;
       type = plainClone(old);
+      delete type.personal;
       type.name = name;
       type.style = { ...(type.style ?? {}), color: f.color };
       if ( f.kind === "object" && f.icon ) type.style.icon = f.icon;
       if ( f.kind === "area" ) type.layerId = f.layerId;
-      if ( f.kind === "line" ) { if ( f.layerId ) type.layerId = f.layerId; else delete type.layerId; }
     } else {
-      type = makeType({ id: this.backend.newId(), kind: f.kind, name, color: f.color, icon: f.icon, layerId: f.layerId, layers: this.layers });
+      type = makeType({ id: "", kind: f.kind, name, color: f.color, icon: f.icon, layerId: f.kind === "area" ? f.layerId : "", layers: this.layers });
     }
+    // Слой у линий и (с 1.1) у меток необязателен: без слоя они прячутся только своим переключателем.
+    if ( f.kind !== "area" ) { if ( f.layerId ) type.layerId = f.layerId; else delete type.layerId; }
     if ( f.kind === "area" ) {
       type.style = { ...(type.style ?? {}), pattern: f.pattern || "none", patternColor: f.patternColor || "#1a1a1a" };
-      if ( f.labelMode ) type.style.labelMode = f.labelMode; else delete type.style.labelMode;
-      const sc = Number(f.labelScale);
-      if ( Number.isFinite(sc) && sc > 0 && sc !== 1 ) type.style.labelScale = Math.max(0.4, Math.min(3, sc)); else delete type.style.labelScale;
     }
     // Свою цветную картинку можно не красить цветом типа.
     if ( f.kind === "object" ) {
       type.style = { ...(type.style ?? {}), tint: f.tint !== false, shape: f.shape || "circle" };
       const emoji = String(f.emoji ?? "").trim().slice(0, 8);
       if ( emoji ) type.style.emoji = emoji; else delete type.style.emoji;
+      // Размер и клетки всего типа (1.1).
+      const size = Number(f.size);
+      if ( Number.isFinite(size) && size > 0 ) type.style.size = Math.round(Math.max(0.2, Math.min(2, size)) * 100) / 100;
+      const cells = Math.round(Number(f.cells));
+      if ( cells > 1 ) type.style.cells = Math.min(4, cells); else delete type.style.cells;
     }
     // Папка есть у типов всех видов (0.9.9).
     const folder = String(f.folder ?? "").trim().slice(0, 60);
     if ( folder ) type.folder = folder; else delete type.folder;
     // Подпись: вид и размер у всех видов одинаково.
-    if ( f.kind !== "area" ) {
-      type.style = { ...(type.style ?? {}) };
-      if ( f.labelMode ) type.style.labelMode = f.labelMode; else delete type.style.labelMode;
-      const sc = Number(f.labelScale);
-      if ( Number.isFinite(sc) && sc > 0 && sc !== 1 ) type.style.labelScale = Math.max(0.4, Math.min(3, sc)); else delete type.style.labelScale;
-    }
-    if ( f.labelFont ) type.style = { ...(type.style ?? {}), labelFont: f.labelFont };
-    else if ( type.style ) delete type.style.labelFont;
+    type.style = { ...(type.style ?? {}) };
+    if ( f.labelMode ) type.style.labelMode = f.labelMode; else delete type.style.labelMode;
+    const sc = Number(f.labelScale);
+    if ( Number.isFinite(sc) && sc > 0 && sc !== 1 ) type.style.labelScale = Math.max(0.4, Math.min(3, sc)); else delete type.style.labelScale;
+    if ( f.labelFont ) type.style.labelFont = f.labelFont; else delete type.style.labelFont;
     if ( f.kind === "line" ) {
       const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(40, n) : d; };
       type.style = {
-        ...(type.style ?? {}), shape: f.lineShape || "curved", bend: Math.max(0, Math.min(1, Number(f.bend) || 0)),
+        ...type.style, shape: f.lineShape || "curved", bend: Math.max(0, Math.min(1, Number(f.bend) || 0)),
         pattern: f.linePattern || "solid", widthStart: num(f.widthStart, 3), widthEnd: num(f.widthEnd, 3)
       };
       // Узор задаёт штрих сам; старые dash/gap от него не мешают.
       delete type.style.dash; delete type.style.gap;
     }
+    // Кто видит весь тип (1.1): ставит только мастер.
+    if ( this.backend.isGM ) {
+      if ( ["gm", "some"].includes(f.visMode) ) type.visibility = { mode: f.visMode, users: f.visMode === "some" ? [...new Set(f.visUsers ?? [])] : [] };
+      else delete type.visibility;
+    }
+    return type;
+  }
+
+  /**
+   * Элементы типа, которые правку типа не увидят из-за своих значений (1.1).
+   * { list, keys, vis }: list — [{ state, keys, vis }], keys — какие поля, vis — есть своя видимость.
+   */
+  typeFormOverrides(f = this.typeForm) {
+    const none = { list: [], keys: [], vis: false };
+    if ( !f?.id ) return none;
+    const old = f.orig ?? this.typeById(f.id);
+    const next = this._typeFromForm(f);
+    if ( !old || !next ) return none;
+    const keys = changedStyleKeys(old.style, next.style);
+    const vis = visibilityChanged(old, next);
+    const list = typeOverrides(this.states, f.id, { keys, vis, layer: f.kind === "area" && (old.layerId ?? "overlay") !== (next.layerId ?? "overlay") ? next.layerId : null });
+    return { list, keys: overrideKeys(list), vis: list.some(x => x.vis), layer: list.some(x => x.layer) };
+  }
+
+  async saveTypeForm() {
+    const f = this.typeForm;
+    if ( !f ) return;
+    if ( !String(f.name ?? "").trim() ) return this.backend.notify("warn", this.t("ART.Type.needName"));
+    if ( f.id && !this.canEditType(this.typeById(f.id)) ) return this.backend.notify("warn", this.t("ART.Type.notYours"));
+    const type = this._typeFromForm(f);
+    if ( !type ) return;
+    if ( !f.id ) type.id = this.backend.newId();
     const prevType = f.id ? plainClone(this.typeById(f.id)) : null;
+    // Элементы со своими значениями тех же полей: галочка в форме снимает их правки, и они берут поля у типа.
+    const resets = f.id && f.applyAll !== false ? resetOverrideOps(this.typeFormOverrides(f).list) : [];
     await this.backend.saveType(type);
     const savedType = plainClone(type);
-    this._remember({
-      label: "type",
+    const typeUndo = {
       undo: () => prevType ? this.backend.saveType(plainClone(prevType)) : this.backend.deleteType(savedType.id),
       redo: () => this.backend.saveType(plainClone(savedType))
-    });
+    };
+    // Одна запись Ctrl+Z на тип и снятые правки элементов.
+    if ( resets.length ) await this._commit(resets, { label: "type", extra: typeUndo });
+    else this._remember({ label: "type", ...typeUndo });
     const slot = { area: "zone", object: "mark", line: "line" }[f.kind];
     this[slot].typeId = type.id;
     if ( slot === "zone" ) this.zone.target = "new";
@@ -1140,6 +1197,12 @@ export default class Studio {
     const ask = this.t("ART.Layer.deleteAsk", { name: layer.name, n: types.length, to: rest.find(l => l.id === to).name });
     if ( !(await this.backend.confirm(ask)) ) return;
     for ( const t of types ) if ( this.canEditType(t) ) await this.backend.saveType({ ...t, layerId: to });
+    // Линии и метки (1.1) удалённого слоя остаются без слоя.
+    for ( const t of this.types.filter(x => x.kind !== "area" && x.layerId === id) ) {
+      if ( !this.canEditType(t) ) continue;
+      const { personal, layerId, ...rest2 } = t;
+      await this.backend.saveType(rest2);
+    }
     if ( zones.length ) {
       await this._commit(zones.map(z => ({ action: "update", id: z.id, state: { ...z, system: { ...z.system, layerId: to } } })));
     }
@@ -1151,6 +1214,7 @@ export default class Studio {
   pickType(kind, id) {
     const slot = { area: "zone", object: "mark", line: "line" }[kind];
     this[slot].typeId = id;
+    this.noteRecentType(kind, id);
     if ( slot === "zone" ) this.zone.target = "new";
     this.typeForm = null;
     this.changed("ui");
@@ -1842,7 +1906,8 @@ export default class Studio {
     return true;
   }
 
-  async _commit(ops, { record = true, label = "" } = {}) {
+  /** extra — { undo, redo } записи, которые идут той же строкой Ctrl+Z (правка типа вместе с элементами, 1.1). */
+  async _commit(ops, { record = true, label = "", extra = null } = {}) {
     ops = (ops ?? []).filter(Boolean);
     if ( !ops.length ) return;
     // Новый элемент помнит автора: от этого зависят «чужое» в правах и кто видит скрытую метку.
@@ -1852,6 +1917,8 @@ export default class Studio {
     for ( const op of ops ) {
       if ( op.action !== "create" || !op.state?.system || this.states.has(op.id) ) continue;
       if ( !op.state.system.author && me ) op.state.system.author = me;
+      // Время создания: по нему «На карте» сортирует «сначала новые» (1.1).
+      if ( !op.state.system.created ) op.state.system.created = Date.now();
       if ( hero && !demiurgesOf(op.state).length ) setDemiurges(op.state.system, [hero]);
     }
     // Права игрока: что нельзя, отбрасывается с объяснением.
@@ -1876,8 +1943,8 @@ export default class Studio {
       const redo = ops.map(op => plainClone(op));
       this._remember({
         label,
-        undo: () => this._commit(inverse.map(plainClone), { record: false }),
-        redo: () => this._commit(redo.map(plainClone), { record: false })
+        undo: async () => { await this._commit(inverse.map(plainClone), { record: false }); await extra?.undo(); },
+        redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false }); }
       });
     }
     try {
@@ -1892,7 +1959,7 @@ export default class Studio {
 }
 
 // Папки, аспекты, окно слоёв, быстрый осмотр (0.9.9).
-Object.assign(Studio.prototype, StudioKit);
+Object.assign(Studio.prototype, StudioKit, StudioV11);
 
 /** Сколько шагов помнит Ctrl+Z. */
 const HISTORY_LIMIT = 100;

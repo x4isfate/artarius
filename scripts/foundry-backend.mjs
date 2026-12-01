@@ -194,7 +194,7 @@ export default class FoundryBackend {
       for ( const [id, st] of this._optimistic ) {
         if ( st ) all.set(id, st); else all.delete(id);
       }
-      return visibleStates(all, game.user.id, game.user.isGM, this.myActorIds());
+      return visibleStates(all, game.user.id, game.user.isGM, this.myActorIds(), this.types());
     });
   }
 

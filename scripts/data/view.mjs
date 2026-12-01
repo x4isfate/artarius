@@ -29,6 +29,8 @@ export const VIEW_PART_DEFS = [
   { id: "@scale", on: false, group: "map" }
 ];
 export const VIEW_PARTS = VIEW_PART_DEFS.map(d => d.id);
+/** Разделы окна «Слои» со встроенными видами. С 1.1 в них можно класть и свои слои. */
+export const VIEW_GROUPS = ["objects", "lines", "map", "data"];
 const DEFAULT_ON = new Map(VIEW_PART_DEFS.map(d => [d.id, d.on]));
 
 /** Виден ли слой или вид при этом списке переключённого. */

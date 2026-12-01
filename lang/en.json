@@ -213,7 +213,8 @@
       "barTitle": "Map layers and presets",
       "zones": "Zones",
       "parts": "Data layers",
-      "barHint": "Click toggles a layer. Only you see the change."
+      "barHint": "Click toggles a layer. Only you see the change.",
+      "dragHint": "Drag onto another layer or a folder"
     },
     "World": {
       "settings": "World settings",
@@ -344,7 +345,8 @@
       "noActors": "No characters yet.",
       "ownersByClaim": "The GM confirms new demiurges: this edit goes to them as a claim.",
       "edit": "Edit",
-      "editDone": "Done"
+      "editDone": "Done",
+      "dragOrder": "Drag to change the order"
     },
     "Queue": {
       "title": "Claims",
@@ -528,7 +530,10 @@
       "newHere": "Open the window with this hex"
     },
     "Settings": {
-      "iconScale": { "name": "Mark icon size", "hint": "Mark icons in windows, menus and the hex quick view, in percent. Does not affect the map itself." },
+      "iconScale": {
+        "name": "Mark icon size",
+        "hint": "Mark icons in windows, menus and the hex quick view, in percent. Does not affect the map itself."
+      },
       "title": "Artarius settings",
       "open": "Settings",
       "pick": "Pick something in the list on the left.",
@@ -621,7 +626,9 @@
       "some": "GM, demiurges and chosen players",
       "locked": "Demiurge: always sees it",
       "lockedList": "Demiurges always see it: {names}",
-      "onlyDemiurge": "Only the GM or a player whose character is a demiurge can change visibility."
+      "onlyDemiurge": "Only the GM or a player whose character is a demiurge can change visibility.",
+      "asType": "As the type: {how}",
+      "open": "Everyone, despite the type"
     },
     "Chat": {
       "setting": "Map changes in chat",
@@ -835,7 +842,8 @@
         "lines": "Rivers and lines",
         "map": "Map",
         "data": "Data"
-      }
+      },
+      "marks": "Marks"
     },
     "Coast": {
       "style": "Coast style",
@@ -860,6 +868,47 @@
       "missing": "The changelog was not found.",
       "hide": "Don't show until the next version",
       "ok": "Got it"
+    },
+    "TypeVis": {
+      "title": "Who sees this type",
+      "all": "Everyone",
+      "gm": "GM and demiurges",
+      "some": "GM, demiurges and chosen players",
+      "hint": "Applies to every object of the type. An object with its own visibility keeps it."
+    },
+    "Sort": {
+      "title": "Order",
+      "created": "As created",
+      "name": "By name, A–Z",
+      "name-desc": "By name, Z–A",
+      "count-desc": "Most on the map",
+      "count-asc": "Fewest on the map",
+      "recent": "Recent first",
+      "map": {
+        "name": "A–Z",
+        "name-desc": "Z–A",
+        "size-desc": "Largest first",
+        "newest": "Newest first"
+      }
+    },
+    "TypeApply": {
+      "area": "Also apply to zones changed by hand ({n}): {what}",
+      "object": "Also apply to marks changed by hand ({n}): {what}",
+      "line": "Also apply to lines changed by hand ({n}): {what}",
+      "f": {
+        "color": "colour",
+        "icon": "icon",
+        "shape": "shape",
+        "size": "size",
+        "cells": "cells",
+        "label": "label",
+        "pattern": "pattern",
+        "width": "width",
+        "border": "border",
+        "vis": "visibility",
+        "layer": "layer",
+        "other": "other"
+      }
     }
   }
 }
