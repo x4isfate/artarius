@@ -878,12 +878,12 @@
     },
     "Sort": {
       "title": "Order",
-      "created": "As created",
+      "created": "Creation order",
       "name": "By name, A–Z",
       "name-desc": "By name, Z–A",
-      "count-desc": "Most on the map",
-      "count-asc": "Fewest on the map",
-      "recent": "Recent first",
+      "count-desc": "Common on the map",
+      "count-asc": "Rare on the map",
+      "recent": "Recently picked",
       "map": {
         "name": "A–Z",
         "name-desc": "Z–A",
