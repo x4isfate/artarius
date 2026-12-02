@@ -141,6 +141,23 @@ export async function saveType(type, scene = canvas?.scene) {
   return game.user.update({ [`flags.${MODULE_ID}.types`]: mine });
 }
 
+/** Записать сразу несколько типов (1.2). Мастер — одним обновлением атласа, игрок — свои личные. */
+export async function saveTypes(list, scene = canvas?.scene) {
+  if ( !list.length ) return;
+  if ( !game.user.isGM ) {
+    for ( const t of list ) await saveType(t, scene);
+    return;
+  }
+  const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
+  const types = getAtlasTypes(atlas);
+  for ( const t of list ) {
+    const { personal, ...clean } = t;
+    const n = types.findIndex(x => x.id === clean.id);
+    if ( n >= 0 ) types[n] = clean; else types.push(clean);
+  }
+  return setTypes(atlas, types);
+}
+
 /** Удалить тип (мастер — из атласа, игрок — свой личный). */
 export async function deleteType(id, scene = canvas?.scene) {
   if ( game.user.isGM ) {

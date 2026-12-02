@@ -85,7 +85,7 @@ test("changed keys and overrides: only fields the GM touched count", () => {
   assert.deepEqual(op.state.system.style, { shape: "shield" }, "своя форма остаётся");
 });
 
-test("type form: size, cells and label for the whole type; hand-tuned marks follow when the box is on", async () => {
+test("type form: size, cells and label for the whole type; hand-tuned marks follow on «Yes»", async () => {
   const { studio } = setup();
   await place(studio, [[2, 2], [3, 3], [4, 4]], "city");
   const [a, b] = marks(studio);
@@ -112,21 +112,21 @@ test("type form: size, cells and label for the whole type; hand-tuned marks foll
   assert.equal(studio.stateOf(a.id).system.style.size, 1.4);
 });
 
-test("type form: with the box off, own settings of a mark stay stronger than the type", async () => {
-  const { studio } = setup();
+test("type form: answering «No» keeps own settings of a mark stronger than the type", async () => {
+  const { backend, studio } = setup();
   await place(studio, [[2, 2], [3, 3]], "city");
   const [a] = marks(studio);
   studio.setField(a.id, "labelScale", 2);
   await studio.flush();
   studio.openTypeForm("object", "city");
   studio.typeForm.labelScale = "1.5";
-  studio.typeForm.applyAll = false;
+  backend.chooseAnswer = "no";
   await studio.saveTypeForm();
   assert.equal(studio.stateOf(a.id).system.style.labelScale, 2);
   assert.equal(resolveStyleOf(studio.stateOf(a.id), studio.types).labelScale, 2);
 });
 
-test("type visibility change also clears own visibility of objects when the box is on", async () => {
+test("type visibility change also clears own visibility of objects on «Yes»", async () => {
   const { backend, studio } = setup();
   await place(studio, [[2, 2], [3, 3]], "city");
   const [a] = marks(studio);
@@ -142,7 +142,7 @@ test("type visibility change also clears own visibility of objects when the box 
   assert.equal(marks(studio).length, 0, "тип скрыт от всех игроков");
 });
 
-test("changing a zone type's layer moves its zones when the box is on", async () => {
+test("changing a zone type's layer moves its zones that were in the old layer, without asking", async () => {
   const { studio } = setup();
   studio.setTool("zone", { toggle: false });
   studio.zone.typeId = "realm";
@@ -152,16 +152,16 @@ test("changing a zone type's layer moves its zones when the box is on", async ()
   assert.equal(zone.system.layerId, "politics");
   studio.openTypeForm("area", "realm");
   studio.typeForm.layerId = "regions";
-  assert.ok(studio.typeFormOverrides().layer);
+  assert.ok(!studio.typeFormOverrides().layer, "зона в прежнем слое типа своей не считается");
   await studio.saveTypeForm();
-  assert.equal(studio.stateOf(zone.id).system.layerId, "", "зона берёт слой у типа");
+  assert.equal(studio.stateOf(zone.id).system.layerId, "regions", "зона переехала за типом");
 });
 
 /* Сортировка ------------------------------------------------------------ */
 
 test("type tiles sort by name both ways, by count on the map and by recent use", () => {
   const list = [{ id: "b", name: "Башня" }, { id: "a", name: "арка" }, { id: "c", name: "Город 10" }, { id: "d", name: "Город 9" }];
-  assert.deepEqual(sortTypes(list, "created").map(t => t.id), ["b", "a", "c", "d"]);
+  assert.deepEqual(sortTypes(list, "custom").map(t => t.id), ["b", "a", "c", "d"]);
   assert.deepEqual(sortTypes(list, "name").map(t => t.id), ["a", "b", "d", "c"], "регистр не важен, числа по-человечески");
   assert.deepEqual(sortTypes(list, "name-desc").map(t => t.id), ["c", "d", "b", "a"]);
   const counts = new Map([["c", 5], ["a", 2]]);

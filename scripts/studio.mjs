@@ -26,7 +26,9 @@ import { resolveStyleOf } from "./canvas/style.mjs";
 import { isResourceType } from "./data/view.mjs";
 import { StudioKit } from "./studio-kit.mjs";
 import { StudioV11 } from "./studio-v11.mjs";
-import { changedStyleKeys, visibilityChanged, typeOverrides, overrideKeys, resetOverrideOps } from "./data/type-edit.mjs";
+import { StudioV12 } from "./studio-v12.mjs";
+import { changedStyleKeys, visibilityChanged, typeOverrides, overrideKeys, resetOverrideOps, followLayerOps, overrideGroups } from "./data/type-edit.mjs";
+import { withFolderLayers } from "./data/folders.mjs";
 
 /** Раздел библиотеки, где лежит значок; для чужих картинок — первый раздел. */
 const iconCategory = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -144,6 +146,19 @@ export default class Studio {
 
   get states() { return this.backend.states(); }
   get types() { return this.backend.types(); }
+  /**
+   * Типы для карты и слоёв (1.2): метка или линия без своего слоя берёт слой папки.
+   * Для правки типов — this.types: там слой только свой.
+   */
+  get layerTypes() {
+    const types = this.types;
+    const folders = this.backend.folders?.() ?? [];
+    const key = JSON.stringify(folders.map(f => [f.id, f.parent ?? "", f.layerId ?? ""]));
+    if ( this._layerTypes?.types !== types || this._layerTypes.key !== key ) {
+      this._layerTypes = { types, key, list: withFolderLayers(types, folders) };
+    }
+    return this._layerTypes.list;
+  }
   get layers() { return this.backend.layers(); }
   get grid() { return this.backend.grid; }
 
@@ -613,7 +628,7 @@ export default class Studio {
     // Без выбранной зоны ластик стирает зоны того слоя, чей тип выбран в окне (0.9.9: режим «Зоны» один).
     const layer = this.typeById(this.zone.typeId)?.layerId ?? "overlay";
     const ops = detachOps({ states: this.states, types: this.types, cells, zoneId: target })
-      .filter(op => target || (this.inScope(layerIdOf(this.states.get(op.id), this.types)) && (this.zone.scope || layerIdOf(this.states.get(op.id), this.types) === layer)));
+      .filter(op => target || (this.inScope(layerIdOf(this.states.get(op.id), this.layerTypes)) && (this.zone.scope || layerIdOf(this.states.get(op.id), this.layerTypes) === layer)));
     for ( const c of cells ) this.selection.delete(cellKey(c));
     if ( ops.length ) await this._commit(ops);
     this.changed("ui");
@@ -677,7 +692,7 @@ export default class Studio {
 
   _layoutSlots() {
     const view = this.view();
-    const types = this.types;
+    const types = this.layerTypes;
     const hidden = this.hidden();
     const marks = [...this.states.values()].filter(s => s.system.kind === "object"
       && (isResourceType(s.system.typeId) ? view.resources : view.marks)
@@ -918,10 +933,10 @@ export default class Studio {
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
         labelMode: existing.style?.labelMode ?? "", labelScale: existing.style?.labelScale ?? 1,
-        // 1.1: размер и клетки метки, кто видит весь тип, «применить и к элементам со своими настройками».
+        // 1.1: размер и клетки метки, кто видит весь тип.
         size: Number(existing.style?.size) > 0 && existing.style.size <= 2 ? existing.style.size : DEFAULT_STYLES.object.size,
         cells: existing.style?.cells ?? 1,
-        visMode: vis.mode, visUsers: [...(vis.users ?? [])], applyAll: true
+        visMode: vis.mode, visUsers: [...(vis.users ?? [])]
       };
       // Тип, как его собрала бы форма без правок: «что поменяли» считается от него, а не от записанного типа.
       // Иначе поля, которые форма дописывает сама (форма значка, узор линии), выглядели бы правкой.
@@ -936,7 +951,7 @@ export default class Studio {
         lineShape: "curved", bend: 0.5, linePattern: "solid", widthStart: 3, widthEnd: 3,
         emoji: "", labelFont: "", folder: folder ?? (cur?.kind === kind ? (cur.folder ?? "") : ""),
         labelMode: "", labelScale: 1, size: DEFAULT_STYLES.object.size, cells: 1,
-        visMode: "all", visUsers: [], applyAll: true
+        visMode: "all", visUsers: []
       };
     }
     this.changed("ui");
@@ -1034,8 +1049,13 @@ export default class Studio {
     if ( !old || !next ) return none;
     const keys = changedStyleKeys(old.style, next.style);
     const vis = visibilityChanged(old, next);
-    const list = typeOverrides(this.states, f.id, { keys, vis, layer: f.kind === "area" && (old.layerId ?? "overlay") !== (next.layerId ?? "overlay") ? next.layerId : null });
-    return { list, keys: overrideKeys(list), vis: list.some(x => x.vis), layer: list.some(x => x.layer) };
+    const area = f.kind === "area";
+    const before = area ? (old.layerId ?? "overlay") : (old.layerId ?? "");
+    const after = area ? (next.layerId ?? "overlay") : (next.layerId ?? "");
+    const moved = before !== after && after ? after : null;
+    // Зоны в прежнем слое типа переезжают сами, спрашивать надо только про зоны в другом слое (1.2).
+    const list = typeOverrides(this.states, f.id, { keys, vis, layer: moved, oldLayer: area ? before : null });
+    return { list, keys: overrideKeys(list), vis: list.some(x => x.vis), layer: list.some(x => x.layer), from: before, to: after };
   }
 
   async saveTypeForm() {
@@ -1047,8 +1067,18 @@ export default class Studio {
     if ( !type ) return;
     if ( !f.id ) type.id = this.backend.newId();
     const prevType = f.id ? plainClone(this.typeById(f.id)) : null;
-    // Элементы со своими значениями тех же полей: галочка в форме снимает их правки, и они берут поля у типа.
-    const resets = f.id && f.applyAll !== false ? resetOverrideOps(this.typeFormOverrides(f).list) : [];
+    // Элементы со своими значениями тех же полей (1.2): окно спрашивает, сбросить ли и их.
+    const ov = f.id ? this.typeFormOverrides(f) : { list: [] };
+    let resets = [];
+    if ( ov.list.length ) {
+      const answer = await this.askApply(f.kind, ov.list.length, overrideGroups(ov));
+      if ( answer === null ) return;
+      if ( answer ) resets = resetOverrideOps(ov.list, { layerTo: f.kind === "area" ? ov.to : null });
+    }
+    // Зоны в прежнем слое типа идут за ним в новый.
+    const follow = f.id && f.kind === "area" ? followLayerOps(this.states, f.id, ov.from, ov.to) : [];
+    const seen = new Set(resets.map(op => op.id));
+    resets = [...resets, ...follow.filter(op => !seen.has(op.id))];
     await this.backend.saveType(type);
     const savedType = plainClone(type);
     const typeUndo = {
@@ -1206,6 +1236,15 @@ export default class Studio {
     if ( zones.length ) {
       await this._commit(zones.map(z => ({ action: "update", id: z.id, state: { ...z, system: { ...z.system, layerId: to } } })));
     }
+    // Папки в удалённом слое (1.2) остаются без слоя.
+    const folders = this.folders();
+    if ( folders.some(f => f.layerId === id) ) {
+      await this.backend.setFolders?.(folders.map(f => {
+        if ( f.layerId !== id ) return f;
+        const { layerId, ...next } = f;
+        return next;
+      }));
+    }
     await this.backend.setLayers(rest);
     if ( this.layersOpen ) return this.pickLayer(to);
     this.settingsPick(to);
@@ -1309,8 +1348,8 @@ export default class Studio {
     const key = cellKey(cell);
     const order = new Map(this.layers.map((l, n) => [l.id, n]));
     const here = this.zones().filter(z => zoneCells(z).some(c => cellKey(c) === key))
-      .filter(z => this.inScope(layerIdOf(z, this.types)))
-      .sort((a, b) => (order.get(layerIdOf(b, this.types)) ?? 0) - (order.get(layerIdOf(a, this.types)) ?? 0));
+      .filter(z => this.inScope(layerIdOf(z, this.layerTypes)))
+      .sort((a, b) => (order.get(layerIdOf(b, this.layerTypes)) ?? 0) - (order.get(layerIdOf(a, this.layerTypes)) ?? 0));
     const z = here[0];
     if ( !z ) return this.backend.notify("info", this.t("ART.Zone.nothingHere"));
     this.zone.target = z.id;
@@ -1435,7 +1474,7 @@ export default class Studio {
     out.marks.sort(groupOrder);
     if ( cells.length > 1 ) {
       const order = new Map(this.layers.map((l, n) => [l.id, n]));
-      out.zones.sort((a, b) => (order.get(layerIdOf(a, this.types)) ?? 99) - (order.get(layerIdOf(b, this.types)) ?? 99));
+      out.zones.sort((a, b) => (order.get(layerIdOf(a, this.layerTypes)) ?? 99) - (order.get(layerIdOf(b, this.layerTypes)) ?? 99));
     }
     return out;
   }
@@ -1959,7 +1998,7 @@ export default class Studio {
 }
 
 // Папки, аспекты, окно слоёв, быстрый осмотр (0.9.9).
-Object.assign(Studio.prototype, StudioKit, StudioV11);
+Object.assign(Studio.prototype, StudioKit, StudioV11, StudioV12);
 
 /** Сколько шагов помнит Ctrl+Z. */
 const HISTORY_LIMIT = 100;

@@ -44,10 +44,10 @@ export const StudioV11 = {
     return this._sortState;
   },
 
-  /** Порядок плиток вида: created, name, name-desc, count-desc, count-asc, recent. */
+  /** Порядок плиток вида: custom, name, name-desc, count-desc, count-asc, recent. «Как созданы» из 1.1 стал своим порядком. */
   typeSort(kind) {
     const m = this._sorts().types[kind];
-    return TYPE_SORTS.includes(m) ? m : "created";
+    return TYPE_SORTS.includes(m) ? m : "custom";
   },
 
   setTypeSort(kind, mode) {
@@ -91,7 +91,6 @@ export const StudioV11 = {
   /** Типы одной папки в выбранном порядке. */
   sortedTypes(kind, list) {
     const mode = this.typeSort(kind);
-    if ( mode === "created" ) return list;
     return sortTypes(list, mode, { counts: this.typeCounts(), recent: this.recentTypes(kind) });
   },
 

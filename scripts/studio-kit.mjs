@@ -374,6 +374,9 @@ export const StudioKit = {
     if ( kind === "layer" ) return this.newLayer(String(id).startsWith("@view:") ? id : real);
     this.openTypeForm(kind, null, { folder: real });
     if ( kind === "area" && String(id).startsWith("@layer:") && this.typeForm ) this.typeForm.layerId = id.slice(7);
+    // Папка в слое (1.2): новый тип зоны сразу в этом слое, метка и линия берут его у папки.
+    const fl = real && this.typeForm ? this.folderLayer(real) : "";
+    if ( fl ) this.typeForm.layerId = kind === "area" ? fl : "";
     this.changed("ui");
   },
 
@@ -598,7 +601,7 @@ export const StudioKit = {
     const hidden = this.hidden();
     const view = this.view();
     const line = lineAt(this.states, [point.x, point.y], Math.max(6, this.grid.radius * 0.18), s => {
-      const lid = lineLayerOf(s, this.types);
+      const lid = lineLayerOf(s, this.layerTypes);
       return (!lid || isShown(lid, hidden)) && view.lines !== false;
     });
     if ( line ) return line.state.id;
@@ -606,8 +609,8 @@ export const StudioKit = {
     if ( !this.grid.inBounds(cell) ) return null;
     const k = cellKey(cell);
     const order = new Map(this.layers.map((l, n) => [l.id, n]));
-    const zones = this.zones().filter(z => isShown(layerIdOf(z, this.types), hidden) && zoneCells(z).some(c => cellKey(c) === k))
-      .sort((a, b) => (order.get(layerIdOf(b, this.types)) ?? 0) - (order.get(layerIdOf(a, this.types)) ?? 0));
+    const zones = this.zones().filter(z => isShown(layerIdOf(z, this.layerTypes), hidden) && zoneCells(z).some(c => cellKey(c) === k))
+      .sort((a, b) => (order.get(layerIdOf(b, this.layerTypes)) ?? 0) - (order.get(layerIdOf(a, this.layerTypes)) ?? 0));
     return zones[0]?.id ?? null;
   },
 
@@ -679,15 +682,17 @@ export const StudioKit = {
     this.changed("ui");
   },
 
-  /** Сколько типов зон, линий и (1.1) меток в слое. */
+  /** Сколько типов зон, линий и (1.1) меток в слое; (1.2) какие папки в нём лежат. */
   layerContents(id) {
-    const zones = this.typesOf("area").filter(t => (t.layerId ?? "overlay") === id);
-    const lines = this.typesOf("line").filter(t => t.layerId === id);
-    const marks = this.typesOf("object").filter(t => t.layerId === id);
-    const nZones = this.zones().filter(z => layerIdOf(z, this.types) === id).length;
-    const nLines = [...this.states.values()].filter(s => s.system.kind === "line" && lineLayerOf(s, this.types) === id).length;
+    const types = this.layerTypes;
+    const zones = types.filter(t => t.kind === "area" && (t.layerId ?? "overlay") === id);
+    const lines = types.filter(t => t.kind === "line" && t.layerId === id);
+    const marks = types.filter(t => t.kind === "object" && t.layerId === id);
+    const nZones = this.zones().filter(z => layerIdOf(z, types) === id).length;
+    const nLines = [...this.states.values()].filter(s => s.system.kind === "line" && lineLayerOf(s, types) === id).length;
     const nMarks = this.layerMarkCounts().get(id) ?? 0;
-    return { zones, lines, marks, nZones, nLines, nMarks };
+    const folders = this.folders().filter(f => ["area", "object", "line"].includes(f.kind) && f.layerId === id);
+    return { zones, lines, marks, nZones, nLines, nMarks, folders };
   },
 
   /** Сколько меток в каждом слое: Map id слоя → число (1.1). */
@@ -695,7 +700,7 @@ export const StudioKit = {
     const out = new Map();
     for ( const s of this.states.values() ) {
       if ( s.system.kind !== "object" ) continue;
-      const lid = lineLayerOf(s, this.types);
+      const lid = lineLayerOf(s, this.layerTypes);
       if ( lid ) out.set(lid, (out.get(lid) ?? 0) + 1);
     }
     return out;

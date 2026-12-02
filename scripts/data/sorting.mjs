@@ -4,8 +4,11 @@
  */
 import { zoneCells } from "./world.mjs";
 
-/** Порядок плиток типов внутри папки. created — как созданы (порядок в атласе). */
-export const TYPE_SORTS = ["created", "name", "name-desc", "count-desc", "count-asc", "recent"];
+/**
+ * Порядок плиток типов внутри папки. custom — свой порядок (1.2): мастер выстраивает плитки перетаскиванием,
+ * новый тип встаёт в конец. До 1.2 на этом месте был «по порядку создания».
+ */
+export const TYPE_SORTS = ["custom", "name", "name-desc", "count-desc", "count-asc", "recent"];
 
 /** Порядок списка «На карте» по видам: у меток нет размера. */
 export const ON_MAP_SORTS = {
@@ -17,15 +20,17 @@ export const ON_MAP_SORTS = {
 const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { numeric: true, sensitivity: "base" });
 
 /**
- * Плитки типов по выбранному порядку. Исходный порядок list — «как созданы»; при равенстве он и остаётся.
+ * Плитки типов по выбранному порядку. Исходный порядок list — как записаны в атласе; при равенстве он и остаётся.
  * counts — Map typeId → сколько на карте; recent — id недавних типов, первый самый свежий.
  */
-export function sortTypes(list, mode = "created", { counts = new Map(), recent = [] } = {}) {
+export function sortTypes(list, mode = "custom", { counts = new Map(), recent = [] } = {}) {
   const rows = list.map((t, n) => ({ t, n }));
   const tie = (a, b) => a.n - b.n;
+  const pos = x => (Number.isFinite(x.t.sort) ? x.t.sort : Infinity);
   const cnt = x => counts.get(x.t.id) ?? 0;
   const rank = x => { const r = recent.indexOf(x.t.id); return r < 0 ? Infinity : r; };
   const cmp = {
+    custom: (a, b) => ((pos(a) - pos(b)) || 0) || tie(a, b),
     name: (a, b) => byName(a.t, b.t) || tie(a, b),
     "name-desc": (a, b) => byName(b.t, a.t) || tie(a, b),
     "count-desc": (a, b) => (cnt(b) - cnt(a)) || byName(a.t, b.t) || tie(a, b),

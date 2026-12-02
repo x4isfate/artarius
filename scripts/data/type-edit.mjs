@@ -29,7 +29,7 @@ export function visibilityChanged(before, after) {
  * Возвращает [{ state, keys, vis, layer }]: keys — свои поля элемента из числа поменявшихся,
  * vis — своя видимость, layer — зона в другом слое.
  */
-export function typeOverrides(states, typeId, { keys = [], vis = false, layer = null } = {}) {
+export function typeOverrides(states, typeId, { keys = [], vis = false, layer = null, oldLayer = null } = {}) {
   const out = [];
   if ( !keys.length && !vis && !layer ) return out;
   for ( const st of states.values() ) {
@@ -37,7 +37,9 @@ export function typeOverrides(states, typeId, { keys = [], vis = false, layer = 
     const own = st.system.style ?? {};
     const k = keys.filter(key => own[key] !== undefined && own[key] !== null && own[key] !== "");
     const v = vis && hasOwnVisibility(st);
-    const l = !!layer && !!st.system.layerId && st.system.layerId !== layer;
+    // Зона в прежнем слое типа идёт за типом сама (1.2); своим считается только другой слой.
+    const lid = st.system.layerId;
+    const l = !!layer && !!lid && lid !== layer && lid !== oldLayer;
     if ( k.length || v || l ) out.push({ state: st, keys: k, vis: v, layer: l });
   }
   return out;
@@ -49,17 +51,47 @@ export function overrideKeys(list) {
 }
 
 /** Операции: снять у элементов свои значения полей (и свою видимость), чтобы они брали их у типа. */
-export function resetOverrideOps(list) {
+export function resetOverrideOps(list, { layerTo = null } = {}) {
   return list.map(({ state, keys, vis, layer }) => {
     const next = clone(state);
     const style = { ...(next.system.style ?? {}) };
     for ( const k of keys ) delete style[k];
     next.system.style = style;
     if ( vis ) next.system.visibility = { mode: "all", users: [] };
-    // Зона без своего слоя берёт слой типа.
-    if ( layer ) next.system.layerId = "";
+    // Зона без своего слоя берёт слой типа; layerTo — куда её перевести сразу (1.2).
+    if ( layer ) next.system.layerId = layerTo ?? "";
     return { action: "update", id: state.id, state: next };
   });
+}
+
+/**
+ * Зоны типа, что лежали в прежнем слое типа, переезжают за ним в новый (1.2).
+ * Зона хранит слой сама, поэтому без этих операций смена слоя типа её бы не тронула.
+ */
+export function followLayerOps(states, typeId, from, to) {
+  if ( !to || from === to ) return [];
+  const out = [];
+  for ( const st of states.values() ) {
+    if ( st.system?.kind !== "area" || st.system.typeId !== typeId ) continue;
+    const lid = st.system.layerId || from;
+    if ( lid !== from ) continue;
+    const next = clone(st);
+    next.system.layerId = to;
+    out.push({ action: "update", id: st.id, state: next });
+  }
+  return out;
+}
+
+/** Поля вида по группам для текста «что меняли вручную». */
+export const FIELD_GROUP = {
+  color: "color", icon: "icon", emoji: "icon", tint: "icon", iconColor: "icon", shape: "shape", bend: "shape",
+  size: "size", cells: "cells", labelMode: "label", labelScale: "label", labelFont: "label", labelSize: "label", labelColor: "label",
+  pattern: "pattern", patternColor: "pattern", widthStart: "width", widthEnd: "width", alpha: "color", borderWidth: "border"
+};
+
+/** Группы полей, которые у элементов поменяны вручную: ["size", "cells", "vis", …]. */
+export function overrideGroups({ keys = [], vis = false, layer = false } = {}) {
+  return [...new Set([...keys.map(k => FIELD_GROUP[k] ?? "other"), ...(vis ? ["vis"] : []), ...(layer ? ["layer"] : [])])];
 }
 
 /**

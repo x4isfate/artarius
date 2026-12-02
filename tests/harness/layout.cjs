@@ -158,6 +158,25 @@ function audit(selector) {
       await ev(() => window.art.studio.toggleAspectPick({ slot: null }));
       await ev(() => { window.art.studio.aspectPick = null; window.art.studio.changed("ui"); });
     }
+    // 1.2: вложенные папки меток, у папки слой; открытое меню подпапки со строкой «Слой».
+    await ev(async () => {
+      const s = window.art.studio;
+      const b = window.art.backend ?? s.backend;
+      if ( !s.folders().some(f => f.id === "lay-towns") ) {
+        const list = s.folders();
+        list.push({ id: "lay-towns", kind: "object", name: "Поселения и всё, что рядом с ними", color: "#c9a86a" },
+          { id: "lay-small", kind: "object", name: "Деревни", color: "#7aa06a", parent: "lay-towns" });
+        await b.setFolders(list);
+        const [t1, t2] = s.typesOf("object");
+        await s.moveType(t1.id, { group: "lay-towns" });
+        await s.moveType(t2.id, { group: "lay-small" });
+        await s.setFolderLayer("object", "lay-towns", "terrain");
+      }
+      s.setMode("marks");
+      s.toggleFolderMenu("object", "lay-small");
+    });
+    await look(`окно marks, подпапка и её меню${tag}`, "#artarius-ui > .art-left");
+    await ev(() => { const s = window.art.studio; s.folderMenu = null; s.changed("ui"); });
     await ev(() => window.art.studio.setMode("select"));
     await ev(() => window.art.studio.toggleLayers(true));
     // 1.1: свой слой в группе «Метки и подписи».
