@@ -748,7 +748,10 @@
       "newAspectIn": "New status in folder",
       "remove": "Remove folder",
       "gmOnly": "Only the GM creates folders.",
-      "world": "World"
+      "world": "World",
+      "dragHint": "Drag onto the middle of another folder to nest it, or to its top or bottom edge to place it before or after",
+      "toRoot": "Move to top level",
+      "noNest": "A folder can't go inside itself or its own subfolder."
     },
     "Aspect": {
       "title": "Statuses and aspects",
@@ -878,7 +881,7 @@
     },
     "Sort": {
       "title": "Order",
-      "created": "Creation order",
+      "custom": "Custom order",
       "name": "By name, A–Z",
       "name-desc": "By name, Z–A",
       "count-desc": "Common on the map",
@@ -892,9 +895,9 @@
       }
     },
     "TypeApply": {
-      "area": "Also apply to zones changed by hand ({n}): {what}",
-      "object": "Also apply to marks changed by hand ({n}): {what}",
-      "line": "Also apply to lines changed by hand ({n}): {what}",
+      "area": "Zones of this type with {what} changed by hand: {n}. Apply the changes to them too? “No” changes only the type.",
+      "object": "Marks of this type with {what} changed by hand: {n}. Apply the changes to them too? “No” changes only the type.",
+      "line": "Lines of this type with {what} changed by hand: {n}. Apply the changes to them too? “No” changes only the type.",
       "f": {
         "color": "colour",
         "icon": "icon",
@@ -908,6 +911,33 @@
         "vis": "visibility",
         "layer": "layer",
         "other": "other"
+      },
+      "title": "Apply to them too?",
+      "yes": "Yes",
+      "no": "No",
+      "cancel": "Cancel"
+    },
+    "FolderLayer": {
+      "title": "Folders in this layer",
+      "add": "Add folder",
+      "pick": "Pick a folder…",
+      "remove": "Remove folder from layer",
+      "empty": "Pick a type folder below: its types and the types of its subfolders will be shown and hidden with this layer.",
+      "none": "No layer",
+      "asParent": "As parent folder: {name}",
+      "asFolder": "As folder: {name}",
+      "chip": "Folder in layer “{name}”",
+      "ask": "Some types in this folder or their elements already have their own layer ({what}). Move them to “{layer}” too? “No” keeps them in their layers.",
+      "types": "types: {n}",
+      "els": {
+        "area": "zones: {n}",
+        "object": "marks: {n}",
+        "line": "lines: {n}"
+      },
+      "kind": {
+        "area": "Zones",
+        "object": "Marks",
+        "line": "Lines"
       }
     }
   }

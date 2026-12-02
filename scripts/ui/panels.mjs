@@ -105,7 +105,7 @@ export default class ArtariusUI {
       <section class="art-panel art-aspectwin" data-part="aspects" hidden></section>
       <nav class="art-wheel" data-part="wheel"></nav>`;
     this.parts = Object.fromEntries([...this.root.querySelectorAll("[data-part]")].map(el => [el.dataset.part, el]));
-    for ( const el of Object.values(this.parts) ) { this._bind(el); this._bindAspectDrag(el); this._bindMarkDrag(el); this._bindLayerDrag(el); }
+    for ( const el of Object.values(this.parts) ) { this._bind(el); this._bindAspectDrag(el); this._bindMarkDrag(el); this._bindLayerDrag(el); this._bindTypeDrag(el); }
     if ( host ) {
       for ( const [name, el] of Object.entries(this.parts) ) {
         el.hidden = false;

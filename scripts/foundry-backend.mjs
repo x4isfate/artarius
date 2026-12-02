@@ -360,6 +360,8 @@ export default class FoundryBackend {
     }
   }
   saveType(type) { return store.saveType(type, canvas.scene); }
+  /** Записать несколько типов атласа одним обновлением (1.2: порядок и папки). */
+  saveTypes(list) { return store.saveTypes(list, canvas.scene); }
   deleteType(id) { return store.deleteType(id, canvas.scene); }
   newId() { return foundry.utils.randomID(); }
 
@@ -446,6 +448,22 @@ export default class FoundryBackend {
         rejectClose: false
       }));
     } catch { return false; }
+  }
+
+  /**
+   * Вопрос с несколькими ответами (1.2): «Да», «Нет», «Отмена». buttons — [{ action, label, icon?, default? }].
+   * Возвращает action нажатой кнопки или null, если окно закрыли.
+   */
+  async choose({ title = "Artarius", text = "", buttons = [] } = {}) {
+    try {
+      const esc = foundry.utils.escapeHTML;
+      return await foundry.applications.api.DialogV2.wait({
+        window: { title },
+        content: `<p>${esc(text)}</p>`,
+        buttons: buttons.map(b => ({ action: b.action, label: b.label, icon: b.icon ? `fa-solid fa-${b.icon}` : undefined, default: !!b.default })),
+        rejectClose: false
+      }) ?? null;
+    } catch { return null; }
   }
 
   /** Спросить строку. null — отказ. */

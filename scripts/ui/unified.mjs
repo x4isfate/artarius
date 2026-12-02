@@ -17,6 +17,7 @@ import { FOLDER_COLORS, COAST_DEFAULTS } from "../constants.mjs";
 import { ASPECT_ICONS, searchItems, stepsLabel, statusIdsOf, aspectsWith, isImageIcon, hasEntryLike } from "../data/aspects.mjs";
 import { statusIcon, BASE_STATUSES, BASE_ASPECTS } from "../data/statuses.mjs";
 import { shapeFrame, shapeOf } from "../data/mark-shape.mjs";
+import { canNest } from "../data/folders.mjs";
 
 /** Полоса режимов внизу: порядок и клавиши 1–6 (0.9.9). */
 export const MODE_DEFS = [
@@ -33,14 +34,8 @@ const TOOL_ICON = { area: "draw-polygon", object: "location-dot", line: "route" 
 /** Разделы окна слоёв для видов карты (не слоёв зон). */
 /** Значки порядков плиток (1.1). */
 const SORT_ICON = {
-  created: "arrow-down-wide-short", name: "arrow-down-a-z", "name-desc": "arrow-up-z-a",
+  custom: "grip-vertical", name: "arrow-down-a-z", "name-desc": "arrow-up-z-a",
   "count-desc": "arrow-down-9-1", "count-asc": "arrow-down-1-9", recent: "clock-rotate-left"
-};
-/** Поле вида → что писать у галочки «Применить и к …» (1.1). */
-const FIELD_GROUP = {
-  color: "color", icon: "icon", emoji: "icon", tint: "icon", iconColor: "icon", shape: "shape", bend: "shape",
-  size: "size", cells: "cells", labelMode: "label", labelScale: "label", labelFont: "label", labelSize: "label", labelColor: "label",
-  pattern: "pattern", patternColor: "pattern", widthStart: "width", widthEnd: "width", alpha: "color", borderWidth: "border"
 };
 const VIEW_FIELD = { "@heights": "height", "@temp": "temp", "@prec": "prec", "@pop": "pop", "@ice": "temp" };
 const COAST_PATTERNS = ["flat", "rough", "double", "hatch"];
@@ -115,13 +110,19 @@ export const UnifiedUI = {
   },
 
   /** Шапка папки: стрелка, цвет, название, число, «⋮». Меню папки раскрывается под шапкой. */
-  uFolderHead(kind, g, open) {
+  uFolderHead(kind, g, open, total = g.items.length) {
     const s = this.studio;
     const menuOn = s.folderMenu?.kind === kind && s.folderMenu?.id === g.id;
     const canMenu = s.canFolders(kind);
-    const head = `<div class="art-fh${menuOn ? " hov" : ""}" style="--c:${esc(g.color || "#777")}">
+    const typed = ["area", "object", "line"].includes(kind);
+    // Папку типов мастер тянет в другую папку или между соседними (1.2).
+    const drag = typed && this.backend.isGM && !g.virtual ? ` draggable="true" data-drag-tfolder="${esc(g.id)}" title="${esc(this.t("ART.Folder.dragHint"))}"` : "";
+    const drop = typed && (!g.virtual || String(g.id).startsWith("@layer:")) ? ` data-drop-tgroup="${esc(g.id)}" data-kind="${kind}"` : "";
+    const layer = typed && g.layerId ? s.layers.find(l => l.id === g.layerId) : null;
+    const chip = layer ? `<span class="art-fh-layer" title="${esc(this.t("ART.FolderLayer.chip", { name: layer.name }))}">${icon("layer-group")}</span>` : "";
+    const head = `<div class="art-fh${menuOn ? " hov" : ""}" style="--c:${esc(g.color || "#777")}"${drag}${drop}>
       <button type="button" class="art-fh-fold" data-action="folderFold" data-kind="${kind}" data-id="${esc(g.id)}" aria-expanded="${open}">
-        ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(g.name)}</span> <span class="art-cnt">${g.items.length}</span></button>
+        ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(g.name)}</span>${chip} <span class="art-cnt">${total}</span></button>
       ${canMenu ? `<button type="button" class="art-icon-btn art-fh-menu${menuOn ? " active" : ""}" data-action="folderMenu" data-kind="${kind}" data-id="${esc(g.id)}"
         title="${esc(this.t("ART.Folder.menu"))}" aria-label="${esc(this.t("ART.Folder.menu"))}">${icon("ellipsis-vertical")}</button>` : ""}</div>`;
     if ( !menuOn ) return head;
@@ -134,8 +135,22 @@ export const UnifiedUI = {
       <div class="art-fcolors">${swatches}<label class="art-fcolor art-fcolor-own" title="${esc(this.t("ART.Folder.ownColor"))}">${icon("plus")}
         <input type="color" value="${esc(color)}" data-change="folderColorPick" data-kind="${kind}" data-id="${esc(g.id)}"></label></div>
       <button type="button" class="art-menu-row" data-action="folderNewIn" data-kind="${kind}" data-id="${esc(g.id)}">${icon("plus")}<span>${esc(this.t(newLabel))}</span></button>
+      ${typed && (!g.virtual || g.legacy) ? this.uFolderLayerRow(kind, g) : ""}
+      ${typed && g.parent ? `<button type="button" class="art-menu-row" data-action="folderToRoot" data-kind="${kind}" data-id="${esc(g.id)}">${icon("arrow-turn-up")}<span>${esc(this.t("ART.Folder.toRoot"))}</span></button>` : ""}
       ${!g.virtual || g.legacy ? `<button type="button" class="art-menu-row art-danger" data-action="folderRemove" data-kind="${kind}" data-id="${esc(g.id)}">${icon("trash")}<span>${esc(this.t("ART.Folder.remove"))}</span></button>` : ""}
     </div>`;
+  },
+
+  /** Строка меню папки «Слой» (1.2): папка целиком в слое. */
+  uFolderLayerRow(kind, g) {
+    const s = this.studio;
+    const inherited = !g.layerId && g.parent ? s.folderLayer(g.parent) : "";
+    const from = inherited ? s.layers.find(l => l.id === inherited)?.name ?? inherited : "";
+    const none = from ? this.t("ART.FolderLayer.asParent", { name: from }) : this.t("ART.FolderLayer.none");
+    const opts = [`<option value="">${esc(none)}</option>`,
+      ...s.layers.map(l => `<option value="${esc(l.id)}"${l.id === g.layerId ? " selected" : ""}>${esc(l.name)}</option>`)].join("");
+    return `<label class="art-menu-row art-menu-field">${icon("layer-group")}<span>${esc(this.t("ART.Layer.one"))}</span>
+      <select data-change="folderLayer" data-kind="${kind}" data-id="${esc(g.id)}">${opts}</select></label>`;
   },
 
   _uOpen(kind, id) { return !(this.uShut ??= new Set()).has(`${kind}:${id}`); },
@@ -147,17 +162,31 @@ export const UnifiedUI = {
   uFolders(kind, tile, keep = () => true, { rows = false } = {}) {
     const q = !!this._uQuery;
     const sortable = ["area", "object", "line"].includes(kind);
-    return this.studio.folderGroups(kind).map(g => {
-      // Порядок плиток внутри папки (1.1): папки сами остаются на месте.
-      const items = (sortable ? this.studio.sortedTypes(kind, g.items) : g.items).filter(keep);
-      if ( q && !items.length ) return "";
+    const groups = this.studio.folderGroups(kind);
+    // Подпапки (1.2): папка рисуется внутри родителя, свёрнутый родитель прячет и их.
+    const kids = new Map();
+    for ( const g of groups ) {
+      const p = g.virtual ? "" : (g.parent ?? "");
+      if ( !kids.has(p) ) kids.set(p, []);
+      kids.get(p).push(g);
+    }
+    const itemsOf = g => (sortable ? this.studio.sortedTypes(kind, g.items) : g.items).filter(keep);
+    const total = g => itemsOf(g).length + (g.id ? (kids.get(g.id) ?? []).reduce((n, c) => n + total(c), 0) : 0);
+    const draw = g => {
+      const items = itemsOf(g);
+      const sub = g.id ? (kids.get(g.id) ?? []).map(draw).join("") : "";
+      if ( q && !items.length && !sub ) return "";
       const body = items.map(tile).join("");
       const wrap = rows ? `<div class="art-lrows">${body}</div>` : `<div class="art-ft" style="--c:${esc(g.color || "transparent")}">${body}</div>`;
       if ( !g.id ) return body ? wrap : "";
       const open = q || this._uOpen(kind, g.id);
       const drop = kind === "layer" ? ` data-drop-lfolder="${esc(g.id)}"` : "";
-      return `<section class="art-fgroup"${drop}>${this.uFolderHead(kind, g, open)}${open && body ? wrap : ""}</section>`;
-    }).join("");
+      const inner = open ? `${body ? wrap : ""}${sub ? `<div class="art-fsub">${sub}</div>` : ""}` : "";
+      return `<section class="art-fgroup"${drop}>${this.uFolderHead(kind, g, open, sortable ? total(g) : g.items.length)}${inner}</section>`;
+    };
+    const html = (kids.get("") ?? []).map(draw).join("");
+    // Пустое место под папками принимает плитку или папку: «на верхний уровень» (1.2).
+    return sortable && html && this.backend.isGM ? `${html}<div class="art-ftree-end" data-drop-troot="${kind}" aria-hidden="true"></div>` : html;
   },
 
   /** Плитка типа: значок над названием; у выбранной карандаш правки. */
@@ -166,7 +195,9 @@ export const UnifiedUI = {
     const on = t.id === selectedId;
     const pen = on && s.canEditType(t)
       ? `<button type="button" class="art-ut-pen" data-action="editType" data-kind="${kind}" data-id="${esc(t.id)}" title="${esc(this.t("ART.Type.edit"))}" aria-label="${esc(this.t("ART.Type.edit"))}">${icon("pen")}</button>` : "";
-    return `<div class="art-ut-wrap"><button type="button" class="art-ut${on ? " on" : ""}" data-action="pickType" data-kind="${kind}" data-id="${esc(t.id)}"
+    // Плитку мастер тянет в другую папку или на место среди соседей (1.2).
+    const drag = s.canDragType(t) ? ` draggable="true" data-drag-type="${esc(t.id)}" data-kind="${kind}"` : "";
+    return `<div class="art-ut-wrap"${drag}><button type="button" class="art-ut${on ? " on" : ""}" data-action="pickType" data-kind="${kind}" data-id="${esc(t.id)}"
       title="${esc(t.name)}${t.personal ? ` · ${esc(this.t("ART.Type.personal"))}` : ""}">${this.uTypeIcon(t)}<span>${mark(t.name, this._uQuery)}</span></button>${pen}</div>`;
   },
 
@@ -375,7 +406,7 @@ export const UnifiedUI = {
         const c = markCell(st, s.grid.cellAt);
         note = c ? `${c[0]}:${c[1]}` : "";
       } else {
-        const lid = lineLayerOf(st, s.types);
+        const lid = lineLayerOf(st, s.layerTypes);
         note = lid ? (s.layers.find(l => l.id === lid)?.name ?? "") : "";
       }
       return `<div class="art-irow${st.id === s.openId ? " on" : ""}"><button type="button" class="art-irow-main" data-action="focusFeature" data-id="${esc(st.id)}" title="${esc(this.t("ART.Catalog.show"))}">
@@ -521,11 +552,14 @@ export const UnifiedUI = {
     const s = this.studio;
     const f = s.typeForm;
     const folders = s.folderGroups(kind).filter(g => g.id && (!g.virtual || g.legacy));
+    // Подпапки с отступом (1.2).
     const fopts = [`<option value="">${esc(this.t("ART.Unified.noFolder"))}</option>`,
-      ...folders.map(g => `<option value="${esc(g.id)}"${g.id === (f.folder ?? "") ? " selected" : ""}>${esc(g.name)}</option>`)].join("");
-    // Слой с 1.1 есть и у меток: выключил слой — пропали и его метки.
+      ...folders.map(g => `<option value="${esc(g.id)}"${g.id === (f.folder ?? "") ? " selected" : ""}>${"\u2003".repeat(g.depth ?? 0)}${esc(g.name)}</option>`)].join("");
+    // Слой с 1.1 есть и у меток: выключил слой — пропали и его метки. Без своего слоя тип берёт слой папки (1.2).
+    const fLayerId = f.folder ? s.folderLayer(f.folder) : "";
+    const fLayer = fLayerId ? (s.layers.find(l => l.id === fLayerId)?.name ?? "") : "";
     const layerSel = `<label class="art-field"><span>${esc(this.t("ART.Layer.one"))}</span><select data-model="typeForm.layerId">
-      ${kind !== "area" ? `<option value=""${f.layerId ? "" : " selected"}>${esc(this.t("ART.Unified.noLayer"))}</option>` : ""}
+      ${kind !== "area" ? `<option value=""${f.layerId ? "" : " selected"}>${esc(fLayer ? this.t("ART.FolderLayer.asFolder", { name: fLayer }) : this.t("ART.Unified.noLayer"))}</option>` : ""}
       ${s.layers.map(l => `<option value="${esc(l.id)}"${l.id === f.layerId ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`;
     const type = f.id ? s.typeById(f.id) : null;
     // Шапка формы — живой образец (1.0.1): цвет, значок или эмодзи, форма метки меняются сразу.
@@ -557,7 +591,6 @@ export const UnifiedUI = {
       ${area}${object}${kind === "line" ? this.renderLineStyle(f) : ""}
       ${this.uLabelBlock(kind, f, { type: true })}
       ${this.uTypeVisibility(f)}
-      ${this.uTypeApply(kind, f)}
       ${this.uActions(`<button type="button" class="art-btn art-accent" data-action="saveType">${icon("check")} ${esc(this.t("ART.Unified.saveType"))}</button>
         <button type="button" class="art-btn" data-action="cancelType">${esc(this.t("ART.Cancel"))}</button><span class="art-sp"></span>
         ${f.id ? `<button type="button" class="art-btn art-danger art-icon-only" data-action="deleteType" data-id="${esc(f.id)}" title="${esc(this.t("ART.Unified.deleteType"))}">${icon("trash")}</button>` : ""}`)}`;
@@ -578,17 +611,6 @@ export const UnifiedUI = {
       <select data-change="typeVisMode">${opt("all")}${opt("gm")}${opt("some")}</select></label>
       ${players ? `<div class="art-parts">${players}</div>` : ""}
       <p class="art-hint">${esc(this.t("ART.TypeVis.hint"))}</p></div>`;
-  },
-
-  /** Галочка «Применить и к объектам, где это правили вручную»: видна, только если такие есть (1.1). */
-  uTypeApply(kind, f) {
-    if ( !f.id ) return "";
-    const ov = this.studio.typeFormOverrides(f);
-    if ( !ov.list.length ) return "";
-    const groups = [...new Set([...ov.keys.map(k => FIELD_GROUP[k] ?? "other"), ...(ov.vis ? ["vis"] : []), ...(ov.layer ? ["layer"] : [])])];
-    const what = groups.map(g => this.t(`ART.TypeApply.f.${g}`)).join(", ");
-    return `<label class="art-check art-apply"><input type="checkbox" data-model="typeForm.applyAll" ${f.applyAll !== false ? "checked" : ""}>
-      <span>${esc(this.t(`ART.TypeApply.${kind}`, { n: ov.list.length, what }))}</span></label>`;
   },
 
   /* ---------------------------------------------------------------- */
@@ -678,6 +700,7 @@ export const UnifiedUI = {
           <div class="art-irow"><span class="art-irow-main">${icon("route")}<span class="art-nm">${esc(this.t("ART.LayerLook.lines"))}${c.lines.length ? `: ${esc(names(c.lines))}` : ""}</span><span class="art-note">${c.nLines}</span></span></div>
           <div class="art-irow"><span class="art-irow-main">${icon("location-dot")}<span class="art-nm">${esc(this.t("ART.LayerLook.marks"))}${c.marks.length ? `: ${esc(names(c.marks))}` : ""}</span><span class="art-note">${c.nMarks}</span></span></div>
         </div>
+        ${this.uLayerFolders(layer, c.folders)}
         <div class="art-sect art-sect-new"><div class="art-lab">${icon("eye")} ${esc(this.t("ART.LayerLook.view"))}</div>
           ${slider("opacity", "ART.LayerLook.opacity", op, 0, 1, 0.05, `${Math.round(op * 100)}%`, op === 1)}
           ${slider("blur", "ART.LayerLook.blur", blur, 0, 10, 0.5, `${blur} px`, blur === 0)}
@@ -699,6 +722,31 @@ export const UnifiedUI = {
         <button type="button" class="art-btn art-icon-only" data-action="layerDown" data-id="${esc(f.id)}" title="${esc(this.t("ART.Layer.down"))}" ${n >= 0 && n < s.layers.length - 1 ? "" : "disabled"}>${icon("arrow-down")}</button>` : ""}
         <span class="art-sp"></span>
         ${f.id && f.id !== "terrain" ? `<button type="button" class="art-btn art-danger art-icon-only" data-action="deleteLayer" data-id="${esc(f.id)}" title="${esc(this.t("ART.Layer.delete"))}">${icon("trash")}</button>` : ""}`)}`;
+  },
+
+  /**
+   * Папки типов в слое (1.2): список с крестиком и выбор «Добавить папку».
+   * Типы папки и её подпапок без своего слоя включаются и выключаются вместе со слоем.
+   */
+  uLayerFolders(layer, inLayer) {
+    const s = this.studio;
+    const gm = !!this.backend.isGM;
+    const kindIcon = { area: "draw-polygon", object: "location-dot", line: "route" };
+    const rows = inLayer.map(f => `<div class="art-irow"><span class="art-irow-main">${icon("folder")}<i class="art-fd" style="--c:${esc(f.color || "#777")}"></i>
+        <span class="art-nm">${esc(f.name)}</span><span class="art-note">${icon(kindIcon[f.kind])}</span></span>
+      ${gm ? `<button type="button" class="art-icon-btn" data-action="folderLayerOff" data-kind="${f.kind}" data-id="${esc(f.id)}" title="${esc(this.t("ART.FolderLayer.remove"))}" aria-label="${esc(this.t("ART.FolderLayer.remove"))}">${icon("xmark")}</button>` : ""}</div>`).join("");
+    const pick = gm ? (() => {
+      const have = new Set(inLayer.map(f => f.id));
+      const groups = ["area", "object", "line"].map(kind => {
+        const list = s.folderTree(kind).filter(f => !have.has(f.id));
+        if ( !list.length ) return "";
+        return `<optgroup label="${esc(this.t(`ART.FolderLayer.kind.${kind}`))}">${list.map(f => `<option value="${esc(`${kind}|${f.id}`)}">${"\u2003".repeat(f.depth)}${esc(f.name)}</option>`).join("")}</optgroup>`;
+      }).join("");
+      return groups ? `<label class="art-field"><span>${esc(this.t("ART.FolderLayer.add"))}</span>
+        <select data-change="folderLayerAdd" data-layer="${esc(layer.id)}"><option value="">${esc(this.t("ART.FolderLayer.pick"))}</option>${groups}</select></label>` : "";
+    })() : "";
+    if ( !rows && !pick ) return "";
+    return `<div class="art-sect">${this.uLab(this.t("ART.FolderLayer.title"))}${rows ? `<div class="art-irows">${rows}</div>` : `<p class="art-hint">${esc(this.t("ART.FolderLayer.empty"))}</p>`}${pick}</div>`;
   },
 
   /** Стиль береговой линии: узор, цвет, фильтр, ширина, прозрачность, размытие, мелководье. Меняется сразу. */
@@ -1073,7 +1121,7 @@ export const UnifiedUI = {
     target.addEventListener("dragover", ev => {
       const el = zone(ev);
       // Метку или слой тянут ради порядка: это не аспект.
-      if ( !el || this._dragMark || this._dragLayer ) return;
+      if ( !el || this._dragMark || this._dragLayer || this._dragType ) return;
       ev.preventDefault();
       if ( ev.dataTransfer ) ev.dataTransfer.dropEffect = "copy";
       for ( const x of target.querySelectorAll(".art-drop-on") ) if ( x !== el ) x.classList.remove("art-drop-on");
@@ -1140,6 +1188,93 @@ export const UnifiedUI = {
     target.addEventListener("dragend", () => { this._dragLayer = null; clear(); });
   },
 
+  /**
+   * Плитки и папки типов тянутся мышью (1.2).
+   * Плитка: на другую плитку — встать перед ней (левая половина) или после (правая); на шапку папки — в эту папку.
+   * Папка: на шапку другой папки — верхняя четверть перед ней, нижняя после, середина внутрь;
+   * на пустое место под папками — на верхний уровень.
+   */
+  _bindTypeDrag(target) {
+    const tileOf = ev => ev.target.closest?.("[data-drag-type]");
+    const groupOf = ev => ev.target.closest?.("[data-drop-tgroup]");
+    const rootOf = ev => ev.target.closest?.("[data-drop-troot]");
+    const marks = ["drop-before", "drop-after", "drop-in", "art-drop-on", "dragging"];
+    const clear = () => { for ( const x of target.querySelectorAll(marks.map(m => `.${m}`).join(",")) ) x.classList.remove(...marks); };
+    // Где бросят: { kind: "tile"|"group"|"root", el, where: before|after|in }.
+    const spot = ev => {
+      const d = this._dragType;
+      if ( !d ) return null;
+      const t = tileOf(ev);
+      if ( t && d.type && t.dataset.kind === d.kind ) {
+        if ( t.dataset.dragType === d.id ) return null;
+        const r = t.getBoundingClientRect();
+        return { el: t, where: ev.clientX < r.left + r.width / 2 ? "before" : "after" };
+      }
+      const g = groupOf(ev);
+      if ( g && g.dataset.kind === d.kind ) {
+        const gid = g.dataset.dropTgroup;
+        if ( d.type ) return { el: g, where: "in" };
+        // Папку нельзя класть в саму себя, в свою подпапку и в группу слоя.
+        if ( gid === d.id || gid.startsWith("@layer:") ) return null;
+        const r = g.getBoundingClientRect();
+        const y = (ev.clientY - r.top) / Math.max(1, r.height);
+        const where = y < 0.25 ? "before" : y > 0.75 ? "after" : "in";
+        if ( where === "in" && !canNest(this.studio.folders(), d.id, gid) ) return null;
+        return { el: g, where };
+      }
+      const root = rootOf(ev);
+      if ( root && root.dataset.dropTroot === d.kind ) return { el: root, where: "in", root: true };
+      return null;
+    };
+    target.addEventListener("dragstart", ev => {
+      const tile = tileOf(ev);
+      const head = !tile && ev.target.closest?.("[data-drag-tfolder]");
+      if ( !tile && !head ) return;
+      const kind = (tile ?? head.closest("[data-kind]"))?.dataset.kind ?? head?.dataset.kind;
+      this._dragType = tile ? { type: true, id: tile.dataset.dragType, kind: tile.dataset.kind } : { type: false, id: head.dataset.dragTfolder, kind };
+      ev.dataTransfer?.setData("text/plain", `artarius-${tile ? "type" : "folder"}:${this._dragType.id}`);
+      if ( ev.dataTransfer ) ev.dataTransfer.effectAllowed = "move";
+      (tile ?? head).classList.add("dragging");
+    });
+    target.addEventListener("dragover", ev => {
+      if ( !this._dragType ) return;
+      const sp = spot(ev);
+      for ( const x of target.querySelectorAll(".drop-before, .drop-after, .drop-in") ) if ( x !== sp?.el ) x.classList.remove("drop-before", "drop-after", "drop-in");
+      if ( !sp ) return;
+      ev.preventDefault();
+      if ( ev.dataTransfer ) ev.dataTransfer.dropEffect = "move";
+      sp.el.classList.remove("drop-before", "drop-after", "drop-in");
+      sp.el.classList.add(`drop-${sp.where}`);
+    });
+    target.addEventListener("drop", ev => {
+      const d = this._dragType;
+      if ( !d ) return;
+      const sp = spot(ev);
+      this._dragType = null;
+      clear();
+      if ( !sp ) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const s = this.studio;
+      let run;
+      if ( d.type ) {
+        if ( sp.root ) run = s.moveType(d.id, { group: "" });
+        else if ( sp.el.dataset.dragType ) run = s.moveType(d.id, { [sp.where]: sp.el.dataset.dragType });
+        else run = s.moveType(d.id, { group: sp.el.dataset.dropTgroup });
+      } else {
+        const gid = sp.el.dataset.dropTgroup;
+        if ( sp.root ) run = s.moveFolder(d.id, { parent: "" });
+        else if ( sp.where === "in" ) {
+          // Родитель раскрывается: видно, куда легла папка.
+          this.uShut?.delete(`${d.kind}:${gid}`);
+          run = s.moveFolder(d.id, { parent: gid });
+        } else run = s.moveFolder(d.id, { [sp.where]: gid });
+      }
+      Promise.resolve(run).catch(err => console.error("artarius | drop type", err));
+    });
+    target.addEventListener("dragend", () => { this._dragType = null; clear(); });
+  },
+
   /* ---------------------------------------------------------------- */
   /*  Обработчики                                                       */
   /* ---------------------------------------------------------------- */
@@ -1163,6 +1298,14 @@ export const UnifiedUI = {
       folderColorPick: el => s.colorFolder(el.dataset.kind, el.dataset.id, el.value),
       folderNewIn: el => s.newInFolder(el.dataset.kind, el.dataset.id),
       folderRemove: el => s.removeFolder(el.dataset.kind, el.dataset.id),
+      // 1.2
+      folderToRoot: el => s.folderToRoot(el.dataset.kind, el.dataset.id),
+      folderLayer: el => s.setFolderLayer(el.dataset.kind, el.dataset.id, el.value),
+      folderLayerOff: el => s.setFolderLayer(el.dataset.kind, el.dataset.id, ""),
+      folderLayerAdd: el => {
+        const [kind, id] = String(el.value).split("|");
+        if ( kind && id ) s.setFolderLayer(kind, id, el.dataset.layer);
+      },
       formLabel: el => s.setFormLabel(el.dataset.slot, el.dataset.lkey, el.value),
       aspectPickOpen: el => s.toggleAspectPick({ slot: el.dataset.slot || null, featureId: el.dataset.id || null, aspectN: el.dataset.n ?? null, form: !!el.dataset.form }),
       aspectPickRow: el => s.pickFromList(el.dataset.id),

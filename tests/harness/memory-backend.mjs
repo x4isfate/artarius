@@ -38,6 +38,8 @@ export default class MemoryBackend {
     this.listeners = new Set();
     this.log = [];
     this.confirmAnswer = true;
+    this.chooseAnswer = "yes";
+    this.asked = [];
     this.promptAnswer = "";
   }
 
@@ -58,6 +60,7 @@ export default class MemoryBackend {
 
   notify(level, text) { this.log.push([level, text]); }
   confirm() { return Promise.resolve(this.confirmAnswer); }
+  choose(q) { this.asked.push(q); return Promise.resolve(this.chooseAnswer); }
   promptText() { return Promise.resolve(this.promptAnswer); }
   newId() { return randomId(); }
   panTo(pt) { this.log.push(["pan", `${Math.round(pt.x)},${Math.round(pt.y)}`]); }
@@ -186,6 +189,16 @@ export default class MemoryBackend {
     const list = this.isGM ? this.atlasTypes : this.flags[this.me].types;
     const n = list.findIndex(t => t.id === clean.id);
     if ( n >= 0 ) list[n] = clean; else list.push(clean);
+    this.emit();
+  }
+
+  async saveTypes(list) {
+    for ( const t of list ) {
+      const { personal, ...clean } = t;
+      const pool = this.isGM ? this.atlasTypes : this.flags[this.me].types;
+      const n = pool.findIndex(x => x.id === clean.id);
+      if ( n >= 0 ) pool[n] = clean; else pool.push(clean);
+    }
     this.emit();
   }
 

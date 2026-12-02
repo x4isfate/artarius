@@ -1207,3 +1207,25 @@
 .artarius .art-lrow.drop-before { box-shadow: 0 -2px 0 0 var(--art-warn); }
 .artarius .art-fgroup.art-drop-on > .art-fh { outline: 1px dashed var(--art-warn); outline-offset: 1px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .artarius .art-citem-head .art-order { transition: none; } }
+
+/* 1.2: вложенные папки типов, перетаскивание, папка в слое */
+.artarius .art-fsub { display: flex; flex-direction: column; gap: 4px; margin-left: 9px; padding-left: 6px; border-left: 1px dashed var(--art-line-2); }
+.artarius .art-fh-fold > .art-fh-name { flex: 0 1 auto; min-width: 3.5em; }
+.artarius .art-fh-layer { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px;
+  background: var(--art-bg-2); color: var(--art-muted); font-size: 10.5px; font-weight: 400; line-height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.artarius .art-fh-layer > i { font-size: 10px; flex: none; }
+.artarius .art-fh[draggable="true"] { cursor: grab; }
+.artarius .art-fh[draggable="true"] .art-fh-fold { cursor: pointer; }
+.artarius .art-ut-wrap[draggable="true"] .art-ut { cursor: grab; }
+.artarius .art-ut-wrap.dragging, .artarius .art-fh.dragging { opacity: 0.45; }
+.artarius .art-ut-wrap.drop-before > .art-ut { box-shadow: inset 4px 0 0 0 var(--art-warn); }
+.artarius .art-ut-wrap.drop-after > .art-ut { box-shadow: inset -4px 0 0 0 var(--art-warn); }
+.artarius .art-fh.drop-in { outline: 1px dashed var(--art-warn); outline-offset: 1px; background: rgba(232, 194, 122, 0.08); }
+.artarius .art-fh.drop-before { box-shadow: 0 -3px 0 0 var(--art-warn); }
+.artarius .art-fh.drop-after { box-shadow: 0 3px 0 0 var(--art-warn); }
+.artarius .art-ftree-end { flex: none; min-height: 18px; border-radius: 6px; }
+.artarius .art-ftree-end.drop-in { outline: 1px dashed var(--art-warn); background: rgba(232, 194, 122, 0.08); }
+.artarius .art-fmenu .art-menu-field { cursor: default; }
+.artarius .art-fmenu .art-menu-field { flex-wrap: wrap; row-gap: 4px; padding-bottom: 6px; }
+.artarius .art-fmenu .art-menu-field > span { flex: 1; }
+.artarius .art-fmenu .art-menu-field > select { flex: 1 0 100%; min-width: 0; height: 26px; font-size: 12px; }
