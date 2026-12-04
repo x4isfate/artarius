@@ -27,6 +27,7 @@ import { isResourceType } from "./data/view.mjs";
 import { StudioKit } from "./studio-kit.mjs";
 import { StudioV11 } from "./studio-v11.mjs";
 import { StudioV12 } from "./studio-v12.mjs";
+import { StudioV121 } from "./studio-v121.mjs";
 import { changedStyleKeys, visibilityChanged, typeOverrides, overrideKeys, resetOverrideOps, followLayerOps, overrideGroups } from "./data/type-edit.mjs";
 import { withFolderLayers } from "./data/folders.mjs";
 
@@ -85,6 +86,8 @@ export default class Studio {
     this.folderMenu = null;
     /** Элемент карточки гекса в правке (карандаш). Раскрытый без правки — openId. */
     this.editId = null;
+    // Раскрытый выбор значка в правке метки (1.2.1): { id, iconQuery, iconCat }.
+    this.markIconPick = null;
     /** Форма нового или изменяемого типа: { kind, id?, name, color, icon, layerId } или null. */
     this.typeForm = null;
     /** Окно настроек модуля: раздел и выбранный в списке элемент. Раздел: layers | area | object | line | world. */
@@ -1998,7 +2001,7 @@ export default class Studio {
 }
 
 // Папки, аспекты, окно слоёв, быстрый осмотр (0.9.9).
-Object.assign(Studio.prototype, StudioKit, StudioV11, StudioV12);
+Object.assign(Studio.prototype, StudioKit, StudioV11, StudioV12, StudioV121);
 
 /** Сколько шагов помнит Ctrl+Z. */
 const HISTORY_LIMIT = 100;

@@ -548,6 +548,16 @@
       },
       "gmOnly": "Only the GM changes module settings."
     },
+    "MarkIcon": {
+      "own": "Own icon",
+      "fromType": "From type «{name}»",
+      "change": "Change",
+      "hide": "Collapse",
+      "reset": "As type",
+      "resetHint": "Drop the own icon: the mark takes the type's icon again",
+      "many": "The icon changes on all selected marks: {n}.",
+      "tint": "Tint the icon with the mark colour"
+    },
     "Shape": {
       "title": "Mark shape",
       "circle": "Circle",
