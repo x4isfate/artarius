@@ -239,6 +239,24 @@ async function shot(page, name) {
   // 0.9.2: демиургов отмечают галочками, можно нескольких или никого.
   await page.locator(`#artarius-ui [data-change="toggleDemiurge"][data-id="${markId}"][data-actor="a-ice"]`).check();
   await shot(page, "demiurges");
+  // 1.2.1: свой значок метки поверх значка типа: «Сменить» раскрывает выбор, «Как у типа» снимает.
+  {
+    const style = () => ev(id => window.art.backend.atlas.get(id).system.style ?? {}, markId);
+    await act("markIconToggle", `[data-id="${markId}"]`);
+    check(await page.locator("#artarius-ui .art-right .art-icons .art-icon-pick").count() > 5, "«Сменить» раскрывает выбор значка метки");
+    const pick = page.locator('#artarius-ui .art-right [data-action="markIconPick"]').nth(3);
+    const want = await pick.getAttribute("data-icon");
+    await pick.click();
+    await page.waitForTimeout(100);
+    check((await style()).icon === want, `значок записан в метку: ${want}`);
+    check(await page.locator(`#artarius-ui [data-action="markIconReset"][data-id="${markId}"]`).count() === 1, "у своего значка есть «Как у типа»");
+    await shot(page, "mark-icon");
+    await act("markIconReset", `[data-id="${markId}"]`);
+    await page.waitForTimeout(100);
+    check((await style()).icon === undefined, "«Как у типа» возвращает значок типа");
+    await act("markIconToggle", `[data-id="${markId}"]`);
+    check(!(await page.locator('#artarius-ui .art-right [data-action="markIconPick"]').count()), "«Свернуть» прячет выбор");
+  }
   // 1.0: статусы и аспекты метки берутся из общего списка; новое название заводится в нём же.
   const ENT = `#artarius-ui .art-entries[data-drop-feature="${markId}"]`;
   check(await page.locator(ENT).count() === 1, "в правке метки блок «Статусы и аспекты»");

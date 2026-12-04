@@ -1229,3 +1229,8 @@
 .artarius .art-fmenu .art-menu-field { flex-wrap: wrap; row-gap: 4px; padding-bottom: 6px; }
 .artarius .art-fmenu .art-menu-field > span { flex: 1; }
 .artarius .art-fmenu .art-menu-field > select { flex: 1 0 100%; min-width: 0; height: 26px; font-size: 12px; }
+
+/* 1.2.1: значок одной метки в её правке — образец, подпись, «Сменить» и «Как у типа» в одну строку. */
+.art-markicon { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.art-markicon > .art-muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-markicon + .art-hint, .art-markicon ~ .art-icon-current { margin-top: 6px; }

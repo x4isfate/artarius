@@ -18,10 +18,13 @@ import { VIEW_PART_DEFS, isShown } from "../data/view.mjs";
 import { hasField } from "../data/fields.mjs";
 import { RECIPES } from "../gen/pieces.mjs";
 
-import { ICON_LIBRARY, allIcons, searchIcons } from "../data/icons.mjs";
+import { ICON_LIBRARY, allIcons, searchIcons, iconPath } from "../data/icons.mjs";
 import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
 import { LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
+
+/** Раздел библиотеки, где лежит значок: с него открывается выбор. Свой файл — «Поселения». */
+const iconCategoryOf = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
 
 /**
  * Значок для показа в панели. Белые значки библиотеки рисуются маской цветом типа,
@@ -438,6 +441,19 @@ export default class ArtariusUI {
       linePattern: el => { if ( s.typeForm ) { s.typeForm.linePattern = el.dataset.v; s.changed("ui"); } },
       pickShape: el => { if ( s.typeForm ) { s.typeForm.shape = el.dataset.shape; s.changed("ui"); } },
       setShape: el => s.setField(el.dataset.id, "shape", el.dataset.shape),
+      // Значок одной метки (1.2.1)
+      markIconToggle: el => s.toggleMarkIcon(el.dataset.id),
+      markIconReset: el => s.resetMarkIcon(el.dataset.id),
+      markIconPick: el => { if ( s.markIconPick ) s.setMarkIcon(s.markIconPick.id, el.dataset.icon); },
+      markIconCat: el => { if ( s.markIconPick ) { s.markIconPick.iconCat = el.dataset.cat; s.changed("ui"); } },
+      markIconBrowse: () => {
+        const id = s.markIconPick?.id;
+        if ( !id ) return;
+        const cur = s.stateOf(id)?.system.style?.icon ?? "";
+        this.backend.pickFile?.(cur, path => s.setMarkIcon(id, path));
+      },
+      markIconPath: el => s.setMarkIcon(el.dataset.id, el.value),
+      markIconTint: el => s.setMarkTint(el.dataset.id, el.checked),
       pickPattern: el => { if ( s.typeForm ) { s.typeForm.pattern = el.dataset.pattern; s.changed("ui"); } },
       pickIcon: el => s.pickIcon(el.dataset.icon),
       iconCat: el => { if ( s.typeForm ) { s.typeForm.iconCat = el.dataset.cat; s.changed("ui"); } },
@@ -687,7 +703,7 @@ export default class ArtariusUI {
    * По умолчанию для формы типа метки; аспекты (1.0) передают свою модель и свои кнопки.
    */
   renderIconPicker(f, { model = "typeForm", key = "tf", pick = "pickIcon", cat = "iconCat", browse = "browseIcon", defCat = "settlements", title = true,
-    simple = null, simplePick = "", preview = null } = {}) {
+    simple = null, simplePick = "", preview = null, iconAttrs = "", tintAttrs = "", tintLabel = "ART.Icons.tint" } = {}) {
     const q = (f.iconQuery ?? "").trim();
     // 1.0.1: у статусов и аспектов первый раздел — простые значки Font Awesome, дальше та же библиотека, что у меток.
     const cats = [...(simple ? ["simple"] : []), ...Object.keys(ICON_LIBRARY)];
@@ -714,8 +730,8 @@ export default class ArtariusUI {
       <div class="art-icons">${grid}</div>
       <div class="art-row-btns"><button type="button" class="art-btn" data-action="${browse}">${icon("folder-open")} ${esc(this.t("ART.Icons.own"))}</button></div>
       <p class="art-hint">${esc(this.t("ART.Icons.ownHint"))}</p>
-      <input type="text" data-model="${model}.icon" data-key="${key}-icon" value="${esc(path)}" placeholder="worlds/…/my-icon.webp">
-      <label class="art-check"><input type="checkbox" data-model="${model}.tint" ${f.tint !== false ? "checked" : ""}> ${esc(this.t("ART.Icons.tint"))}</label>
+      <input type="text" ${iconAttrs || `data-model="${model}.icon"`} data-key="${key}-icon" value="${esc(path)}" placeholder="worlds/…/my-icon.webp">
+      <label class="art-check"><input type="checkbox" ${tintAttrs || `data-model="${model}.tint"`} ${f.tint !== false ? "checked" : ""}> ${esc(this.t(tintLabel))}</label>
       <p class="art-hint">${esc(this.t("ART.Icons.credit"))}</p>`;
     return title ? `<div class="art-field"><span>${esc(this.t("ART.Type.icon"))}</span>${body}</div>` : `<div class="art-field">${body}</div>`;
   }
@@ -1092,6 +1108,34 @@ export default class ArtariusUI {
   /* Схема «список и правка рядом» (макет C от 19.11) --------------- */
 
   /** Размер метки, как у токена: сколько клеток занимает и масштаб вида внутри них. */
+  /**
+   * Значок одной метки (1.2.1): строка с образцом и кнопками, по «Сменить» раскрывается тот же выбор, что в типе.
+   * Свой значок сильнее значка типа; «Как у типа» его снимает. Если метка среди выбранных, меняются все выбранные.
+   */
+  renderMarkIcon(st, type) {
+    const s = this.studio;
+    const id = st.id;
+    const own = st.system.style ?? {}, base = type?.style ?? {};
+    const style = { ...base, ...own };
+    const mine = !!own.icon;
+    const open = s.markIconPick?.id === id;
+    const many = s.markIconTargets(id).length;
+    const note = mine ? this.t("ART.MarkIcon.own") : this.t("ART.MarkIcon.fromType", { name: type?.name ?? "" });
+    const row = `<div class="art-markicon">${this.uMarkPlate(style, " art-plate-sm")}<span class="art-muted">${esc(note)}</span>
+      <button type="button" class="art-btn${open ? " active" : ""}" data-action="markIconToggle" data-id="${esc(id)}" aria-expanded="${open}">${icon(open ? "chevron-up" : "image")} ${esc(this.t(open ? "ART.MarkIcon.hide" : "ART.MarkIcon.change"))}</button>
+      ${mine ? `<button type="button" class="art-btn" data-action="markIconReset" data-id="${esc(id)}" title="${esc(this.t("ART.MarkIcon.resetHint"))}">${icon("rotate-left")} ${esc(this.t("ART.MarkIcon.reset"))}</button>` : ""}</div>`;
+    let picker = "";
+    if ( open ) {
+      const p = s.markIconPick;
+      const f = { icon: style.icon ?? "", tint: style.tint, color: style.color, iconQuery: p.iconQuery, iconCat: p.iconCat || iconCategoryOf(style.icon) };
+      picker = `${many > 1 ? `<p class="art-hint">${esc(this.t("ART.MarkIcon.many", { n: many }))}</p>` : ""}
+        ${this.renderIconPicker(f, { model: "markIconPick", key: `mi-${id}`, pick: "markIconPick", cat: "markIconCat", browse: "markIconBrowse", title: false,
+          preview: this.uMarkPlate(style, " art-plate-xl"), tintLabel: "ART.MarkIcon.tint",
+          iconAttrs: `data-change="markIconPath" data-id="${esc(id)}"`, tintAttrs: `data-change="markIconTint" data-id="${esc(id)}"` })}`;
+    }
+    return `<div class="art-field"><span>${esc(this.t("ART.Type.icon"))}</span>${row}${picker}</div>`;
+  }
+
   renderMarkSize(st, type, id) {
     const style = { ...(type?.style ?? {}), ...(st.system.style ?? {}) };
     const cells = style.cells ?? 1;
@@ -1413,6 +1457,7 @@ export default class ArtariusUI {
       ${kind === "line" && s.inspected ? `<label class="art-field"><span>${esc(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"))}</span>
         <input type="text" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}></label>
         <p class="art-hint">${esc(this.t("ART.Line.segmentHint"))}</p>` : ""}
+      ${kind === "object" ? this.renderMarkIcon(st, type) : ""}
       ${kind === "object" ? this.renderShapePicker(st.system.style?.shape ?? type?.style?.shape, id) : ""}
       ${kind === "object" ? this.renderMarkSize(st, type, id) : ""}
       ${this.renderVisibility(st)}
