@@ -505,6 +505,28 @@ await check("0.9.0: вид «Атлас» по умолчанию, перекл�
   assert(layer.renderer.atlas === true, "атлас не вернулся");
 });
 
+await check("1.3.0: вид «Бумага и стекло» грузит листы и меняет детали по масштабу", async () => {
+  const world = scene.getFlag("artarius", "world");
+  await scene.update({ "flags.artarius.world": { ...world, style: "glass" } });
+  await F.settle();
+  layer.refresh?.(true);
+  await F.settle();
+  const rd = layer.renderer;
+  assert(rd.glass === true, "стекло не включилось");
+  for ( let i = 0; i < 50 && !Array.isArray(rd.sheets.pages.get("terrain")); i++ ) await new Promise(r => setTimeout(r, 100));
+  assert(Array.isArray(rd.sheets.pages.get("terrain")), "лист местности не загрузился");
+  await F.settle();
+  rd.setScale(0.05);
+  assert(rd.detail === 0, `дальний план: detail ${rd.detail}`);
+  rd.setScale(4);
+  assert(rd.detail === 2, `ближний план: detail ${rd.detail}`);
+  await scene.update({ "flags.artarius.world": { ...world, style: "atlas" } });
+  await F.settle();
+  layer.refresh?.(true);
+  await F.settle();
+  assert(layer.renderer.glass === false && layer.renderer.atlas === true, "атлас не вернулся после стекла");
+});
+
 await check("0.5.0: превью сцены — снимок слоя, а не чёрный квадрат", async () => {
   canvas.app.renderer ??= new PIXI.Renderer({ width: 16, height: 16, backgroundAlpha: 0 });
   await F.settle();
@@ -623,6 +645,16 @@ if ( location.search.includes("shot") ) {
   if ( realm ) await api().backend.saveType({ ...realm, style: { ...realm.style, pattern: "hatch" } });
   await F.settle();
   app.stage.addChild(layer);
+  // ?shot=civ-glass: тот же снимок в виде «Бумага и стекло» (1.3.0).
+  if ( location.search.includes("glass") ) {
+    await scene.update({ "flags.artarius.world": { ...scene.getFlag("artarius", "world"), style: "glass" } });
+    await F.settle();
+    layer.refresh(true);
+    for ( let i = 0; i < 50 && !["terrain", "marker", "badge"].every(n => Array.isArray(layer.renderer.sheets.pages.get(n))); i++ ) {
+      layer.renderer.sheets.get("marker"); layer.renderer.sheets.get("badge");
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
   // ?shot=layers-<id>,<id>: показать слои климата и украшения (0.6).
   const m = location.search.match(/shot=layers-([^&]+)/);
   if ( m ) {

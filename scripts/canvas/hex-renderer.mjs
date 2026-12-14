@@ -4,6 +4,7 @@
  * и накладка (выделение, курсор, призраки, начатая линия).
  */
 import { largestComponent, labelPath, placeLetters, fitFontSize } from "../geometry/label-path.mjs";
+import { GlassSheets, GlassTerrain, markerFrame, zoomLevel } from "./glass.mjs";
 import { shapePoints, shapeOf } from "../data/mark-shape.mjs";
 import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, markLayerOf, zoneCells } from "../data/world.mjs";
 import { COAST_DEFAULTS } from "../constants.mjs";
@@ -73,7 +74,9 @@ function angleAt(line, m) {
 }
 
 export default class HexRenderer {
-  constructor(grid) {
+  constructor(grid, refresh = () => {}) {
+    this.sheets = new GlassSheets(refresh);
+    this.detail = 2;
     this.grid = grid;
     this.container = new PIXI.Container();
     this.base = this.container.addChild(new PIXI.Graphics());
@@ -116,6 +119,7 @@ export default class HexRenderer {
 
   destroy() {
     this.container.destroy({ children: true });
+    this.sheets.destroy();
     this._zoneCache.clear();
     this._lineCache.clear();
     this._markCache.clear();
@@ -178,14 +182,15 @@ export default class HexRenderer {
     g.clear();
     const cells = this.grid.allCells();
     const atlas = world.style !== "flat";
-    g.beginFill(color(atlas ? ATLAS_PAPER.deep : world.baseColor), 1);
+    g.beginFill(color(world.style === "glass" ? "#194866" : atlas ? ATLAS_PAPER.deep : world.baseColor), 1);
     for ( const c of cells ) g.drawPolygon(flatV(this.grid.vertices(c)));
     g.endFill();
     const lines = this.gridLines;
     lines.clear();
     if ( world.gridAlpha > 0 ) {
       // В атласе сетка тонкая, тушью поверх бумаги.
-      if ( atlas ) lines.lineStyle({ width: 1, color: color(ATLAS_INK), alpha: Math.min(1, world.gridAlpha * 1.5) });
+      if ( world.style === "glass" ) lines.lineStyle({ width: 1.35, color: 0xffd67b, alpha: Math.min(1, world.gridAlpha * 1.65) });
+      else if ( atlas ) lines.lineStyle({ width: 1, color: color(ATLAS_INK), alpha: Math.min(1, world.gridAlpha * 1.5) });
       else lines.lineStyle({ width: 1.5, color: color(world.gridColor), alpha: world.gridAlpha });
       for ( const c of cells ) lines.drawPolygon(flatV(this.grid.vertices(c)));
     }
@@ -196,8 +201,32 @@ export default class HexRenderer {
   }
 
   /** Зоны, линии, метки и подписи. Неизменившиеся элементы берутся из кэша. */
+  setScale(scale) {
+    if ( !this.glass ) return;
+    const width = this.grid.radius * Math.sqrt(3) * scale;
+    const level = zoomLevel(width, this.detail);
+    if ( level === this.detail ) return;
+    this.detail = level;
+    this._applyDetail();
+  }
+
+  _applyDetail() {
+    this._glassTerrain?.detail(this.detail);
+    this.markLabels.visible = this.lineLabels.visible = !this.glass || this.detail === 2;
+    for ( const label of this.zoneLabels.children ) {
+      if ( !this.glass ) label.visible = true;
+      else if ( label.layerId === "politics" ) label.visible = this.detail === 0;
+      else if ( label.layerId === "regions" ) label.visible = this.detail === 1;
+      else label.visible = this.detail > 0;
+    }
+    for ( const mark of this.marks.children ) mark.updateGlass?.();
+    this.dragMark.children[0]?.updateGlass?.();
+  }
+
   drawData(states, types, layers, world = {}, view = {}, fields = null) {
-    this.rough = !!world.rough;
+    this.glass = world.style === "glass";
+    this.rough = !this.glass && !!world.rough;
+    if ( this.glass ) this.detail = zoomLevel(this.grid.radius * Math.sqrt(3) * (globalThis.canvas?.stage?.scale?.x ?? 1), this.detail);
     // Видимость типа (1.1): скрытое типом мастер тоже видит полупрозрачным.
     this._types = types;
     const show = { marks: true, resources: true, lines: true, rivers: true, labels: true, borders: true, grid: true, ...view };
@@ -225,12 +254,31 @@ export default class HexRenderer {
     const sig = cells => cells.map(c => `${c[0]},${c[1]}`).join(";");
     this.atlas = world.style !== "flat";
     const usedZones = new Set();
-    if ( this.atlas && !hidden.has("terrain") ) {
+    const terrainVisible = this.atlas && !hidden.has("terrain");
+    if ( this._glassTerrain && (!this.glass || !terrainVisible) ) {
+      this._drop(this._terrain.objs);
+      this._glassTerrain = this._terrain = null;
+    }
+    if ( terrainVisible ) {
       const land = zones.filter(z => layerIdOf(z, types) === "terrain");
-      const key = [this.rough, this.grid.radius, JSON.stringify(world.coast ?? null), ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}`)].join("#");
+      const frames = this.glass ? this.sheets.get("terrain") : null;
+      const key = [this.glass, !!frames, frames === false, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null), ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}`)].join("#");
       if ( this._terrain?.key !== key ) {
-        this._drop(this._terrain?.objs);
-        const objs = this._drawAtlasTerrain(land, vis, types, { ...COAST_DEFAULTS, ...(world.coast ?? {}) });
+        const coastStyle = { ...COAST_DEFAULTS, ...(world.coast ?? {}) };
+        let objs;
+        if ( this.glass && frames !== false ) {
+          if ( !this._glassTerrain ) {
+            this._drop(this._terrain?.objs);
+            this._glassTerrain = new GlassTerrain();
+          }
+          const colors = new Map(land.map(z => [z.system.typeId, resolveStyleOf(z, types).color]));
+          objs = this._glassTerrain.update(this.grid, land, vis, colors, frames, world,
+            (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3));
+        } else {
+          this._drop(this._terrain?.objs);
+          this._glassTerrain = null;
+          objs = this._drawAtlasTerrain(land, vis, types, coastStyle);
+        }
         this._terrain = { key, objs, coast: objs[1] };
       }
       const tbox = this._zoneBoxes.get("terrain") ?? this.zones;
@@ -253,7 +301,7 @@ export default class HexRenderer {
       const cells = (vis.get(z.id) ?? []).filter(inside);
       if ( !cells.length ) continue;
       const style = resolveStyleOf(z, types);
-      const k = `${layerId}|${this.rough}|${this.showBorders}|${isHidden(z, this._types)}|${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
+      const k = `${this.glass}|${layerId}|${this.rough}|${this.showBorders}|${isHidden(z, this._types)}|${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
       this._reuse(this._zoneCache, z.id, k, () => this._buildZone(z, cells, style, layerId), usedZones);
     }
     this._sweep(this._zoneCache, usedZones);
@@ -278,6 +326,7 @@ export default class HexRenderer {
     this.labels.visible = show.labels;
     this.gridLines.visible = show.grid;
     this._drawDecor(show, world);
+    this._applyDetail();
   }
 
   /** Контейнер слоя: прозрачность и размытие из настроек слоя (0.9.9). */
@@ -754,11 +803,21 @@ export default class HexRenderer {
         cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND
       });
       for ( const [a, b] of boundaryEdges(cells, this.grid.vertices) ) {
-        g.moveTo(a[0], a[1]);
-        g.lineTo(b[0], b[1]);
+        if ( this.glass && layerId === "regions" ) {
+          const count = Math.max(2, Math.round(this.grid.radius / 12));
+          for ( let i = 0; i < count; i++ ) {
+            const start = (i + 0.2) / count, end = (i + 0.8) / count;
+            g.moveTo(a[0] + (b[0] - a[0]) * start, a[1] + (b[1] - a[1]) * start);
+            g.lineTo(a[0] + (b[0] - a[0]) * end, a[1] + (b[1] - a[1]) * end);
+          }
+        } else {
+          g.moveTo(a[0], a[1]);
+          g.lineTo(b[0], b[1]);
+        }
       }
     }
     const label = style.labelSize > 0 && state.name ? this._zoneLabel(state, style, cells, layerId) : null;
+    if ( label ) label.layerId = layerId;
     return [[g, this._zoneBoxes.get(layerId) ?? this.zones], [label, this.zoneLabels]];
   }
 
@@ -907,7 +966,7 @@ export default class HexRenderer {
       const g = cells.get(slot.key);
       const below = slot.count > 1 ? { x: g.x, y: g.y + (this.grid.radius * 0.98) } : null;
       const at = label ? below : false;
-      const k = JSON.stringify([slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
+      const k = JSON.stringify([this.glass, this.world.glassMarks, slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
       this._reuse(this._markCache, m.id, k, () => this._buildMark(m, style, slot, at), used);
     }
     this._sweep(this._markCache, used);
@@ -961,6 +1020,8 @@ export default class HexRenderer {
     // Скрытую метку мастер видит полупрозрачной, как скрытый токен.
     if ( isHidden(state, this._types) ) c.alpha = 0.5;
     const bg = new PIXI.Graphics();
+    const frame = this.glass && !style.emoji && this.world.glassMarks !== "classic"
+      ? markerFrame(style.icon) : undefined;
     const shape = shapeOf(style);
     if ( shape !== "none" ) {
       bg.beginFill(0x111111, 0.62).lineStyle(Math.max(2, size / 22), color(style.color), 0.95);
@@ -982,14 +1043,42 @@ export default class HexRenderer {
       sprite.tint = style.tint === false ? 0xffffff : color(style.iconColor || style.color);
       c.addChild(sprite);
       const fit = tex => {
-        if ( !tex || sprite.destroyed ) return;
+        if ( !tex || sprite.destroyed || c.glassReady ) return;
         sprite.texture = tex;
         const k = (size * 0.66) / Math.max(tex.width, tex.height, 1);
         sprite.scale.set(k);
       };
-      const cached = foundry.canvas.getTexture?.(style.icon);
-      if ( cached ) fit(cached);
-      else foundry.canvas.loadTexture(style.icon).then(fit).catch(() => {});
+      const standard = () => {
+        const cached = foundry.canvas.getTexture?.(style.icon);
+        if ( cached ) fit(cached);
+        else foundry.canvas.loadTexture(style.icon).then(fit).catch(() => {});
+      };
+      if ( frame === undefined ) standard();
+      else {
+        const tint = sprite.tint;
+        c.updateGlass = () => {
+          const requested = this.world.glassMarks;
+          const mode = ["icon", "badge", "model", "marker"].includes(requested)
+            ? requested : this.detail === 2 && size > this.grid.radius * 0.8 ? "marker" : "badge";
+          const sheet = this.sheets.get(mode);
+          if ( sheet === false ) {
+            if ( !c.standardIcon ) {
+              c.standardIcon = true;
+              standard();
+            }
+            return;
+          }
+          if ( !sheet || sprite.texture === sheet[frame] ) return;
+          c.glassReady = true;
+          const mask = mode === "icon";
+          bg.visible = mask;
+          sprite.tint = mask ? tint : 0xffffff;
+          sprite.texture = sheet[frame];
+          const factor = mask ? 0.66 : mode === "marker" ? 1.22 : 1;
+          sprite.scale.set(size * factor / sprite.texture.width);
+        };
+        c.updateGlass();
+      }
     }
     this.marks.addChild(c);
     if ( label !== false && state.name && style.labelSize > 0 && style.labelMode !== "none" ) {
