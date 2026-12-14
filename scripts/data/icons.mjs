@@ -96,5 +96,9 @@ export function searchIcons(query) {
   const q = String(query ?? "").trim().toLowerCase();
   const all = allIcons();
   if ( !q ) return all;
-  return all.filter(i => i.label.toLowerCase().includes(q) || i.name.includes(q));
+  const aliases = { castle: "город", "military-fort": "крепость", "greek-temple": "святилище", "flying-flag": "отметка" };
+  const norm = s => s.toLowerCase().replaceAll("ё", "е");
+  const normalized = norm(q);
+  const matches = all.filter(i => norm(i.label).includes(normalized) || i.name.includes(q) || aliases[i.name]?.includes(q));
+  return matches.sort((a, b) => Number(aliases[b.name] === q) - Number(aliases[a.name] === q));
 }

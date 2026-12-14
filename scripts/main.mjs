@@ -175,7 +175,7 @@ Hooks.once("ready", () => {
     // Тот, кто впервые открыл «Как играть», про эту версию уже прочитал.
     game.settings.set(MODULE_ID, "newsSeen", game.modules.get(MODULE_ID)?.version ?? "");
   } else if ( game.user.isGM && NewsApp.shouldShow() ) NewsApp.open();
-  checkForUpdate();
+  if ( game.modules.get(MODULE_ID)?.manifest ) checkForUpdate();
   Hooks.callAll("artarius.ready", game.modules.get(MODULE_ID).api);
 });
 
@@ -193,6 +193,10 @@ function syncUI() {
   if ( !ui2 ) return;
   ui2.hidden = !(canvas?.ready && isWorldScene());
 }
+
+Hooks.on("canvasPan", (board, position) => {
+  board?.[LAYER_NAME]?.renderer?.setScale(position?.scale ?? board.stage?.scale?.x ?? 1);
+});
 
 Hooks.on("canvasReady", async () => {
   const { backend, studio } = runtime;
@@ -490,7 +494,7 @@ async function createWorldScene(options = null) {
     grid: { type: CONST.GRID_TYPES.HEXODDR, size: dims.size, color: "#000000", alpha: 0.15 },
     tokenVision: false,
     fog: { exploration: false },
-    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true } } }
+    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true, style: "glass" } } }
   });
   await scene?.view();
   return scene;
@@ -518,7 +522,9 @@ async function openWorldSettings() {
       ${row("ART.Scene.baseColor", `<input type="color" name="baseColor" value="${esc(w.baseColor)}">`)}
       ${row("ART.Scene.gridColor", `<input type="color" name="gridColor" value="${esc(w.gridColor)}">`)}
       ${row("ART.Scene.gridAlpha", num("gridAlpha", w.gridAlpha, 0, 1, 0.05))}
-      ${row("ART.World.style", `<select name="style">${["atlas", "flat"].map(v => `<option value="${v}" ${(w.style ?? "atlas") === v ? "selected" : ""}>${esc(L(`ART.World.style_${v}`))}</option>`).join("")}</select>`, "ART.World.styleHint")}
+      ${row("ART.World.style", `<select name="style">${["glass", "atlas", "flat"].map(v => `<option value="${v}" ${(w.style ?? "atlas") === v ? "selected" : ""}>${esc(L(`ART.World.style_${v}`))}</option>`).join("")}</select>`, "ART.World.styleHint")}
+      ${row("ART.World.glass", num("glass", w.glass ?? 74, 0, 100))}
+      ${row("ART.World.glassMarks", `<select name="glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${(w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(L(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}
       ${row("ART.World.rough", `<input type="checkbox" name="rough" ${w.rough ? "checked" : ""}>`, "ART.World.roughHint")}
       <p class="hint">${esc(L("ART.Scene.settingsHint"))}</p>`,
     ok: {
@@ -530,7 +536,8 @@ async function openWorldSettings() {
           world: {
             baseColor: f.baseColor.value, gridColor: f.gridColor.value,
             gridAlpha: Math.max(0, Math.min(1, Number(f.gridAlpha.value) || 0)),
-            rough: f.rough.checked, style: f.style.value
+            rough: f.rough.checked, style: f.style.value,
+            glass: Math.min(100, Math.max(0, Number(f.glass.value))), glassMarks: f.glassMarks.value
           }
         };
       }

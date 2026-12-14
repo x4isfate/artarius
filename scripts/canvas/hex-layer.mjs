@@ -121,7 +121,7 @@ export default class HexLayer extends InteractionLayer {
     if ( !runtime.isWorld() || !runtime.studio ) return;
     // Сетка могла смениться вместе со сценой: кэш центров и вершин сбрасываем до первой отрисовки.
     runtime.backend.grid.reset();
-    this.renderer = new HexRenderer(runtime.backend.grid);
+    this.renderer = new HexRenderer(runtime.backend.grid, () => this.refresh());
     this.addChild(this.renderer.container);
     // Данные карты перерисовываются только когда поменялись данные. Окна, выделение и мазок кистью
     // трогают одну накладку: так кисть не перерисовывает всю карту на каждый гекс.
