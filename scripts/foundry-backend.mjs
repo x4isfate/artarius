@@ -280,6 +280,16 @@ export default class FoundryBackend {
 
   canCreateAspects() { return game.user.isGM || !!game.user.can?.("ITEM_CREATE"); }
 
+  async createAspectBatch(rows) {
+    if (!this.canCreateAspects()) return [];
+    const result = await Item.implementation.createDocuments(rows.map(({ name, folder, system }) => ({
+      name, type: ASPECT_TYPE, img: "icons/svg/aura.svg", folder: folder || null, system,
+      ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }
+    })));
+    this.invalidate();
+    return result;
+  }
+
   async saveAspect({ id, name, folder = "", system }) {
     if ( id ) {
       await game.items.get(id)?.update({ name, folder: folder || null, system });
@@ -365,6 +375,7 @@ export default class FoundryBackend {
   }
   saveType(type) { return store.saveType(type, canvas.scene); }
   /** Записать несколько типов атласа одним обновлением (1.2: порядок и папки). */
+  fillLibrary(kind) { return store.fillLibrary(kind, canvas.scene); }
   saveTypes(list) { return store.saveTypes(list, canvas.scene); }
   deleteType(id) { return store.deleteType(id, canvas.scene); }
   newId() { return foundry.utils.randomID(); }

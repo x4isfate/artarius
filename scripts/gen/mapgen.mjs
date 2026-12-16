@@ -14,15 +14,8 @@ import { REALM_COLORS } from "../constants.mjs";
 import { RECIPES, layoutRecipe, piecesHeight, NEUTRAL_OBJECTS, NEUTRAL_TYPES, PIECES } from "./pieces.mjs";
 
 
-/** Типы ресурсов: метки. Недостающие добавляются в атлас при генерации. */
-export const RESOURCE_TYPES = [
-  { id: "res-grain", kind: "object", name: "Зерно", style: { icon: "modules/artarius/assets/icons/wheat.svg", color: "#f0d17a", size: 0.38, labelSize: 0 } },
-  { id: "res-wood", kind: "object", name: "Древесина", style: { icon: "modules/artarius/assets/icons/wood-pile.svg", color: "#b98a57", size: 0.38, labelSize: 0 } },
-  { id: "res-stone", kind: "object", name: "Камень", style: { icon: "modules/artarius/assets/icons/stone-pile.svg", color: "#c9c3b8", size: 0.38, labelSize: 0 } },
-  { id: "res-iron", kind: "object", name: "Железо", style: { icon: "modules/artarius/assets/icons/anvil.svg", color: "#9fb3c8", size: 0.38, labelSize: 0 } },
-  { id: "res-gold", kind: "object", name: "Золото", style: { icon: "modules/artarius/assets/icons/gold-bar.svg", color: "#ffd24a", size: 0.38, labelSize: 0 } },
-  { id: "res-fish", kind: "object", name: "Рыба", style: { icon: "modules/artarius/assets/icons/fishing.svg", color: "#8fd0f0", size: 0.38, labelSize: 0 } }
-];
+import { RESOURCE_TYPES } from "../data/library.mjs";
+export { RESOURCE_TYPES };
 
 /** Какие ресурсы бывают на какой местности (с весами). */
 const RESOURCE_BY_TERRAIN = {

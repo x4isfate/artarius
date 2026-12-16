@@ -1,3 +1,4 @@
+import { lineFamily } from "../data/library.mjs";
 // Словари «Мастерской названий» D20 из прототипа v12–v13.
 const profiles = {
   slav:{roots:"Вел Бел Свет Лад Мир Берест Добр Яр Рад Остр Злат Тих Рат Слав Дуб Сив Снеж Гор Руд Стар",city:"оград ослав омир ояр овец инск",hamlet:"овка ино ово ица",fort:"оград обор огорск",realm:"ия авия ора ения",river:"ена ица ава яна ель инка",place:"Белояра Береста Велеграда Лады Златобора Тура Сивого_Леса"},
@@ -23,7 +24,7 @@ export const cultures = Object.keys(profiles);
 
 export function nameTarget(kind, type, segment = false) {
   if (kind === "line") {
-    const line = ["river", "border"].includes(type) ? type : "road";
+    const line = lineFamily(type);
     return line + (segment ? "-part" : "");
   }
   if (kind === "area") return type === "realm" ? "realm" : "region";

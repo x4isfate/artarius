@@ -1,3 +1,4 @@
+import { LIBRARY_TYPES } from "./data/library.mjs";
 /** Общие константы модуля. Файл не зависит от Foundry, его читают и тесты. */
 
 export const MODULE_ID = "artarius";
@@ -124,7 +125,8 @@ export const STARTER_TYPES = [
   { id: "marker", kind: "object", name: "Отметка", style: { icon: "modules/artarius/assets/icons/flying-flag.svg", color: "#ff8562", size: 0.5 } },
   { id: "river", kind: "line", name: "Река", style: { color: "#5b8fd6", widthStart: 2, widthEnd: 9, meander: 0.2 } },
   { id: "road", kind: "line", name: "Дорога", style: { color: "#d8c3a0", widthStart: 3, widthEnd: 3, outlineColor: "#3a2d22", outlineWidth: 1, dash: 12, gap: 7, meander: 0.05 } },
-  { id: "border", kind: "line", name: "Граница", layerId: "politics", style: { color: "#ff6a5a", widthStart: 3, widthEnd: 3, dash: 6, gap: 6, meander: 0 } }
+  { id: "border", kind: "line", name: "Граница", layerId: "politics", style: { color: "#ff6a5a", widthStart: 3, widthEnd: 3, dash: 6, gap: 6, meander: 0 } },
+  ...LIBRARY_TYPES
 ];
 
 /** Цвета для новых держав и областей: следующий берётся по кругу. */

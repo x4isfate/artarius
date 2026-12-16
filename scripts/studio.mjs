@@ -938,7 +938,7 @@ export default class Studio {
         pattern: existing.style?.pattern ?? "none", patternColor: existing.style?.patternColor ?? "#1a1a1a",
         tint: existing.style?.tint !== false, iconQuery: "", iconCat: iconCategory(existing.style?.icon),
         shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? "circle"),
-        lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.pattern ?? "solid",
+        lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.dash > 0 && existing.style?.gap > 0 ? "dash" : existing.style?.pattern ?? "solid",
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
         labelMode: existing.style?.labelMode ?? "", labelScale: existing.style?.labelScale ?? 1,
@@ -1035,8 +1035,8 @@ export default class Studio {
         ...type.style, shape: f.lineShape || "curved", bend: Math.max(0, Math.min(1, Number(f.bend) || 0)),
         pattern: f.linePattern || "solid", widthStart: num(f.widthStart, 3), widthEnd: num(f.widthEnd, 3)
       };
-      // Узор задаёт штрих сам; старые dash/gap от него не мешают.
-      delete type.style.dash; delete type.style.gap;
+      // Сохраняем индивидуальный ритм штрихов при правке названия или цвета.
+      if ( f.linePattern !== "dash" ) { delete type.style.dash; delete type.style.gap; }
     }
     // Кто видит весь тип (1.1): ставит только мастер.
     if ( this.backend.isGM ) {

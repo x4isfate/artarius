@@ -81,7 +81,14 @@ function audit(selector) {
   // Части окна, вылезающие за правый край своей колонки (горизонтальной прокрутки быть не должно).
   const wide = [...part.querySelectorAll(".art-ucol-right, .art-ucol-left, .art-body")].filter(c => c.scrollWidth > c.clientWidth + 2)
     .map(c => `${c.className}: ${c.scrollWidth}>${c.clientWidth}`);
-  return { n: els.length, overlaps, spills, wide };
+  // Include controls outside the scroll viewport and actions generated dynamically.
+  const bindings = new Set();
+  for (const el of part.querySelectorAll("[data-action],[data-enter],[data-change]")) {
+    for (const name of [el.dataset.action, el.dataset.enter, el.dataset.change]) if (name) bindings.add(name);
+  }
+  const handlers = window.art.ui.actions;
+  const unbound = [...bindings].filter(key => typeof handlers[key] !== "function");
+  return { n: els.length, overlaps, spills, wide, unbound, bindings: [...bindings] };
 }
 
 (async () => {
@@ -94,12 +101,15 @@ function audit(selector) {
   await page.waitForFunction(() => window.art);
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const problems = [];
+  const actions = new Set();
   let checked = 0;
   const look = async (label, selector) => {
     await page.waitForTimeout(60);
     const r = await ev(audit, selector);
     if ( r.skipped ) { problems.push(`${label}: окно не открылось (${selector})`); return; }
     checked++;
+    for (const key of r.bindings) actions.add(key);
+    for (const key of r.unbound) problems.push(label + " — нет обработчика " + key);
     for ( const o of r.overlaps ) problems.push(`${label}: наезжают ${o}`);
     for ( const o of r.spills ) problems.push(`${label}: текст не влезает ${o}`);
     for ( const o of r.wide ) problems.push(`${label}: шире окна ${o}`);
@@ -225,6 +235,7 @@ function audit(selector) {
     await look(`настройки${tag}`, "#artarius-ui > .art-settings");
     await ev(() => window.art.studio.closeSettings?.());
   }
+  console.log("✓ Проверены привязки действий в DOM — " + actions.size);
   await browser.close();
   server.close();
   for ( const p of problems ) console.log("✗", p);

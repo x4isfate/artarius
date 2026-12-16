@@ -17,7 +17,7 @@ function serve() {
     if ( /\/styles\/.*modules\/artarius\//.test(raw) ) { res.writeHead(404); return res.end(); }
     const pathname = raw.replace(/^.*\/modules\/artarius\//, "/");
     // Значков Foundry на стенде нет: отдаём простой кружок.
-    if ( pathname.includes("/icons/") ) {
+    if ( pathname.includes("/icons/") && !pathname.startsWith("/assets/") ) {
       res.writeHead(200, { "content-type": "image/svg+xml" });
       return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#fff"/></svg>');
     }
@@ -42,7 +42,7 @@ async function shot(page, name) {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  page.on("console", m => { if ( m.type() === "error" ) errors.push(m.text()); });
+  page.on("console", m => { if ( m.type() === "error" ) errors.push(m.text() + " " + m.location().url); });
   await page.goto(url);
   await page.waitForFunction(() => window.art);
 
@@ -162,13 +162,13 @@ async function shot(page, name) {
 
   /* 7. Новый тип метки: создать, изменить, удалить ------------------ */
   await act("newType", '[data-kind="object"]');
-  await page.fill('#artarius-ui [data-key="tf-name"]', "Маяк");
+  await page.fill('#artarius-ui [data-key="tf-name"]', "Маяк хранителей");
   await act("pickIcon", '[data-icon$="/lighthouse.svg"]');
   await act("browseIcon");
   await act("saveType");
   let types = await ev(() => window.art.backend.atlasTypes);
-  const beacon = types.find(t => t.name === "Маяк");
-  check(beacon && beacon.style.icon === "icons/svg/tower.svg" && beacon.style.tint === false && (await ev(() => window.art.studio.mark.typeId)) === beacon.id, "новый тип «Маяк» сохранён и выбран");
+  const beacon = types.find(t => t.name === "Маяк хранителей");
+  check(beacon && beacon.style.icon === "icons/svg/tower.svg" && beacon.style.tint === false && (await ev(() => window.art.studio.mark.typeId)) === beacon.id, "новый тип «Маяк хранителей» сохранён и выбран");
   await act("editType", `[data-id="${beacon.id}"]`);
   await page.fill('#artarius-ui [data-key="tf-name"]', "Большой маяк");
   await act("saveType");
@@ -875,7 +875,7 @@ async function shot(page, name) {
   // Поиск в окне: по названию статуса находится и сам статус, и аспект, в который он входит.
   await page.fill(`${AW} [data-key="aspectQ"]`, "марев");
   const found = await page.locator(`${AW} [data-drag-aspect] .art-ut-name`).allTextContents();
-  check(found.length === 2 && found.some(t => /марево/.test(t)) && found.some(t => /Хвонами/.test(t)), `поиск в окне «Статусы и аспекты»: ${found.join(", ")}`);
+  check(found.length === 3 && ["Изучившие марево", "Скрыто маревом", "Ассимилированный Хвонами"].every(name => found.includes(name)), `поиск в окне «Статусы и аспекты»: ${found.join(", ")}`);
   await page.fill(`${AW} [data-key="aspectQ"]`, "");
   // 1.0.1: значок статуса выбирается как у метки — библиотека сразу на виду, эмодзи её прячет.
   await page.locator(`${AW} [data-action="newAspect"][data-kind="status"]`).click();

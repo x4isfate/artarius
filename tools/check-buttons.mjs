@@ -64,7 +64,10 @@ for ( const file of ["scripts/apps/azgaar-app.mjs", "scripts/apps/news-app.mjs"]
   if ( !keys.size ) fail(`${file}: не найден get actions()`);
   const used = new Set([
     ...[...src.matchAll(/data-(?:action|enter|change)="([A-Za-z]\w*)"/g)].map(m => m[1]),
-    ...[...src.matchAll(/\baction:\s*"([A-Za-z]\w*)"/g)].map(m => m[1])
+    // Buttons emitted by uNewbar, renderIconPicker, HUD and segmented controls.
+    ...[...src.matchAll(/\b(?:action|pick|cat|browse|simplePick)\s*(?::|\s=)\s*"([A-Za-z]\w*)"/g)].map(m => m[1]),
+    ...[...src.matchAll(/\b(?:btn|seg)\("([A-Za-z]\w*)"/g)].map(m => m[1]),
+    ...[...src.matchAll(/\bremove:\s*can\s*\?\s*"([A-Za-z]\w*)"/g)].map(m => m[1])
   ]);
   for ( const a of used ) if ( !keys.has(a) ) fail(`${file}: действие "${a}" без обработчика в get actions()`);
   for ( const k of keys ) if ( !used.has(k) ) console.warn(`  ${file}: обработчик "${k}" ни к чему не привязан`);

@@ -222,7 +222,8 @@ export const UnifiedUI = {
       return this.uMarkPlate(st, size);
     }
     if ( t?.kind === "line" ) {
-      const dash = st.pattern === "dash" ? ' stroke-dasharray="6 3"' : st.pattern === "dot" ? ' stroke-dasharray="1 4"' : "";
+      const dash = st.dash > 0 && st.gap > 0 ? ' stroke-dasharray="' + Math.min(9, st.dash) + ' ' + Math.min(6, st.gap) + '"' :
+        st.pattern === "dash" ? ' stroke-dasharray="6 3"' : st.pattern === "dot" ? ' stroke-dasharray="1 4"' : "";
       return `<svg class="art-lnsw" width="34" height="14" viewBox="0 0 34 14" aria-hidden="true"><path d="M2 10 C10 2, 20 14, 32 4" stroke="${esc(c)}" stroke-width="3" fill="none" stroke-linecap="round"${dash}/></svg>`;
     }
     // Зона везде квадратиком: в плитках, шапке, строках, меню и на кисти (1.0.1).
@@ -455,7 +456,9 @@ export const UnifiedUI = {
       .map(st => st.system.typeId) : []);
     const keep = t => !this._uQuery || t.name.toLowerCase().includes(this._uQuery) || hasNamed.has(t.id);
     const tiles = this.uFolders(kind, t => this.uTypeTile(kind, t, selected), keep);
-    const left = `${this.uNewbar(kind)}${tiles || `<p class="art-empty">${esc(this.t(types.length ? "ART.Unified.nothingFound" : "ART.Unified.noTypes"))}</p>`}`;
+    const missing = s.missingTypes(kind).length;
+    const library = missing ? `<button type="button" class="art-btn art-fill-library" data-action="fillLibrary" data-kind="${kind}" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("folder-plus")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const left = `${this.uNewbar(kind)}${library}${tiles || `<p class="art-empty">${esc(this.t(types.length ? "ART.Unified.nothingFound" : "ART.Unified.noTypes"))}</p>`}`;
     this._uQuery = "";
     const right = s.typeForm?.kind === kind ? this.renderTypeEditor(kind) : this.renderToolRight(kind, target);
     const pill = kind === "line"
@@ -793,8 +796,9 @@ export const UnifiedUI = {
         ${a.system?.kind === "aspect" ? `<i class="art-ut-kind" title="${esc(this.t("ART.Aspect.kindAspect"))}"></i>` : ""}</button></div>`,
       a => found.has(a.id));
     this._uQuery = "";
-    const empty = !all.length ? `<div class="art-empty">${esc(this.t("ART.Aspect.empty"))}
-        ${can ? `<button type="button" class="art-btn" data-action="seedAspects">${icon("wand-magic-sparkles")} ${esc(this.t("ART.Aspect.seed"))}</button>` : ""}</div>`
+    const missing = can ? s.missingAspects().length : 0;
+    const seed = missing ? `<button type="button" class="art-btn art-fill-library" data-action="seedAspects" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("wand-magic-sparkles")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const empty = !all.length ? `<div class="art-empty">${esc(this.t("ART.Aspect.empty"))}</div>`
       : (q.trim() && !found.size ? `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>` : "");
     const canFolder = s.canFolders("aspect");
     const newbar = `<div class="art-newbar art-newbar-asp">
@@ -807,7 +811,7 @@ export const UnifiedUI = {
     const collect = loose.length ? `<div class="art-sect art-sect-info art-collect">${icon("circle-info")}
         <span>${esc(this.t("ART.Aspect.looseFound", { n: loose.length }))}</span>
         <button type="button" class="art-btn art-sm" data-action="collectLoose" title="${esc(loose.slice(0, 12).map(x => x.name).join(", "))}">${icon("file-import")} ${esc(this.t("ART.Aspect.collect"))}</button></div>` : "";
-    const left = `${newbar}${tiles}${empty}`;
+    const left = `${newbar}${seed}${tiles}${empty}`;
     const head = this.host ? "" : `<header class="art-head">${icon("art-star4")}<h3>${esc(this.t("ART.Aspect.title"))}</h3>
       <button type="button" class="art-icon-btn" data-action="toggleAspects" title="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></header>`;
     const nA = all.filter(a => a.system?.kind === "aspect").length;
@@ -1062,9 +1066,11 @@ export const UnifiedUI = {
       const item = items.find(i => i.system?.key === b.key && i.system?.kind === kind);
       const name = item?.name ?? b.name;
       return `<button type="button" class="art-chip art-chip-add${kind === "aspect" ? " art-chip-aspect" : ""}" data-action="baseQuick" data-id="${esc(id)}" data-key="${esc(b.key)}" data-kind="${kind}"
-        title="${esc(this.t(kind === "aspect" ? "ART.Aspect.quickAspect" : "ART.Aspect.quickStatus", { name }))}">${item ? this.uGlyph(item.system, item.system?.color) : icon(b.icon)}<span>${esc(name)}</span></button>`;
+        title="${esc(this.t(kind === "aspect" ? "ART.Aspect.quickAspect" : "ART.Aspect.quickStatus", { name }))}">${item ? this.uGlyph(item.system, item.system?.color) : this.uGlyph(b, b.color)}<span>${esc(name)}</span></button>`;
     };
-    const quick = [...BASE_ASPECTS.map(b => quickOne(b, "aspect")), ...BASE_STATUSES.map(b => quickOne(b, "status"))].join("");
+    const shortcuts = [...BASE_ASPECTS.filter(b => !b.group).map(b => quickOne(b, "aspect")), ...BASE_STATUSES.filter(b => !b.group).map(b => quickOne(b, "status"))].join("");
+    const extra = [...BASE_ASPECTS.filter(b => b.group).map(b => quickOne(b, "aspect")), ...BASE_STATUSES.filter(b => b.group).map(b => quickOne(b, "status"))].join("");
+    const quick = shortcuts + (extra ? `<details class="art-more-quick"><summary>${esc(this.t("ART.Aspect.moreBase"))}</summary><div class="art-chips">${extra}</div></details>` : "");
     return `<section class="art-sub-block art-entries" data-drop-feature="${esc(id)}"><h5>${icon("art-star4")} ${esc(this.t("ART.Card.statusesAspects"))}
         <span class="art-sp"></span><button type="button" class="art-btn art-sm art-dashed${openTop ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(id)}">${icon("plus")} ${esc(this.t("ART.Aspect.add"))}</button></h5>
       ${openTop ? this.uAspectPicker() : ""}
@@ -1348,6 +1354,7 @@ export const UnifiedUI = {
       aspectBrowse: () => this.backend.pickFile?.(isImageIcon(s.aspectForm?.icon) ? s.aspectForm.icon : "", path => s.setAspectIcon(path)),
       saveAspect: () => s.saveAspectForm(),
       deleteAspect: el => s.deleteAspect(el.dataset.id),
+      fillLibrary: el => s.fillLibrary(el.dataset.kind),
       seedAspects: () => s.seedAspects(),
       detachAspect: el => s.detachAspect(el.dataset.feature, el.dataset.id),
       pickLayer: el => s.pickLayer(el.dataset.id),

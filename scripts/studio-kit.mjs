@@ -3,7 +3,8 @@
  * быстрый осмотр, сжатая карточка гекса. Методы примешиваются к Studio (см. studio.mjs, внизу).
  * Как и студия, этот код не знает ни про Foundry, ни про PIXI.
  */
-import { COAST_DEFAULTS } from "./constants.mjs";
+import { libraryPlan } from "./data/library.mjs";
+import { COAST_DEFAULTS, STARTER_TYPES } from "./constants.mjs";
 import { groupByFolders, nextFolderColor, materialize } from "./data/folders.mjs";
 import { attachItem, attachInto, detachItem, hostsOf, searchItems, rankItems, baseItems, statusIdsOf, cleanSteps, stepsOf,
   itemByName, looseEntries, linkEntries, isImageIcon } from "./data/aspects.mjs";
@@ -174,21 +175,16 @@ export const StudioKit = {
     const st = this.stateOf(featureId);
     if ( !st ) return;
     const items = this.aspects();
-    let item = items.find(i => i.system?.key === key && i.system?.kind === kind);
-    if ( !item && this.canEditAspects() ) {
-      const base = baseItems();
-      const folderName = this.t("ART.Aspect.baseFolder");
-      const folder = (this.backend.aspectFolders?.() ?? []).find(f => f.name === folderName)?.id
-        ?? await this.backend.saveAspectFolder?.({ name: folderName, color: "#c9a45c" }) ?? "";
-      const own = base.find(b => b.system.key === key && b.system.kind === kind);
-      if ( !own ) return;
-      const id = await this.backend.saveAspect?.({ name: own.name, folder, system: own.system });
-      if ( kind === "aspect" && id ) {
-        for ( const b of base.filter(x => x.parentKey === key) ) {
-          if ( !items.some(i => i.system?.key === b.system.key) ) await this.backend.saveAspect?.({ name: b.name, folder, system: { ...b.system, parentId: id } });
-        }
+    const find = list => list.find(i => i.system?.key === key && i.system?.kind === kind);
+    let item = find(items);
+    if (!item && this.canEditAspects()) {
+      const own = baseItems().find(b => b.system.key === key && b.system.kind === kind);
+      if (!own) return;
+      item = itemByName(items, own.name, kind);
+      if (!item) {
+        await this.seedAspects(key);
+        item = find(this.aspects());
       }
-      item = id ? this.aspectById(id) : null;
     }
     if ( item ) return this.attachAspect(featureId, item.id);
     if ( kind === "aspect" ) this.addBaseAspect(featureId, key);
@@ -512,21 +508,77 @@ export const StudioKit = {
     this.changed("ui");
   },
 
-  /** Завести базовые статусы и аспекты модуля предметами (кнопка в пустом окне аспектов). */
-  async seedAspects() {
-    if ( !this.canEditAspects() ) return;
-    const folder = await this.backend.saveAspectFolder?.({ name: this.t("ART.Aspect.baseFolder"), color: "#c9a45c" });
-    const byKey = new Map();
-    const list = baseItems();
-    for ( const it of list.filter(x => x.system.kind === "aspect") ) {
-      byKey.set(it.system.key, await this.backend.saveAspect?.({ name: it.name, folder: folder ?? "", system: it.system }));
+  missingTypes(kind) {
+    if (!this.backend.isGM || !["object", "line"].includes(kind)) return [];
+    return libraryPlan(STARTER_TYPES, this.types, this.folders(), kind).types;
+  },
+
+  async fillLibrary(kind) {
+    if (!this.backend.isGM || this._filling || !["object", "line"].includes(kind)) return;
+    this._filling = true;
+    try {
+      if (this.backend.fillLibrary) await this.backend.fillLibrary(kind);
+      else {
+        const folders = this.folders();
+        const plan = libraryPlan(STARTER_TYPES, this.types, folders, kind);
+        if (plan.folders.length) await this.backend.setFolders([...folders, ...plan.folders]);
+        if (plan.types.length) await this.backend.saveTypes(plan.types);
+      }
+    } finally {
+      this._filling = false;
+      this.changed("ui");
     }
-    for ( const it of list.filter(x => x.system.kind === "status") ) {
-      await this.backend.saveAspect?.({ name: it.name, folder: folder ?? "", system: { ...it.system, parentId: byKey.get(it.parentKey) ?? "" } });
+  },
+
+  missingAspects(key = "") {
+    const current = this.aspects();
+    const base = baseItems();
+    // A user's namesake is not a template. Don't give it new children or leave loose orphans.
+    const blocked = new Set(base.filter(b => b.system.kind === "aspect" && itemByName(current, b.name, "aspect")
+      && !current.some(i => i.system?.kind === "aspect" && i.system.key === b.system.key)).map(b => b.system.key));
+    return base.filter(b => {
+      if (blocked.has(b.parentKey)) return false;
+      if (key && key !== b.system.key && key !== b.parentKey) return false;
+      if (current.some(item => item.system?.key === b.system.key && item.system.kind === b.system.kind)) return false;
+      return !itemByName(current, b.name, b.system.kind);
+    });
+  },
+
+  /** Two passes so new child statuses refer to the real world IDs of their aspects. */
+  async seedAspects(key = "") {
+    if (!this.canEditAspects() || this._seeding) return;
+    const pending = this.missingAspects(key);
+    if (!pending.length) return;
+    this._seeding = true;
+    try {
+      const byKey = new Map(this.aspects().filter(i => i.system?.kind === "aspect" && i.system.key)
+        .map(i => [i.system.key, i.id]));
+      const folders = new Map((this.backend.aspectFolders?.() ?? []).map(f => [f.name, f.id]));
+      const folderFor = b => b.group || this.t("ART.Aspect.baseFolder");
+      for (const b of pending) {
+        const name = folderFor(b);
+        if (!folders.has(name) && this.backend.isGM) {
+          const id = await this.backend.saveAspectFolder({ name, color: b.system.color });
+          folders.set(name, id || "");
+        }
+      }
+      for (const kind of ["aspect", "status"]) {
+        const rows = pending.filter(b => b.system.kind === kind).map(b => ({
+          name: b.name, folder: folders.get(folderFor(b)) ?? "",
+          system: { ...b.system, parentId: byKey.get(b.parentKey) ?? "" }
+        }));
+        if (!rows.length) continue;
+        if (this.backend.createAspectBatch) {
+          for (const doc of await this.backend.createAspectBatch(rows)) byKey.set(doc.system.key, doc.id);
+        } else {
+          for (const row of rows) byKey.set(row.system.key, await this.backend.saveAspect(row));
+        }
+      }
+      if (!key && !this.aspectSel && this.aspects().length) this.pickAspect(this.aspects()[0].id);
+    } finally {
+      this._seeding = false;
+      this.changed("ui");
     }
-    const first = this.aspects()[0];
-    if ( first ) this.pickAspect(first.id);
-    this.changed("ui");
   },
 
   /** Свои статусы и аспекты на карте, которых нет в общем списке. */

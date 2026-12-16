@@ -25,6 +25,7 @@ const k = ([i, j]) => `${i},${j}`;
 
 test("mark type keeps folder, emoji and label font; folders list puts no-folder first", async () => {
   const { studio } = setup();
+  const folders = studio.typeFolders("object");
   studio.openTypeForm("object");
   Object.assign(studio.typeForm, { name: "Дракон", emoji: "🐉", labelFont: "Amiri", folder: "Чудовища" });
   await studio.saveTypeForm();
@@ -32,7 +33,8 @@ test("mark type keeps folder, emoji and label font; folders list puts no-folder 
   assert.equal(t.style.emoji, "🐉");
   assert.equal(t.style.labelFont, "Amiri");
   assert.equal(t.folder, "Чудовища");
-  assert.deepEqual(studio.typeFolders("object"), ["", "Чудовища"]);
+  assert.equal(studio.typeFolders("object")[0], "");
+  assert.deepEqual(studio.typeFolders("object").slice().sort(), [...folders, "Чудовища"].sort());
   studio.openTypeForm("object", t.id);
   assert.equal(studio.typeForm.emoji, "🐉");
   Object.assign(studio.typeForm, { emoji: "", folder: "" });

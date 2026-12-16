@@ -199,6 +199,7 @@ const createIn = (Cls, coll, hook) => async data => {
 };
 globalThis.Item = { implementation: {
   create: createIn(Item, "items", "createItem"),
+  createDocuments: async list => Promise.all(list.map(createIn(Item, "items", "createItem"))),
   updateDocuments: async list => Promise.all(list.map(d => game.items.get(d._id)?.update(d)))
 } };
 globalThis.Folder = { implementation: { create: createIn(Folder, "folders", "createFolder") } };

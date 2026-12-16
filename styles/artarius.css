@@ -1247,3 +1247,6 @@
 .art-markicon { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .art-markicon > .art-muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-markicon + .art-hint, .art-markicon ~ .art-icon-current { margin-top: 6px; }
+.artarius .art-fill-library { width: 100%; flex-shrink: 0; white-space: normal; height: auto; }
+.artarius .art-more-quick { flex: 1 0 100%; min-width: 0; }
+.artarius .art-more-quick summary { cursor: pointer; padding: 5px 0; font-size: 12px; }

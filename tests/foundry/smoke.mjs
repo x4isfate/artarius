@@ -631,10 +631,15 @@ await check("0.9.9: аспекты — предметы Foundry, их броса
   runtime.buttons.aspects();
   await tick();
   assert(win("aspects"), "окно «Статусы и аспекты» не открылось");
-  if ( !s.aspects().length ) {
-    win("aspects").querySelector('[data-action="seedAspects"]')?.click();
-    await F.settle();
-  }
+  await s.seedAspects("port");
+  await F.settle();
+  const port = s.aspects().find(i => i.system.key === "port");
+  const seed = win("aspects").querySelector('[data-action="seedAspects"]');
+  assert(port && seed, "нельзя дополнить непустой список");
+  seed.click();
+  await F.settle();
+  assert(!s.missingAspects().length && !win("aspects").querySelector('[data-action="seedAspects"]'), "загрузка не завершена");
+  assert(s.aspects().filter(i => i.system.parentId === port.id).length === 2, "потеряны статусы гавани");
   const items = game.items.filter(i => i.type === "artarius.aspect");
   assert(items.length >= 4 && game.folders.contents.some(f => f.type === "Item"), `аспекты не легли предметами в папку: ${items.length}`);
   await tick();
@@ -672,6 +677,29 @@ await check("0.9.9: аспекты — предметы Foundry, их броса
   news.querySelector('[data-action="newsOk"]').click();
   await F.settle();
   assert(!NewsApp.shouldShow(), "после «Понятно» окно покажется снова");
+});
+
+await check("1.4.0: мастер пополняет неполный атлас кнопками меток и линий", async () => {
+  const { studio: s, backend: b } = api();
+  const { getAtlas, getAtlasTypes } = await import("../../scripts/data/store.mjs");
+  const atlas = getAtlas();
+  for (const [kind, tool, id] of [["object", "mark", "capital"], ["line", "line", "caravan-way"]]) {
+    await b.deleteType(id);
+    await F.settle();
+    s.setTool(tool, { toggle: false });
+    await F.settle();
+    const fill = win("left")?.querySelector('[data-action="fillLibrary"][data-kind="' + kind + '"]');
+    assert(fill && !fill.disabled, "нет кнопки пополнения " + kind);
+    fill.click();
+    await F.settle();
+    assert(getAtlasTypes(atlas).filter(t => t.id === id).length === 1, "тип не попал в журнал " + id);
+    assert(!win("left").querySelector('[data-action="fillLibrary"]'), "кнопка не исчезла " + kind);
+    const pick = win("left").querySelector('[data-action="pickType"][data-id="' + id + '"]');
+    assert(pick, "не видна плитка " + id);
+    pick.click();
+    await F.settle();
+    assert(s[tool].typeId === id, "не сработал выбор " + id);
+  }
 });
 
 // ?shot: показать холст слоя, чтобы снять картинку сгенерированного мира.

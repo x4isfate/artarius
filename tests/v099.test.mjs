@@ -94,7 +94,10 @@ test("base aspects are seeded as items: statuses keep their parent aspect", asyn
   const parent = items.find(i => i.system.kind === "aspect");
   const kids = items.filter(i => i.system.parentId === parent.id);
   assert.ok(kids.length >= 2, "статусы аспекта знают свой аспект");
-  assert.ok(studio.folderGroups("aspect").some(g => g.id && g.items.length === items.length), "всё в папке «Базовые»");
+  const groups = studio.folderGroups("aspect").filter(g => g.id);
+  assert.equal(groups.reduce((sum, g) => sum + g.items.length, 0), items.length);
+  assert.ok(groups.some(g => g.name === studio.t("ART.Aspect.baseFolder") && g.items.length === 13));
+  assert.equal(groups.length, 6);
   assert.equal(searchItems(items, "чума").length, 1);
 });
 
