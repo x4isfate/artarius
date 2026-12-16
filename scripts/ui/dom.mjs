@@ -96,12 +96,46 @@ export function applySizes(node) {
   }
 }
 
-/**
- * Значок: короткое имя Font Awesome ("scroll"), полные классы ("fa-solid fa-scroll")
- * или свой значок модуля ("art-star4", рисуется в стилях).
- */
+// Мастерская. Основные действия имеют собственные контуры на сетке 24 × 24.
+const rubyPaths = {
+  hexagon: "M12 2l9 5v10l-9 5-9-5V7zM12 7l4 2v6l-4 2-4-2V9z",
+  eye: "M1 12l6-5 5-2 5 2 6 5-6 5-5 2-5-2zM12 8l4 4-4 4-4-4z",
+  "eye-slash": "M2 2l20 20M9 6l3-1 5 2 6 5-4 4M5 9l-4 3 6 5 5 2 3-1",
+  "book-open": "M2 5h6l4 2 4-2h6v13h-6l-4 2-4-2H2zM12 7v13",
+  book: "M4 5l2-2h14v15H6l-2 2zm0 15 2 1h14M8 3v15m3-10h6m-6 4h4",
+  smog: "M2 11l3-4h3l3-4h4l4 4 3 1v3H2zM3 16h10m3 0h5M7 20h12",
+  star: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+  gear: "M9 2h6l1 3 4 1 2 5-2 2 1 4-4 4-4-1-3 2-5-2-1-4-2-2 1-6 4-1zM12 8l4 2v4l-4 2-4-2v-4z",
+  thumbtack: "M8 3h8v8l4 4H4l4-4zM12 15v7M6 3h12",
+  "chevron-left": "M15 5l-7 7 7 7", "chevron-right": "M9 5l7 7-7 7",
+  "chevron-down": "M5 9l7 7 7-7", "chevron-up": "M5 15l7-7 7 7",
+  "rotate-left": "M8 5L2 11l6 6M3 11h11l5 2 2 5v2",
+  "rotate-right": "M16 5l6 6-6 6M21 11H10l-5 2-2 5v2",
+  "clock-rotate-left": "M2 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2",
+  "circle-question": "M12 2l7 3 3 7-3 7-7 3-7-3-3-7 3-7zM9 9a3 3 0 1 1 4 3l-1 2m0 3h.1",
+  "grip-vertical": "M9 5h1m4 0h1M9 12h1m4 0h1M9 19h1m4 0h1",
+  "ellipsis-vertical": "M11 5h2m-2 7h2m-2 7h2",
+  "folder-plus": "M2 5h8l2 3h10v12H2zM9 14h6m-3-3v6",
+  "arrow-pointer": "M4 3l16 10-7 1-4 7zM13 14l5 7",
+  "draw-polygon": "M12 2l5 3v6l-5 3-5-3V5zM7 11l-5 3v6l5 3 5-3v-6m0 6 5 3 5-3v-6l-5-3",
+  "location-dot": "M12 22L4 11V6l8-4 8 4v5zM12 6l3 3-3 3-3-3z",
+  "route": "M5 15l3 3-3 3-3-3zM19 3l3 3-3 3-3-3zM8 18c12 0-4-12 8-12",
+  "layer-group": "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+  scroll: "M5 6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3h-5m1-3v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2h12v2a2 2 0 0 0 2 2M5 6v10M9 8h5m-5 4h4",
+  pen: "M4 15L17 2l5 5-13 13-7 2zM14 5l5 5M4 15l5 5",
+  paintbrush: "M8 13L20 2l2 2-10 13zM8 13c-5 0-3 6-6 8 6 1 10-1 10-4",
+  check: "M3 12l6 6L21 5", plus: "M12 4v16M4 12h16", xmark: "M5 5l14 14M19 5L5 19",
+  "bezier-curve": "M2 18Q12-8 22 18M6 5h12", "border-all": "M3 3h18v18H3zM3 12h18M12 3v18",
+  "vector-square": "M3 3h5v5H3zM16 16h5v5h-5zM8 5h11v11M5 8v11h11",
+  pencil: "M2 21l2-6L17 2l5 5L9 20zM14 5l5 5M4 15l5 5"
+};
+
+/** Собственный контур, шрифт Foundry или значок модуля. */
 export const icon = (name, extra = "") => {
   const n = String(name);
+  if (Object.hasOwn(rubyPaths, n)) {
+    return `<svg class="art-ruby-icon ${esc(extra)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${rubyPaths[n]}"/></svg>`;
+  }
   const cls = n.includes("fa-") || n.startsWith("art-") ? n : `fa-solid fa-${n}`;
   return `<i class="${esc(cls)}${extra ? ` ${extra}` : ""}" aria-hidden="true"></i>`;
 };

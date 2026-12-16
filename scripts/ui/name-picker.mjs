@@ -49,6 +49,7 @@ export class NamePicker {
 
   handle(el, action) {
     const field = el.closest("[data-names]");
+    const panel = field.closest(".art-panel");
     const { names: key, target } = field.dataset;
     const input = field.querySelector("input");
     const studio = this.ui.studio;
@@ -89,5 +90,9 @@ export class NamePicker {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
     this.ui.render();
+    // Rerendering a form for a different reason must not roll the die again.
+    if (action === "roll" || action === "culture") {
+      panel?.querySelector(`[data-names="${CSS.escape(key)}"] .art-d20`)?.classList.add("art-rolling");
+    }
   }
 }

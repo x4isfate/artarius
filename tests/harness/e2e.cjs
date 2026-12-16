@@ -124,6 +124,7 @@ async function shot(page, name) {
   /* 4. Рисовать сразу в выбранную зону ----------------------------- */
   const forestId = a.find(z => z.typeId === "forest").id;
   await act("pickType", '[data-id="forest"]');
+  await act("toolTab", '[data-view="list"]');
   await act("zoneTarget", `[data-id="${forestId}"]`);
   await page.locator('#artarius-brushbar [data-action="brushMode"][data-mode="paint"]').click();
   await drag([6, 10], [6, 14]);

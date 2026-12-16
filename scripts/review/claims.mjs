@@ -153,6 +153,7 @@ export async function applyClaims(entries, { ask = true } = {}) {
       if ( ask ) {
         const names = plan.skipped.map(s => `<li>${foundry.utils.escapeHTML(s.op.state?.name ?? s.op.name ?? s.op.id)} · ${L(`VMAP.Conflict.${s.conflict}`)}</li>`).join("");
         force = await foundry.applications.api.DialogV2.confirm({
+          classes: ["artarius-dialog"],
           window: { title: "VMAP.Claims.conflictsTitle" },
           content: `<p>${L("VMAP.Claims.conflictsText")}</p><ul>${names}</ul>`,
           yes: { label: "VMAP.Claims.applyAnyway" },

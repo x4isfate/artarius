@@ -25,6 +25,8 @@ export function markerFrame(path) {
   return iconIds.get(path);
 }
 
+export function terrainRow(id) { return rows.get(id); }
+
 // Three independent sets of motifs for the three colours of the HEXODDR grid.
 // Changing a cell never changes its neighbours' choices.
 export function motifIndex([i, j], type) {

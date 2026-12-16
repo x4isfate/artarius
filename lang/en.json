@@ -739,6 +739,19 @@
     "Toast": {
       "undo": "Undo"
     },
+    "Ruby": {
+      "make": "Create",
+      "edit": "Edit",
+      "back": "Previous type",
+      "forward": "Next type",
+      "history": "Map history",
+      "empty": "No changes yet",
+      "create": "Create",
+      "update": "Edit",
+      "delete": "Delete",
+      "type": "Type",
+      "redo": "Redo"
+    },
     "Unified": {
       "selected": "Hexes selected",
       "points": "Points",

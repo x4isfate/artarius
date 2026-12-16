@@ -273,6 +273,20 @@ export default class ArtariusUI {
   }
 
   _bind(target) {
+    if (target.matches(".art-panel")) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let lightFrame = 0;
+      target.addEventListener("pointermove", ev => {
+        if (ev.buttons || lightFrame || reduced.matches) return;
+        lightFrame = requestAnimationFrame(() => {
+          lightFrame = 0;
+          if (!target.isConnected || target.hidden) return;
+          const rect = target.getBoundingClientRect();
+          target.style.setProperty("--art-x", Math.round(ev.clientX - rect.left) + "px");
+          target.style.setProperty("--art-y", Math.round(ev.clientY - rect.top) + "px");
+        });
+      });
+    }
     target.addEventListener("click", ev => {
       const el = ev.target.closest("[data-action]");
       if ( !el || !target.contains(el) || el.disabled ) return;
@@ -407,7 +421,7 @@ export default class ArtariusUI {
       hudZoneNew: () => s.zoneHere(),
       detach: () => s.detach(),
       clearSelection: () => s.clearSelection(),
-      zoneTarget: el => s.setZoneTarget(el.dataset.id),
+      zoneTarget: el => { this.mapTab = null; s.setZoneTarget(el.dataset.id); },
       pickZone: el => {
         // Кисть открывается в режиме слоя этой зоны: местность или владения.
         const z = s.states.get(el.dataset.id);
@@ -428,7 +442,7 @@ export default class ArtariusUI {
       undoPoint: () => s.undoPoint(),
       clearLine: () => s.clearLine(),
       // Типы
-      pickType: el => s.pickType(el.dataset.kind, el.dataset.id),
+      pickType: el => this.visitType(el.dataset.kind, el.dataset.id),
       saveType: () => s.saveTypeForm(),
       // Настройки модуля
       openSettings: el => s.openSettings(el.dataset.section || undefined),
@@ -660,6 +674,11 @@ export default class ArtariusUI {
 
   renderLeft() {
     const s = this.studio;
+    if (this.lastWorkshopTool !== s.tool) {
+      this.lastWorkshopTool = s.tool;
+      this.mapTab = null;
+      this.historyOpen = false;
+    }
     const title = this._leftTitle();
     const closeTitle = esc(this.t("ART.Menu.close"));
     const close = `<button type="button" class="art-icon-btn" data-action="toggleMenu" title="${closeTitle}">${icon("xmark")}</button>`;
@@ -671,8 +690,8 @@ export default class ArtariusUI {
       <button type="button" class="art-icon-btn" data-action="redo" ${s.canRedo ? "" : "disabled"}
         title="${esc(this.t("ART.Undo.redo"))}" aria-label="${esc(this.t("ART.Undo.redo"))}">${icon("rotate-right")}</button>`;
     return `<header class="art-head">${icon(TOOL_ICONS[s.tool])}<h3>${esc(title)}</h3>
-      ${this.hintsButton()}${undo}${close}</header>
-      <div class="art-body" data-scroll="left">${this.host ? `<div class="art-body-tools">${this.hintsButton()}</div>` : ""}${body}</div>`;
+      ${this.hintsButton()}${kind ? "" : undo}${close}</header>
+      <div class="art-body" data-scroll="left">${this.host && !kind ? `<div class="art-body-tools">${undo}${this.hintsButton()}</div>` : ""}${body}</div>`;
   }
 
   /** Подсказка-абзац: прячется под «?» в шапке окна (0.9.3), чтобы окна были короче. */

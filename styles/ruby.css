@@ -1,0 +1,276 @@
+/* Keep the pointer light local to the panel, including in large catalogs. */
+@property --art-x { syntax: "<length-percentage>"; inherits:false; initial-value:62%; }
+@property --art-y { syntax: "<length-percentage>"; inherits:false; initial-value:4%; }
+/* Workshop IV, A. The palette applies only to Artarius windows and controls. */
+.art-ruby-icon { display:inline-block; flex:none; width:1.04em; height:1.04em; vertical-align:-.15em; pointer-events:none; }
+.artarius .art-work-steps .art-ruby-icon, .artarius .art-work-top .art-icon-btn .art-ruby-icon { width:16px; height:16px; }
+.artarius .art-work-top .art-spill-x { width:17px; height:18px; border:0; background:none; color:var(--art-warn); }
+.artarius .art-work-terrain {
+  width:30px; height:34px; flex:none; background:var(--c) url("../assets/glass/terrain.png") 0 0 / 1000% 1300% no-repeat;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+}
+.artarius .art-work-terrain.art-plate-lg { width:39px; height:44px; }
+.artarius, .artarius-part .artarius, .application:is(.artarius-part, .artarius-window, .artarius-azgaar-frame, .artarius-dialog, .vmap-sheet, .vmap-page), .art-ruby-tools {
+  --art-bg: #28181c;
+  --art-bg-2: #361f23;
+  --art-bg-3: #412326;
+  --art-well: #1d1215;
+  --art-ink: #fff0d9;
+  --art-muted: #debd9e;
+  --art-line: #654139;
+  --art-line-2: #865e48;
+  --art-warn: #ffce7f;
+  --art-accent: #922a37;
+  --art-accent-ink: #fff1c8;
+  --art-radius: 3px;
+  --art-serif: Georgia, "Times New Roman", serif;
+  --art-facets: linear-gradient(145deg,#ffffff13 15%,transparent 15% 73%,#11061229 73%), linear-gradient(90deg,#0002,transparent 46%,#0002);
+  --art-glass: linear-gradient(125deg,#b035391a,transparent 40%),linear-gradient(305deg,#8a1b2f3b,transparent 41%);
+  --art-light: .05;
+  --vm-bg: var(--art-bg);
+  --vm-panel: var(--art-bg-2);
+  --vm-panel-2: var(--art-bg-3);
+  --vm-line: var(--art-line);
+  --vm-line-2: var(--art-line-2);
+  --vm-accent: var(--art-warn);
+  --vm-ink: var(--art-ink);
+  --vm-ink-2: var(--art-ink);
+  --vm-muted: var(--art-muted);
+  --vm-radius: 3px;
+  --input-background-color: var(--art-well);
+  --input-text-color: var(--art-ink);
+  --input-border-color: var(--art-line-2);
+  --button-background-color: var(--art-bg-3);
+  --button-text-color: var(--art-ink);
+  --button-border-color: var(--art-line-2);
+  --color-text-primary: var(--art-ink);
+  --color-text-secondary: var(--art-muted);
+  --color-text-emphatic: var(--art-ink);
+  --color-text-subtle: var(--art-muted);
+  --color-border-highlight: var(--art-warn);
+  --color-scrollbar: #a85542;
+  color-scheme: dark;
+  color: var(--art-ink);
+  font-family: var(--art-serif);
+  scrollbar-color: #9c5043 var(--art-well);
+  scrollbar-width: thin;
+}
+
+/* Keep Foundry's title bar, resize grip, docking, close and pin targets intact. */
+.application:is(.artarius-part, .artarius-window, .artarius-azgaar-frame, .artarius-dialog, .vmap-sheet, .vmap-page),
+#artarius-ui > .art-panel {
+  background: var(--art-glass),var(--art-bg);
+  border: 1px solid var(--art-warn);
+  border-radius: 4px;
+  box-shadow: 0 17px 37px #09060699,0 0 0 2px #1f1613,0 0 0 3px #ffce7f66;
+  isolation: isolate;
+}
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page) > .window-content {
+  color: var(--art-ink);
+  background: transparent;
+  font-family: var(--art-serif);
+}
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page) > .window-header,
+#artarius-ui > .art-panel > .art-head {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(44px,7.5vh,80px);
+  flex-shrink: 0;
+  padding-inline: 14px;
+  background: var(--art-well);
+  color: var(--art-ink);
+  border-bottom: 1px solid var(--art-warn);
+  box-shadow: 0 1px #351821;
+}
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page).minimized > .window-header { min-height: 0; }
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page) > .window-header::before,
+#artarius-ui > .art-panel > .art-head::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg,#1d1215 0%,#1d1215ef 23%,transparent 45% 59%,#1d1215e3 81%,#1d1215 100%),
+    url("../assets/ruby/sun.svg") center / auto 128% no-repeat;
+}
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page) > .window-header .window-title,
+#artarius-ui > .art-panel .art-head h3 {
+  font: bold 20px/1.2 var(--art-serif);
+  color: var(--art-ink); text-shadow: 0 1px 3px #140609,0 0 7px #140609;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden; min-width: 0; margin: 0;
+}
+.application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page)::after,
+#artarius-ui > .art-panel::after {
+  content: ""; position: absolute; inset: 3px; z-index: 4; pointer-events: none;
+  border: 1px solid #ffc68065;
+  --corner: linear-gradient(#ffd485,#ffd485);
+  background: var(--corner) top left, var(--corner) top right, var(--corner) bottom left, var(--corner) bottom right,
+    var(--corner) top left, var(--corner) top right, var(--corner) bottom left, var(--corner) bottom right;
+  background-size: 10px 2px,10px 2px,10px 2px,10px 2px,2px 10px,2px 10px,2px 10px,2px 10px;
+  background-repeat: no-repeat;
+}
+.artarius-part .window-content > .artarius, #artarius-ui > .art-panel {
+  background-image: radial-gradient(ellipse 52% 32% at var(--art-x,62%) var(--art-y,4%),rgb(255 169 78 / var(--art-light)),transparent 95%),var(--art-glass);
+  font: 14px/1.25 var(--art-serif);
+}
+.artarius :is(h2,h3,h4,h5), .artarius .art-thead b, .artarius .art-lab, .artarius .art-fh-name { font-family: var(--art-serif); color: var(--art-ink); }
+.artarius :is(button,input,textarea,select,kbd), .application:is(.artarius-dialog,.artarius-window,.vmap-sheet,.vmap-page) :is(input,textarea,select) { font-family: var(--art-serif); }
+.artarius .art-btn, .artarius .art-icon-btn, .artarius .art-acc, .artarius .art-irow, .artarius .art-sect, .artarius .art-ut, .artarius .art-chip { border-radius: 3px; }
+.artarius :is(input[type=text],input[type=search],input[type=number],textarea,select),
+.artarius-part .artarius :is(input[type=text],input[type=search],input[type=number],textarea,select) {
+  min-width: 0; border: 1px solid var(--art-line-2); border-radius: 3px;
+  background-color: var(--art-well); color: var(--art-ink);
+}
+.artarius :is(input,textarea)::placeholder { color: #caa990; opacity: 1; }
+.artarius :is(input,select,textarea,button,summary):focus-visible {
+  outline: 2px solid var(--art-warn); outline-offset: -2px; box-shadow: none;
+}
+.artarius :is(input[type=checkbox],input[type=range]) { accent-color: var(--art-warn); }
+.artarius .art-btn:not(.art-accent,.active,.art-danger) { background-color: var(--art-bg-3); color: var(--art-ink); border-color: var(--art-line-2); }
+.artarius .art-btn:hover:not(:disabled), .artarius .art-icon-btn:hover:not(:disabled) { color: var(--art-warn); border-color: var(--art-warn); filter: brightness(1.1); }
+.artarius .art-btn.art-accent, .artarius-part .artarius .art-btn.active, .artarius .art-btn.active, .artarius-news .art-btn.art-accent,
+.application.artarius-dialog .form-footer button.default {
+  background: var(--art-facets), var(--art-accent);
+  color: var(--art-accent-ink); border: 1px solid var(--art-warn);
+  box-shadow: inset 0 0 0 2px var(--art-accent),inset 0 0 0 3px #f6e4aa59;
+}
+.artarius .art-uactions > .art-accent { font-weight: bold; flex: 1 1 auto; min-height: 35px; white-space: normal; }
+.artarius .art-btn.art-accent:disabled { opacity: .63; }
+.artarius .art-uactions > .art-accent i { color: var(--art-warn); }
+.artarius .art-btn.art-danger { background: #4a1924; border-color: #d86865; color: #ffb6a7; }
+.artarius .art-ut {
+  background: conic-gradient(from 32deg at 13% 88%,#ff954114 0 12%,#0001 12% 35%,transparent 35% 54%,#ed355512 54%),linear-gradient(165deg,#402425 58%,#2b1518 59%);
+  border: 1px solid #785340; border-radius: 1px; color: var(--art-ink);
+}
+.artarius .art-ut:hover, .artarius .art-ut.on {
+  border-color: var(--art-warn); background-color: var(--art-accent); color: var(--art-accent-ink);
+  background-image: var(--art-facets); box-shadow: inset 0 0 0 2px #ffd48736;
+}
+.artarius .art-ut.on { font-weight: bold; }
+.artarius .art-ut .art-mplate:not(:has(.art-emoji)) .art-mframe { display:none; }
+.artarius .art-ut .art-mplate:not(:has(.art-emoji)) {
+  clip-path: polygon(50% 0,95% 24%,95% 76%,50% 100%,5% 76%,5% 24%);
+  background: linear-gradient(150deg,#fff1ad,#bf7939 60%,#ffdf95);
+}
+.artarius .art-ut .art-mplate:not(:has(.art-emoji))::before {
+  content:""; position:absolute; inset:1.5px; background:linear-gradient(145deg,#382124 50%,#1b1213 50%);
+  clip-path:inherit;
+}
+.artarius .art-ut .art-mplate .art-plate-ico { width: 60%; height: 60%; }
+.artarius .art-ut .art-mplate .art-plate-ico:not(img) { background-color: #ffedba !important; }
+.artarius .art-thead { min-height: 38px; }
+.artarius .art-thead b { font-size: 17px; }
+.artarius .art-work-model { flex: 0 0 50px; height: 50px; background-image:url("../assets/glass/model.png"); background-size: 1500% 1400%; }
+.artarius .art-name-line:has(> .art-d20) { grid-template-columns: minmax(0,1fr) 39px; }
+.artarius button.art-d20 {
+  width: 39px; height: 40px; flex: none; clip-path: none; font-size: 0;
+  background: url("../assets/ruby/garnet.svg") center / contain no-repeat;
+  filter: drop-shadow(0 3px 2px #160910);
+}
+.artarius .art-d20[aria-expanded=true] { filter: drop-shadow(0 0 5px #ffad68aa); }
+.artarius .art-work-top,.artarius .art-work-footer,.artarius .art-work-steps,.artarius .art-work-tabs {
+  display:flex; align-items:center; gap:4px; flex:none; min-width:0;
+}
+.artarius .art-work-top .art-ustrip { flex:1; min-width:0; }
+.artarius .art-work-top .art-search { min-width: 40px; }
+.artarius .art-work-top .art-spill { padding: 3px; background: transparent; color: var(--art-muted); }
+.artarius .art-work-top button, .artarius .art-work-steps button {
+  flex: none; width: 29px; height: 30px; border: 1px solid var(--art-line); color: var(--art-ink); background: var(--art-well);
+}
+.artarius .art-work-steps button[aria-expanded=true] { background: var(--art-accent); border-color: var(--art-warn); }
+.artarius .art-tabs { flex-wrap:wrap; }
+.artarius .art-tabs > button:not(.art-icon-btn) { padding:7px 6px; gap:4px; font-size:13px; border-radius:3px 3px 0 0; }
+.artarius .art-tabs > button.active { box-shadow:inset 0 -2px var(--art-warn); color:var(--art-warn); }
+.artarius .art-tabs > .art-icon-btn + .art-icon-btn { margin-left:0; }
+.artarius .art-work-tabs { gap:0; border-bottom:1px solid var(--art-line-2); }
+.artarius .art-work-tab {
+  position:relative; flex:1; border:0; border-radius:0; padding: 7px 3px; min-height: 34px;
+  background:transparent; color:var(--art-muted); font-weight:bold; box-shadow:none;
+}
+.artarius .art-work-tab[aria-pressed=true], .artarius .art-work-tab:hover {
+  background:linear-gradient(0deg,#ffac4322,transparent); color:var(--art-warn); box-shadow:inset 0 -2px var(--art-warn);
+}
+.artarius .art-work-tab[aria-pressed=true]::after {
+  content:""; position:absolute; bottom:1px; left:calc(50% - 5px);
+  border:5px solid transparent; border-bottom-color:currentColor;
+}
+.artarius .art-work-footer {
+  position:relative; padding:10px 0 0; border-top:3px double var(--art-line-2); gap:10px;
+}
+.artarius .art-work-footer .art-uactions { margin:0; flex:1; padding:0; border:none; min-width:0; flex-direction:row-reverse; }
+.artarius .art-work-footer .art-accent { font-size:15px; }
+.artarius .art-work-history {
+  position:absolute; bottom:100%; left:0; width:min(320px,100%); z-index:8; max-height:min(32vh,230px);
+  overflow:auto; background:#27161c; border:1px solid var(--art-warn); padding:12px; box-shadow:0 6px 15px #16090daa;
+}
+.artarius .art-work-history ol { margin:5px 0; list-style:none; padding:0; }
+.artarius .art-work-history li { padding:5px; border-top:1px solid var(--art-line); overflow-wrap:anywhere; }
+.artarius .art-work-history i { color:var(--art-warn); margin-right:5px; }
+.artarius .art-work-fold {
+  margin:0; padding:0 3px; border:0; border-bottom:1px solid var(--art-line); background:none; border-radius:0;
+}
+.artarius .art-work-fold > summary { cursor:pointer; display:flex; align-items:center; padding:6px 0; font-weight:bold; color:var(--art-ink); }
+.artarius .art-work-fold > summary::after { content:"+"; color:var(--art-warn); margin-left:auto; }
+.artarius .art-work-fold[open] > summary::after { content:"−"; }
+.artarius .art-work-fold[open] > :not(summary) { margin: 4px 0 8px; }
+.artarius .art-work-fold.drop { outline:1px solid var(--art-warn); }
+.artarius .art-irow.on, .artarius .art-tab.active, .artarius .art-acc[open] > summary { color:var(--art-warn); background:var(--art-bg-3); }
+.artarius .art-ucol-right { gap: 7px; }
+.artarius .art-ucol-left > * { flex-shrink:0; }
+.artarius .art-ucol-left .art-ft { gap:5px; }
+.artarius .art-ucol-left .art-ut { height:65px; }
+.artarius .art-ucol-left .art-ut > span:last-child {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  white-space:normal; overflow-wrap:anywhere; line-height:1.04; font-size:13px;
+}
+.artarius .art-ucol-left .art-ut { gap:2px; padding-block:2px; }
+.artarius .art-ucol-left .art-fh-name { white-space:normal; overflow-wrap:anywhere; line-height:1.12; }
+.artarius .art-ucol-left :is(.art-fh,.art-fh-fold) { min-height:28px; height:auto; }
+.artarius .art-ucol-right .art-field { gap:4px; }
+.artarius .art-ucol-right .art-field > span { color:var(--art-muted); }
+.artarius .art-ucol-right .art-field :is(input[type=text],textarea) { font-size:15px; }
+.artarius .art-ucol-right .art-field input[type=text] { min-height:31px; }
+.artarius .art-ucol-right .art-uactions { border-top:3px double var(--art-line); }
+@container (max-width: 500px) {
+  .artarius .art-ucols { grid-template-rows:minmax(0,min(35%,158px)) minmax(0,1fr); gap:6px; }
+  .artarius .art-ucols .art-ucol-left { min-height:0; max-height:none; }
+  .artarius .art-ucols .art-ucol-right { min-height:0; }
+  .artarius .art-work-footer { gap:4px; }
+  .artarius .art-work-footer .art-uactions { gap:3px; }
+}
+@container (max-width: 365px) {
+  .artarius .art-work-top { flex-wrap:wrap; }
+  .artarius .art-work-top .art-spill { font-size:11px; }
+  .artarius .art-work-top .art-ustrip { flex-wrap:wrap; }
+  .artarius .art-work-footer { flex-wrap:wrap; }
+  .artarius .art-work-footer .art-uactions { flex-basis:100%; }
+}
+#artarius-layerbar.art-themed .art-modes, #artarius-layerbar .art-modes,
+#artarius-bar.art-themed, #artarius-brushbar.art-themed, #artarius-toast.art-themed,
+#artarius-hud .art-hud-in, #artarius-goto, .artarius .art-wheel-btn, .artarius .art-wheel-hub {
+  background-image: var(--art-glass); border-color:var(--art-line-2); color:var(--art-ink);
+  box-shadow:0 4px 9px #0e09085c,inset 0 0 0 2px #1d1215;
+}
+#artarius-layerbar.art-themed .art-modes, #artarius-layerbar .art-modes { border-color:var(--art-warn); border-radius:4px; }
+#artarius-layerbar.art-themed .art-mode, #artarius-layerbar .art-mode { color:var(--art-ink); border-color:var(--art-line-2); background:var(--art-bg); }
+#artarius-layerbar.art-themed .art-mode.active, #artarius-layerbar .art-mode.active,
+#scene-controls-tools.art-ruby-tools button:is(.active,[aria-pressed=true]), #scene-controls [data-control="artarius"].active {
+  background:var(--art-facets,linear-gradient(145deg,#fff1,transparent)),#922a37; color:#fff1c8; box-shadow:inset 0 0 0 1px #ffce7f;
+}
+#scene-controls-tools.art-ruby-tools button { background:var(--art-bg); border-color:var(--art-line); color:var(--art-ink); }
+#artarius-layerbar.art-themed .art-mode:hover, #artarius-layerbar .art-mode:hover,
+#scene-controls-tools.art-ruby-tools button:hover { color:var(--art-warn); background-color:#55262d; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .application:is(.artarius-part,.artarius-window,.vmap-sheet,.vmap-page,.artarius-dialog) > .window-header::before,
+  #artarius-ui > .art-panel > .art-head::before { animation:art-sunrise 495ms ease-out; }
+  .artarius button { transition:color 95ms,background-color 95ms,border-color 95ms,filter 95ms; }
+  .artarius button:active:not(:disabled) { filter:brightness(1.35); }
+  .artarius .art-d20.art-rolling { animation: art-garnet 520ms cubic-bezier(.15,.7,.25,1); }
+  .artarius .art-work-history { animation: art-arrive 220ms ease-out; }
+  .artarius .art-work-fold[open] > :not(summary) { animation: art-arrive 150ms ease-out; }
+}
+@keyframes art-arrive { from { opacity:.33; translate: 0 5px; } }
+@keyframes art-sunrise { from { opacity:.25; background-position:0 0,57% 50%; } }
+@keyframes art-garnet { from { transform:rotate(-200deg) scale(.8); } }
+@media (max-height:690px) {
+  .application.artarius-part > .window-header, #artarius-ui > .art-panel > .art-head { min-height:38px; }
+  .artarius .art-uw { gap:5px; }
+  .artarius .art-work-footer { padding-top:5px; }
+}

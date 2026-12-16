@@ -577,7 +577,7 @@ await check("0.5.0: превью сцены — снимок слоя, а не �
   window.__thumb = scene.thumb;
 });
 
-await check("0.9.5: полосы внизу видны при растянутом body и берут цвета кнопок сцены", async () => {
+await check("1.4.0: полосы внизу видны при растянутом body, активный режим сохраняет рубиновый акцент", async () => {
   const ui = (await import("../../scripts/canvas/hex-layer.mjs")).runtime.ui;
   const s = api().studio;
   // Тема как у Carolingian UI: тёмные кнопки, активная светлая.
@@ -603,7 +603,7 @@ await check("0.9.5: полосы внизу видны при растянуто
     const bar = document.getElementById("artarius-layerbar");
     assert(bar.classList.contains("art-themed"), "полоса не взяла тему");
     const active = getComputedStyle(bar.querySelector(".art-mode.active"));
-    assert(active.backgroundColor === "rgb(240, 240, 240)" && active.color === "rgb(20, 20, 20)", `активный режим: ${active.backgroundColor} / ${active.color}`);
+    assert(active.backgroundColor === "rgb(146, 42, 55)" && active.color === "rgb(255, 241, 200)", `активный режим: ${active.backgroundColor} / ${active.color}`);
     assert(getComputedStyle(bar.querySelector(".art-modes")).backgroundColor === "rgb(30, 30, 30)", "фон полосы не как у боковой панели");
     assert(getComputedStyle(document.getElementById("artarius-brushbar")).backgroundColor === "rgb(30, 30, 30)", "фон кисти не как у боковой панели");
   } finally {
@@ -677,6 +677,46 @@ await check("0.9.9: аспекты — предметы Foundry, их броса
   news.querySelector('[data-action="newsOk"]').click();
   await F.settle();
   assert(!NewsApp.shouldShow(), "после «Понятно» окно покажется снова");
+});
+
+await check("1.4.0: в мастерской работают переходы, вкладки, история и откат метки", async () => {
+  const s = api().studio;
+  const click = async selector => {
+    const el = win("left")?.querySelector(selector);
+    assert(el && !el.disabled, "недоступная кнопка " + selector);
+    el.click();
+    await F.settle();
+  };
+  s.setTool("mark", { toggle: false });
+  s.pickType("object", "city");
+  await F.settle();
+  const head = win("left").querySelector(".window-header");
+  assert(getComputedStyle(head, "::before").backgroundImage.includes("sun.svg"), "нет витража");
+  assert(getComputedStyle(win("left").querySelector(".art-d20")).backgroundImage.includes("garnet.svg"), "нет граната");
+  await click('[data-action="pickType"][data-id="village"]');
+  await click('[data-action="typeVisit"][data-dir="-1"]');
+  assert(s.mark.typeId === "city", "назад не вернул предыдущий тип");
+  await click('[data-action="typeVisit"][data-dir="1"]');
+  assert(s.mark.typeId === "village", "вперёд не вернул деревню");
+  const before = s.featuresOfType("village").length;
+  s.selection.set("4,4", [4, 4]);
+  s.mark.name = "Вязовка";
+  s.changed("ui");
+  await F.settle();
+  await click('[data-action="placeMarks"]');
+  await click('[data-action="toolTab"][data-view="list"]');
+  assert(win("left").querySelector(".art-irows")?.textContent.includes("Вязовка"), "метка не видна в списке");
+  await click('[data-action="toolTab"][data-view="form"]');
+  await click('[data-action="mapHistory"]');
+  assert(win("left").querySelector(".art-work-history")?.textContent.includes("Вязовка"), "нет шага в истории");
+  await click('.art-work-footer [data-action="undo"]');
+  assert(s.featuresOfType("village").length === before, "отмена не убрала метку");
+  await click('.art-work-footer [data-action="redo"]');
+  assert(s.featuresOfType("village").length === before + 1, "повтор не вернул метку");
+  await click('[data-action="mapHistory"]');
+  await click('[data-fold="aspects-mark"] summary');
+  assert(win("left").querySelector('[data-fold="aspects-mark"]').open, "не открылись статусы");
+  await click('[data-fold="aspects-mark"] summary');
 });
 
 await check("1.4.0: мастер пополняет неполный атлас кнопками меток и линий", async () => {

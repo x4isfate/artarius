@@ -142,6 +142,15 @@ function audit(selector) {
     for ( const mode of ["zones", "marks", "lines"] ) {
       await ev(m => window.art.studio.setMode(m), mode);
       await look(`окно ${mode}${tag}`, "#artarius-ui > .art-left");
+      const work = page.locator("#artarius-ui > .art-left");
+      await work.locator('[data-action="toolTab"][data-view="list"]').click({timeout:3000});
+      await look(`список ${mode}${tag}`, "#artarius-ui > .art-left");
+      await work.locator('[data-action="toolTab"][data-view="form"]').click();
+      const newZone = work.locator('[data-action="zoneTarget"][data-id="new"]');
+      if (mode === "zones" && await newZone.count()) await newZone.click();
+      await work.locator('.art-work-fold > summary').first().click({timeout:3000});
+      await look(`параметры ${mode}${tag}`, "#artarius-ui > .art-left");
+      await work.locator('.art-work-fold > summary').first().click();
       // Форма нового типа (у меток — с выбором значка).
       await ev(m => window.art.studio.openTypeForm({ zones: "area", marks: "object", lines: "line" }[m]), mode);
       await look(`окно ${mode}, новый тип${tag}`, "#artarius-ui > .art-left");

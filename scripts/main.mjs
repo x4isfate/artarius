@@ -231,6 +231,7 @@ Hooks.on("canvasReady", async () => {
 // Foundry повторный щелчок по активному инструменту не сообщает, поэтому слушаем кнопку сами.
 Hooks.on("renderSceneControls", (app, html) => {
   const root = html instanceof HTMLElement ? html : html?.[0];
+  root?.querySelector("#scene-controls-tools")?.classList.toggle("art-ruby-tools", ui.controls?.control?.name === LAYER_NAME);
   if ( !root || root.dataset.artBound ) return;
   root.dataset.artBound = "1";
   root.addEventListener("click", ev => {
@@ -469,6 +470,7 @@ async function createWorldScene(options = null) {
   let o = options;
   if ( !o ) {
     o = await foundry.applications.api.DialogV2.prompt({
+      classes: ["artarius-dialog"],
       window: { title: L("ART.Scene.create") },
       content: `<div class="form-group"><label>${esc(L("ART.Scene.name"))}</label><input type="text" name="name" value="${esc(L("ART.Scene.defaultName"))}"></div>
         <div class="form-group"><label>${esc(L("ART.Scene.cols"))}</label><input type="number" name="cols" value="40" min="5" max="300"></div>
@@ -512,6 +514,7 @@ async function openWorldSettings() {
   const num = (name, value, min, max, step = 1) => `<input type="number" name="${name}" value="${value}" min="${min}" max="${max}" step="${step}">`;
   const row = (label, input, hint = "") => `<div class="form-group"><label>${esc(L(label))}</label><div class="form-fields">${input}</div>${hint ? `<p class="hint">${esc(L(hint))}</p>` : ""}</div>`;
   const result = await foundry.applications.api.DialogV2.prompt({
+    classes: ["artarius-dialog"],
     window: { title: L("ART.World.settings") },
     position: { width: 460 },
     content: `<fieldset><legend>${esc(L("ART.World.size"))}</legend>

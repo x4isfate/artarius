@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="jewel" viewBox="0 0 100 104" aria-hidden="true">
+<defs>
+<linearGradient id="gem1rim" x2=".35" y2="1">
+<stop stop-color="#fff5c3"/>
+<stop offset=".35" stop-color="#ffc98d"/>
+<stop offset=".63" stop-color="#b6743d"/>
+<stop offset=".85" stop-color="#ffdc8c"/>
+<stop offset="1" stop-color="#805026"/>
+</linearGradient>
+<linearGradient id="gem1face" x1=".2" y1=".05" x2=".76" y2=".98">
+<stop stop-color="#f55048"/>
+<stop offset=".45" stop-color="#c52639"/>
+<stop offset="1" stop-color="#620d27"/>
+</linearGradient>
+</defs>
+<path d="M50 4L94 28V78L50 102L6 78V28Z" fill="#220d18" stroke="#220d18" stroke-width="3"/>
+<g stroke="#631524" stroke-width="1" stroke-linejoin="round">
+<polygon points="6,26 50,2 50,14" fill="#ff9674"/>
+<polygon points="50,2 94,26 50,14" fill="#c52639"/>
+<polygon points="6,26 50,14 17,71" fill="#f55048"/>
+<polygon points="6,26 17,71 6,76" fill="#c52639"/>
+<polygon points="94,26 50,14 83,71" fill="#89152b"/>
+<polygon points="94,26 83,71 94,76" fill="#620d27"/>
+<polygon points="6,76 17,71 50,100" fill="#620d27"/>
+<polygon points="50,100 83,71 94,76" fill="#220d18"/>
+<polygon points="17,71 50,100 83,71" fill="#410f21"/>
+<polygon points="17,71 50,14 83,71" fill="url(#gem1face)"/>
+</g>
+<path d="M6 26L50 2L94 26V76L50 100L6 76Z" fill="none" stroke="url(#gem1rim)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M7 26L50 14L18 70Z" fill="#ff9674" opacity=".47"/>
+<path d="M8 26L50 14L28 25L19 45Z" fill="#ffd4ad" opacity=".66"/>
+<path d="M8 26L50 14L18 70M18 70H82" fill="none" stroke="#ffd4ad" stroke-width="1.5"/>
+<path d="M50 15L83 71L69 43ZM19 73L50 98L35 75Z" fill="#ff9674" opacity=".53"/>
+<path d="M50 16L31 48L61 35Z" fill="#fff" opacity=".12"/>
+<text x="50" y="65" text-anchor="middle" fill="#fff3c0" stroke="#220d18" stroke-width="3.7" paint-order="stroke" font-family="Georgia,serif" font-size="32" font-weight="bold">20</text>
+</svg>

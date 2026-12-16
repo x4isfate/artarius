@@ -1926,6 +1926,15 @@ export default class Studio {
     this._redo = [];
   }
 
+  // Only expose text, never the undo callbacks or the underlying document data.
+  historySummary() {
+    const describe = ({ label, subject }) => {
+      const title = ["create", "delete", "update", "type"].includes(label) ? this.t("ART.Ruby." + label) : label;
+      return [title || this.t("ART.Ruby.update"), subject].filter(Boolean).join(" · ");
+    };
+    return { previous: this._history.slice(-12).reverse().map(describe), next: this._redo.slice(-12).reverse().map(describe) };
+  }
+
   get canUndo() { return this._history.length > 0; }
   get canRedo() { return this._redo.length > 0; }
 
@@ -1990,7 +1999,8 @@ export default class Studio {
       }).filter(Boolean).reverse();
       const redo = ops.map(op => plainClone(op));
       this._remember({
-        label,
+        label: label || ops[0].action,
+        subject: ops.length > 1 ? String(ops.length) : ops[0].state?.name || this.states.get(ops[0].id)?.name,
         undo: async () => { await this._commit(inverse.map(plainClone), { record: false }); await extra?.undo(); },
         redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false }); }
       });
