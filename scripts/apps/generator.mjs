@@ -26,6 +26,7 @@ export async function openGenerator() {
   const rough = worldOf(canvas.scene).rough || !canvas.scene.getFlag(MODULE_ID, "world")?.roughSet;
   const pct = v => Math.round(v * 100);
   const result = await foundry.applications.api.DialogV2.prompt({
+    classes: ["artarius-dialog"],
     window: { title: L("ART.Gen.title"), icon: "fa-solid fa-mountain-sun" },
     position: { width: 420 },
     content: `<p class="hint">${esc(L("ART.Gen.hint"))}</p>

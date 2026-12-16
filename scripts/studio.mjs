@@ -18,7 +18,7 @@ import { randomId, statusToAspect } from "./review/ops.mjs";
 import { simplify } from "./geometry/geometry.mjs";
 import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS, isShown } from "./data/view.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
-import { layoutMarks, markAt, groupOrder, markFootprint } from "./data/mark-layout.mjs";
+import { layoutMarks, markAt, groupOrder, markFootprint, markDetail } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
 import { checkOps, demiurgesOf, setDemiurges, canEditVisibility, lockedViewers } from "./data/access.mjs";
 import { joinLine, lineAt, nameRange, rangeForCells, segmentNameAt, nearestVertex, edgePath } from "./data/lines.mjs";
@@ -688,8 +688,14 @@ export default class Studio {
 
   /** Видимые метки и их места на карте (группы в гексах, как в Civ 5). */
   markSlots() {
-    if ( this._slotsCache ) return this._slotsCache;
+    const detail = this.backend.mapDetail?.() ?? 5;
+    if ( this._slotsCache && this._slotsDetail === detail ) return this._slotsCache;
+    this._slotsDetail = detail;
     this._slotsCache = this._layoutSlots();
+    if ( detail < 4 ) {
+      this._slotsCache.slots = this._slotsCache.slots.filter(slot =>
+        !slot.more && markDetail(this.states.get(slot.id)) <= detail);
+    }
     return this._slotsCache;
   }
 
@@ -932,7 +938,7 @@ export default class Studio {
         pattern: existing.style?.pattern ?? "none", patternColor: existing.style?.patternColor ?? "#1a1a1a",
         tint: existing.style?.tint !== false, iconQuery: "", iconCat: iconCategory(existing.style?.icon),
         shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? "circle"),
-        lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.pattern ?? "solid",
+        lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.dash > 0 && existing.style?.gap > 0 ? "dash" : existing.style?.pattern ?? "solid",
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
         labelMode: existing.style?.labelMode ?? "", labelScale: existing.style?.labelScale ?? 1,
@@ -1029,8 +1035,8 @@ export default class Studio {
         ...type.style, shape: f.lineShape || "curved", bend: Math.max(0, Math.min(1, Number(f.bend) || 0)),
         pattern: f.linePattern || "solid", widthStart: num(f.widthStart, 3), widthEnd: num(f.widthEnd, 3)
       };
-      // Узор задаёт штрих сам; старые dash/gap от него не мешают.
-      delete type.style.dash; delete type.style.gap;
+      // Сохраняем индивидуальный ритм штрихов при правке названия или цвета.
+      if ( f.linePattern !== "dash" ) { delete type.style.dash; delete type.style.gap; }
     }
     // Кто видит весь тип (1.1): ставит только мастер.
     if ( this.backend.isGM ) {
@@ -1920,6 +1926,15 @@ export default class Studio {
     this._redo = [];
   }
 
+  // Only expose text, never the undo callbacks or the underlying document data.
+  historySummary() {
+    const describe = ({ label, subject }) => {
+      const title = ["create", "delete", "update", "type"].includes(label) ? this.t("ART.Ruby." + label) : label;
+      return [title || this.t("ART.Ruby.update"), subject].filter(Boolean).join(" · ");
+    };
+    return { previous: this._history.slice(-12).reverse().map(describe), next: this._redo.slice(-12).reverse().map(describe) };
+  }
+
   get canUndo() { return this._history.length > 0; }
   get canRedo() { return this._redo.length > 0; }
 
@@ -1984,7 +1999,8 @@ export default class Studio {
       }).filter(Boolean).reverse();
       const redo = ops.map(op => plainClone(op));
       this._remember({
-        label,
+        label: label || ops[0].action,
+        subject: ops.length > 1 ? String(ops.length) : ops[0].state?.name || this.states.get(ops[0].id)?.name,
         undo: async () => { await this._commit(inverse.map(plainClone), { record: false }); await extra?.undo(); },
         redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false }); }
       });

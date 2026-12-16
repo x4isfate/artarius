@@ -18,6 +18,7 @@ import { ASPECT_ICONS, searchItems, stepsLabel, statusIdsOf, aspectsWith, isImag
 import { statusIcon, BASE_STATUSES, BASE_ASPECTS } from "../data/statuses.mjs";
 import { shapeFrame, shapeOf } from "../data/mark-shape.mjs";
 import { canNest } from "../data/folders.mjs";
+import { markerFrame, terrainRow } from "../canvas/glass.mjs";
 
 /** Полоса режимов внизу: порядок и клавиши 1–6 (0.9.9). */
 export const MODE_DEFS = [
@@ -222,10 +223,15 @@ export const UnifiedUI = {
       return this.uMarkPlate(st, size);
     }
     if ( t?.kind === "line" ) {
-      const dash = st.pattern === "dash" ? ' stroke-dasharray="6 3"' : st.pattern === "dot" ? ' stroke-dasharray="1 4"' : "";
+      const dash = st.dash > 0 && st.gap > 0 ? ' stroke-dasharray="' + Math.min(9, st.dash) + ' ' + Math.min(6, st.gap) + '"' :
+        st.pattern === "dash" ? ' stroke-dasharray="6 3"' : st.pattern === "dot" ? ' stroke-dasharray="1 4"' : "";
       return `<svg class="art-lnsw" width="34" height="14" viewBox="0 0 34 14" aria-hidden="true"><path d="M2 10 C10 2, 20 14, 32 4" stroke="${esc(c)}" stroke-width="3" fill="none" stroke-linecap="round"${dash}/></svg>`;
     }
-    // Зона везде квадратиком: в плитках, шапке, строках, меню и на кисти (1.0.1).
+    // В каталоге биомы узнаются по тому же рисунку, что и на карте.
+    const row = terrainRow(t?.id);
+    if (row !== undefined && (!size || size === " art-plate-lg")) {
+      return `<span class="art-work-terrain${size}" style="--c:${esc(c)};background-position:0 ${row * 100 / 12}%"></span>`;
+    }
     return `<span class="art-zsw${size}" style="--c:${esc(c)}"></span>`;
   },
 
@@ -296,11 +302,12 @@ export const UnifiedUI = {
     const pills = ids.map(id => s.aspectById(id)).filter(Boolean).map(a => `<span class="art-pill">${this.uAspectPlate(a, " art-plate-xs")}${esc(a.name)}
       <button type="button" class="art-pill-x" data-action="pendingRemove" data-slot="${slot}" data-id="${esc(a.id)}" aria-label="${esc(this.t("ART.Aspect.detach"))}">${icon("xmark")}</button></span>`).join("");
     const open = s.aspectPick?.slot === slot;
-    return `<div class="art-sect art-sect-aspects" data-drop-slot="${slot}">
-      <div class="art-lab">${icon("wand-magic-sparkles")} ${esc(this.t("ART.Aspect.block"))}</div>
+    const fold = "aspects-" + slot;
+    return `<details class="art-work-fold art-sect-aspects" data-drop-slot="${slot}" data-fold="${fold}" ${open || this.wfOpen?.has(fold) ? "open" : ""}>
+      <summary>${esc(this.t("ART.Aspect.block"))}${ids.length ? " · " + ids.length : ""}</summary>
       <div class="art-chiprow">${pills}<button type="button" class="art-btn art-sm art-dashed${open ? " active" : ""}" data-action="aspectPickOpen" data-slot="${slot}">${icon("plus")} ${esc(this.t("ART.Aspect.add"))}</button></div>
       ${open ? this.uAspectPicker() : `<div class="art-muted art-small">${esc(this.t("ART.Aspect.dragHint"))}</div>`}
-    </div>`;
+    </details>`;
   },
 
   /**
@@ -359,14 +366,15 @@ export const UnifiedUI = {
     const fonts = this.backend.fonts?.() ?? [];
     const font = values.labelFont ?? "";
     const fopt = v => `<option value="${esc(v)}"${font === v ? " selected" : ""}${v ? ` style="font-family:'${esc(v)}'"` : ""}>${esc(v || this.t(bind.type ? "ART.Type.fontDefault" : "ART.Label.asType"))}</option>`;
-    return `<div class="art-sect art-sect-labels"><div class="art-lab">${icon("font")} ${esc(this.t("ART.Label.title"))}</div>
+    const fold = bind.type ? "type-label" : "label-" + bind.slot;
+    return `<details class="art-work-fold" data-fold="${fold}" ${this.wfOpen?.has(fold) ? "open" : ""}><summary>${esc(this.t("ART.Label.title"))}</summary>
       <div class="art-g3">
         <label class="art-field"><span>${esc(this.t("ART.Label.view"))}</span><select ${attr("labelMode")}>${opts}</select></label>
         <label class="art-field"><span>${esc(this.t("ART.Label.sizePct", { n: Math.round(scale * 100) }))}</span>
           <input type="range" min="0.4" max="3" step="0.1" value="${esc(String(scale))}" ${attr("labelScale")} data-key="${keyOf("lscale")}"></label>
       </div>
       <label class="art-field"><span>${esc(this.t("ART.Label.font"))}</span><select ${attr("labelFont")}>${fopt("")}${fonts.map(fopt).join("")}</select></label>
-    </div>`;
+    </details>`;
   },
 
   /** Значок элемента карты для строки списка. */
@@ -455,16 +463,35 @@ export const UnifiedUI = {
       .map(st => st.system.typeId) : []);
     const keep = t => !this._uQuery || t.name.toLowerCase().includes(this._uQuery) || hasNamed.has(t.id);
     const tiles = this.uFolders(kind, t => this.uTypeTile(kind, t, selected), keep);
-    const left = `${this.uNewbar(kind)}${tiles || `<p class="art-empty">${esc(this.t(types.length ? "ART.Unified.nothingFound" : "ART.Unified.noTypes"))}</p>`}`;
+    const missing = s.missingTypes(kind).length;
+    const library = missing ? `<button type="button" class="art-btn art-fill-library" data-action="fillLibrary" data-kind="${kind}" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("folder-plus")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const left = `${this.uNewbar(kind)}${library}${tiles || `<p class="art-empty">${esc(this.t(types.length ? "ART.Unified.nothingFound" : "ART.Unified.noTypes"))}</p>`}`;
     this._uQuery = "";
-    const right = s.typeForm?.kind === kind ? this.renderTypeEditor(kind) : this.renderToolRight(kind, target);
+    const editing = s.typeForm?.kind === kind;
+    const type = s.typeById(selected);
+    const onMap = !editing && type && this.mapTab === kind;
+    const tab = (list, title) => `<button type="button" class="art-work-tab" data-action="toolTab" data-kind="${kind}" data-view="${list ? "list" : "form"}" aria-pressed="${list === onMap}">${esc(title)}</button>`;
+    const tabs = editing || !type ? "" : `<div class="art-work-tabs">
+      ${tab(false, this.t(target ? "ART.Ruby.edit" : "ART.Ruby.make"))}
+      ${tab(true, this.t("ART.Unified.onMap") + " · " + s.featuresOfType(selected).length)}</div>`;
+    const right = editing ? this.renderTypeEditor(kind) : tabs + (onMap
+      ? this.uHead(this.uTypeIcon(type, " art-plate-lg"), type.name) + this.uOnMap(kind, selected, q)
+      : this.renderToolRight(kind, target));
+    const trail = this.typeTrail?.[kind];
+    const nav = (dir, key) => {
+      const other = trail?.ids[trail.at + dir];
+      const hint = this.t("ART.Ruby." + key);
+      const to = trail?.ids[trail.at] === selected && other && s.typeById(other);
+      return `<button type="button" class="art-icon-btn" data-action="typeVisit" data-dir="${dir}" data-kind="${kind}" ${to && !editing ? "" : "disabled"} aria-label="${esc(hint)}" title="${esc(hint + (to ? " · " + to.name : ""))}">${icon(dir < 0 ? "chevron-left" : "chevron-right")}</button>`;
+    };
     const pill = kind === "line"
       ? `${esc(this.t("ART.Unified.points"))}: <b>${s.line.points.length}</b>`
       : `${esc(this.t("ART.Unified.selected"))}: <b>${s.selection.size}</b>${s.selection.size ? `<button type="button" class="art-spill-x" data-action="clearSelection" title="${esc(this.t("ART.Sel.clear"))}" aria-label="${esc(this.t("ART.Sel.clear"))}">${icon("xmark")}</button>` : ""}`;
     const ph = { area: "ART.Unified.findZone", object: "ART.Unified.findMark", line: "ART.Unified.findLine" }[kind];
     return `<div class="art-uw">${this.introHint({ area: "ART.Zone.hint", object: "ART.Mark.hint", line: "ART.Line.hint" }[kind])}
-      ${this.uStrip(`${slot}.filter`, q, this.t(ph), pill)}
-      ${this.uCols(left, right, slot)}</div>`;
+      <div class="art-work-top">${nav(-1, "back")}${nav(1, "forward")}${this.uStrip(`${slot}.filter`, q, this.t(ph), pill)}${this.host ? this.hintsButton() : ""}</div>
+      ${this.uCols(left, right, slot)}
+      ${this.toolFooter(!editing && !onMap && type ? this.toolButtons(kind, target) : "")}</div>`;
   },
 
   /** Правая колонка окна инструмента: тип, «На карте», форма нового элемента, кнопка. */
@@ -474,49 +501,46 @@ export const UnifiedUI = {
     const f = s[slot];
     const type = s.typeById(target?.system.typeId ?? f.typeId);
     if ( !type ) return `<p class="art-empty">${esc(this.t("ART.Unified.pickType"))}</p>`;
-    const head = this.uHead(this.uTypeIcon(type, " art-plate-lg"), type.name, this.uTypeChip(kind, type));
-    const onMap = this.uOnMap(kind, type.id, f.filter);
-    const n = s.selection.size;
-    const nameField = (ph, enter) => `<label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span>
-      <input type="text" data-model="${slot}.name" data-key="${slot}-name"${enter ? ` data-enter="${enter}"` : ""} value="${esc(f.name)}" placeholder="${esc(ph)}"></label>`;
+    // model.png has 15 x 14 padded cells, matching the marker indices on the canvas.
+    const frame = kind === "object" && !type.style?.emoji ? markerFrame(type.style?.icon) : undefined;
+    const art = frame === undefined ? this.uTypeIcon(type, " art-plate-lg") :
+      `<span class="art-work-model" aria-hidden="true" style="background-position:${(frame % 15) * 100 / 14}% ${Math.floor(frame / 15) * 100 / 13}%"></span>`;
+    const head = this.uHead(art, type.name, this.uTypeChip(kind, type));
+
+    const nameField = (ph, enter) => this.namePicker.field(this.t("ART.Field.name"),
+      `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" data-model="${slot}.name" data-key="${slot}-name"${enter ? ` data-enter="${enter}"` : ""} value="${esc(f.name)}" placeholder="${esc(ph)}">`, kind, type.id);
     const textField = `<label class="art-field"><span>${esc(this.t("ART.Field.text"))}</span>
       <textarea rows="2" data-model="${slot}.text" data-key="${slot}-text" placeholder="${esc(this.t("ART.Field.textPh"))}">${esc(f.text ?? "")}</textarea></label>`;
     if ( kind === "area" ) {
       if ( target ) {
         const cells = zoneCells(target).length;
-        return `${head}${onMap}
+        return `${head}
           ${this.uLab(this.t("ART.Unified.zoneOf", { name: target.name || this.t("ART.Card.unnamed") }))}
           <p class="art-muted">${esc(this.t("ART.Zone.cells", { n: cells }))}. ${esc(this.t("ART.Unified.zoneOfHint"))}</p>
-          ${this.uActions(`<button type="button" class="art-btn art-accent" data-action="attach" ${n ? "" : "disabled"}>${icon("check")} ${esc(this.t("ART.Unified.addCells", { n }))}</button>
-            <button type="button" class="art-btn" data-action="zoneTarget" data-id="new">${icon("plus")} ${esc(this.t("ART.Zone.newZone"))}</button>`)}
+
           ${this.uDetach()}`;
       }
       const terrain = type.layerId === "terrain";
-      const paint = !!s.zone.paint && !s.zone.erase;
-      return `${head}${onMap}
-        ${this.uLab(this.t("ART.Zone.newZone"))}
+      return `${head}
+
         ${nameField(type.name, "")}${textField}
         ${terrain ? "" : `<label class="art-field art-inline"><span>${esc(this.t("ART.Field.color"))}</span>${colorField('data-model="zone.color"', f.color || type.style?.color || "#c96f4a", "zone-color")}</label>`}
         ${this.uAspectsBlock("zone")}
         ${this.uLabelBlock("area", f.label ?? {}, { slot: "zone" })}
-        ${this.uActions(`<button type="button" class="art-btn art-accent" data-action="attach">${icon("check")} ${esc(this.t(n ? "ART.Zone.create" : "ART.Zone.createEmpty", { n }))}</button>
-          <button type="button" class="art-btn${paint ? " active" : ""}" data-action="brushMode" data-mode="${paint ? "pick" : "paint"}" aria-pressed="${paint}"
-            title="${esc(this.t("ART.Brush.hint.paint"))}">${icon("paintbrush")} ${esc(this.t("ART.Unified.brush"))}</button>`)}
+
         ${this.uDetach()}`;
     }
     if ( kind === "object" ) {
-      return `${head}${onMap}
-        ${this.uLab(this.t("ART.Unified.newMark"))}
+      return `${head}
+
         ${nameField(type.name, "placeMarks")}${textField}
         ${this.uAspectsBlock("mark")}
         ${this.uLabelBlock("object", f.label ?? {}, { slot: "mark" })}
-        <label class="art-check"><input type="checkbox" data-model="mark.paint" ${f.paint ? "checked" : ""}> ${esc(this.t("ART.Mark.paint"))}</label>
-        ${this.uActions(`<button type="button" class="art-btn art-accent" data-action="placeMarks" ${n ? "" : "disabled"}>${icon("location-dot")} ${esc(this.t("ART.Mark.place", { n }))}</button>`)}`;
+        <label class="art-check"><input type="checkbox" data-model="mark.paint" ${f.paint ? "checked" : ""}> ${esc(this.t("ART.Mark.paint"))}</label>`;
     }
     const l = s.line;
-    const pts = l.points.length;
-    return `${head}${onMap}
-      ${this.uLab(this.t("ART.Unified.newLine"))}
+    return `${head}
+
       ${nameField(type.name, "finishLine")}${textField}
       <div class="art-field"><span>${esc(this.t("ART.Line.mode"))}</span>
         <div class="art-seg">${["free", "hex", "edge", "draw"].map(m => `<button type="button" class="art-btn${l.mode === m ? " active" : ""}" data-action="lineMode" data-mode="${m}" title="${esc(this.t(`ART.Line.hints.${m}`))}">${icon({ free: "bezier-curve", hex: "border-all", edge: "vector-square", draw: "pencil" }[m])} ${esc(this.t(`ART.Line.modes.${m}`))}</button>`).join("")}</div>
@@ -524,10 +548,61 @@ export const UnifiedUI = {
       ${l.mode === "free" ? `<label class="art-check"><input type="checkbox" data-model="line.snap" ${l.snap ? "checked" : ""}> ${esc(this.t("ART.Line.snap"))}</label>` : ""}
       <label class="art-check"><input type="checkbox" data-model="line.join" ${l.join !== false ? "checked" : ""}> ${esc(this.t("ART.Line.join"))}</label>
       ${this.uAspectsBlock("line")}
-      ${this.uLabelBlock("line", f.label ?? {}, { slot: "line" })}
-      ${this.uActions(`<button type="button" class="art-btn art-accent" data-action="finishLine" ${pts >= 2 ? "" : "disabled"}>${icon("check")} ${esc(this.t("ART.Line.finish"))} <kbd>Enter</kbd></button>
+      ${this.uLabelBlock("line", f.label ?? {}, { slot: "line" })}`;
+  },
+
+  toolButtons(kind, target) {
+    const s = this.studio;
+    const n = s.selection.size;
+    const pts = s.line.points.length;
+    const paint = s.zone.paint && !s.zone.erase;
+    if (kind === "area" && target) return `<button type="button" class="art-btn art-accent" data-action="attach" ${n ? "" : "disabled"}>${icon("check")} ${esc(this.t("ART.Unified.addCells", { n }))}</button>
+            <button type="button" class="art-btn" data-action="zoneTarget" data-id="new">${icon("plus")} ${esc(this.t("ART.Zone.newZone"))}</button>`;
+    if (kind === "area") return `<button type="button" class="art-btn art-accent" data-action="attach">${icon("check")} ${esc(this.t(n ? "ART.Zone.create" : "ART.Zone.createEmpty", { n }))}</button>
+          <button type="button" class="art-btn${paint ? " active" : ""}" data-action="brushMode" data-mode="${paint ? "pick" : "paint"}" aria-pressed="${paint}"
+            title="${esc(this.t("ART.Brush.hint.paint"))}">${icon("paintbrush")} ${esc(this.t("ART.Unified.brush"))}</button>`;
+    if (kind === "object") return `<button type="button" class="art-btn art-accent" data-action="placeMarks" ${n ? "" : "disabled"}>${icon("location-dot")} ${esc(this.t("ART.Mark.place", { n }))}</button>`;
+    return `<button type="button" class="art-btn art-accent" data-action="finishLine" ${pts >= 2 ? "" : "disabled"}>${icon("check")} ${esc(this.t("ART.Line.finish"))} <kbd>Enter</kbd></button>
         <button type="button" class="art-btn" data-action="undoPoint" ${pts ? "" : "disabled"} title="${esc(this.t("ART.Unified.undoPoint"))}">${icon("rotate-left")}</button>
-        <button type="button" class="art-btn" data-action="clearLine" ${pts ? "" : "disabled"} title="${esc(this.t("ART.Unified.clearLine"))}">${icon("xmark")}</button>`)}`;
+        <button type="button" class="art-btn" data-action="clearLine" ${pts ? "" : "disabled"} title="${esc(this.t("ART.Unified.clearLine"))}">${icon("xmark")}</button>`;
+  },
+
+  toolFooter(buttons) {
+    const s = this.studio;
+    const title = esc(this.t("ART.Ruby.history"));
+    const history = this.historyOpen ? s.historySummary() : null;
+    const list = (items, next) => items.map(item => `<li>${icon(next ? "rotate-right" : "rotate-left")} ${esc(item)}</li>`).join("");
+    const panel = history ? `<aside class="art-work-history" aria-label="${title}">
+      <strong>${title}</strong><ol>${list(history.previous, false) || `<li>${esc(this.t("ART.Ruby.empty"))}</li>`}</ol>
+      ${history.next.length ? `<strong>${esc(this.t("ART.Ruby.redo"))}</strong><ol>${list(history.next, true)}</ol>` : ""}</aside>` : "";
+    return `<footer class="art-work-footer">${panel}
+      <div class="art-work-steps">
+        <button type="button" class="art-icon-btn" data-action="undo" ${s.canUndo ? "" : "disabled"} title="${esc(this.t("ART.Undo.undo"))}" aria-label="${esc(this.t("ART.Undo.undo"))}">${icon("rotate-left")}</button>
+        <button type="button" class="art-icon-btn" data-action="redo" ${s.canRedo ? "" : "disabled"} title="${esc(this.t("ART.Undo.redo"))}" aria-label="${esc(this.t("ART.Undo.redo"))}">${icon("rotate-right")}</button>
+        <button type="button" class="art-icon-btn" data-action="mapHistory" title="${title}" aria-label="${title}" aria-expanded="${!!history}">${icon("clock-rotate-left")}</button>
+      </div>${buttons ? this.uActions(buttons) : ""}</footer>`;
+  },
+
+  visitType(kind, id, direction = 0) {
+    const s = this.studio;
+    const current = s[SLOT[kind]].typeId;
+    this.typeTrail ??= {};
+    let trail = this.typeTrail[kind];
+    if (!trail || trail.ids[trail.at] !== current) trail = this.typeTrail[kind] = { ids: [current], at: 0 };
+    if (direction) {
+      id = trail.ids[trail.at + direction];
+      if (!id || !s.typeById(id)) return;
+      trail.at += direction;
+      s[SLOT[kind]].filter = "";
+    } else if (current !== id) {
+      trail.ids.splice(trail.at + 1, Infinity, id);
+      if (trail.ids.length > 32) trail.ids.shift();
+      trail.at = trail.ids.length - 1;
+    }
+    this.mapTab = null;
+    this.historyOpen = false;
+    this.parts.left.querySelector(".art-ucol-right")?.scrollTo(0, 0);
+    s.pickType(kind, id);
   },
 
   /** «Убрать гексы из зон»: свёрнуто под кнопками окна зон. */
@@ -793,8 +868,9 @@ export const UnifiedUI = {
         ${a.system?.kind === "aspect" ? `<i class="art-ut-kind" title="${esc(this.t("ART.Aspect.kindAspect"))}"></i>` : ""}</button></div>`,
       a => found.has(a.id));
     this._uQuery = "";
-    const empty = !all.length ? `<div class="art-empty">${esc(this.t("ART.Aspect.empty"))}
-        ${can ? `<button type="button" class="art-btn" data-action="seedAspects">${icon("wand-magic-sparkles")} ${esc(this.t("ART.Aspect.seed"))}</button>` : ""}</div>`
+    const missing = can ? s.missingAspects().length : 0;
+    const seed = missing ? `<button type="button" class="art-btn art-fill-library" data-action="seedAspects" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("wand-magic-sparkles")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const empty = !all.length ? `<div class="art-empty">${esc(this.t("ART.Aspect.empty"))}</div>`
       : (q.trim() && !found.size ? `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>` : "");
     const canFolder = s.canFolders("aspect");
     const newbar = `<div class="art-newbar art-newbar-asp">
@@ -807,7 +883,7 @@ export const UnifiedUI = {
     const collect = loose.length ? `<div class="art-sect art-sect-info art-collect">${icon("circle-info")}
         <span>${esc(this.t("ART.Aspect.looseFound", { n: loose.length }))}</span>
         <button type="button" class="art-btn art-sm" data-action="collectLoose" title="${esc(loose.slice(0, 12).map(x => x.name).join(", "))}">${icon("file-import")} ${esc(this.t("ART.Aspect.collect"))}</button></div>` : "";
-    const left = `${newbar}${tiles}${empty}`;
+    const left = `${newbar}${seed}${tiles}${empty}`;
     const head = this.host ? "" : `<header class="art-head">${icon("art-star4")}<h3>${esc(this.t("ART.Aspect.title"))}</h3>
       <button type="button" class="art-icon-btn" data-action="toggleAspects" title="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></header>`;
     const nA = all.filter(a => a.system?.kind === "aspect").length;
@@ -1062,9 +1138,11 @@ export const UnifiedUI = {
       const item = items.find(i => i.system?.key === b.key && i.system?.kind === kind);
       const name = item?.name ?? b.name;
       return `<button type="button" class="art-chip art-chip-add${kind === "aspect" ? " art-chip-aspect" : ""}" data-action="baseQuick" data-id="${esc(id)}" data-key="${esc(b.key)}" data-kind="${kind}"
-        title="${esc(this.t(kind === "aspect" ? "ART.Aspect.quickAspect" : "ART.Aspect.quickStatus", { name }))}">${item ? this.uGlyph(item.system, item.system?.color) : icon(b.icon)}<span>${esc(name)}</span></button>`;
+        title="${esc(this.t(kind === "aspect" ? "ART.Aspect.quickAspect" : "ART.Aspect.quickStatus", { name }))}">${item ? this.uGlyph(item.system, item.system?.color) : this.uGlyph(b, b.color)}<span>${esc(name)}</span></button>`;
     };
-    const quick = [...BASE_ASPECTS.map(b => quickOne(b, "aspect")), ...BASE_STATUSES.map(b => quickOne(b, "status"))].join("");
+    const shortcuts = [...BASE_ASPECTS.filter(b => !b.group).map(b => quickOne(b, "aspect")), ...BASE_STATUSES.filter(b => !b.group).map(b => quickOne(b, "status"))].join("");
+    const extra = [...BASE_ASPECTS.filter(b => b.group).map(b => quickOne(b, "aspect")), ...BASE_STATUSES.filter(b => b.group).map(b => quickOne(b, "status"))].join("");
+    const quick = shortcuts + (extra ? `<details class="art-more-quick"><summary>${esc(this.t("ART.Aspect.moreBase"))}</summary><div class="art-chips">${extra}</div></details>` : "");
     return `<section class="art-sub-block art-entries" data-drop-feature="${esc(id)}"><h5>${icon("art-star4")} ${esc(this.t("ART.Card.statusesAspects"))}
         <span class="art-sp"></span><button type="button" class="art-btn art-sm art-dashed${openTop ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(id)}">${icon("plus")} ${esc(this.t("ART.Aspect.add"))}</button></h5>
       ${openTop ? this.uAspectPicker() : ""}
@@ -1282,6 +1360,13 @@ export const UnifiedUI = {
   unifiedActions() {
     const s = this.studio;
     return {
+      namesRoll: el => this.namePicker.handle(el, "roll"),
+      namesCulture: el => this.namePicker.handle(el, "culture"),
+      namesClose: el => this.namePicker.handle(el, "close"),
+      namesStar: el => this.namePicker.handle(el, "star"),
+      namesSaved: el => this.namePicker.handle(el, "saved"),
+      namesPick: el => this.namePicker.handle(el, "pick"),
+      namesUndo: el => this.namePicker.handle(el, "undo"),
       newType: el => s.openTypeForm(el.dataset.kind),
       editType: el => s.openTypeForm(el.dataset.kind, el.dataset.id),
       cancelType: () => { s.typeForm = null; s.changed("ui"); },
@@ -1341,6 +1426,15 @@ export const UnifiedUI = {
       aspectBrowse: () => this.backend.pickFile?.(isImageIcon(s.aspectForm?.icon) ? s.aspectForm.icon : "", path => s.setAspectIcon(path)),
       saveAspect: () => s.saveAspectForm(),
       deleteAspect: el => s.deleteAspect(el.dataset.id),
+      mapHistory: () => { this.historyOpen = !this.historyOpen; s.changed("ui"); },
+      toolTab: el => {
+        this.mapTab = el.dataset.view === "list" ? el.dataset.kind : null;
+        this.historyOpen = false;
+        this.parts.left.querySelector(".art-ucol-right")?.scrollTo(0, 0);
+        s.changed("ui");
+      },
+      typeVisit: el => this.visitType(el.dataset.kind, null, Number(el.dataset.dir)),
+      fillLibrary: el => s.fillLibrary(el.dataset.kind),
       seedAspects: () => s.seedAspects(),
       detachAspect: el => s.detachAspect(el.dataset.feature, el.dataset.id),
       pickLayer: el => s.pickLayer(el.dataset.id),

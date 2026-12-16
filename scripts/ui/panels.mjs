@@ -22,6 +22,7 @@ import { ICON_LIBRARY, allIcons, searchIcons, iconPath } from "../data/icons.mjs
 import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
 import { LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
+import { NamePicker } from "./name-picker.mjs";
 
 /** Раздел библиотеки, где лежит значок: с него открывается выбор. Свой файл — «Поселения». */
 const iconCategoryOf = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -97,6 +98,7 @@ export default class ArtariusUI {
     this.backend = backend;
     this.host = host;
     this.t = (k, d) => backend.t(k, d);
+    this.namePicker = new NamePicker(this);
     this.root = document.createElement("div");
     this.root.id = "artarius-ui";
     this.root.className = "artarius";
@@ -271,6 +273,20 @@ export default class ArtariusUI {
   }
 
   _bind(target) {
+    if (target.matches(".art-panel")) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let lightFrame = 0;
+      target.addEventListener("pointermove", ev => {
+        if (ev.buttons || lightFrame || reduced.matches) return;
+        lightFrame = requestAnimationFrame(() => {
+          lightFrame = 0;
+          if (!target.isConnected || target.hidden) return;
+          const rect = target.getBoundingClientRect();
+          target.style.setProperty("--art-x", Math.round(ev.clientX - rect.left) + "px");
+          target.style.setProperty("--art-y", Math.round(ev.clientY - rect.top) + "px");
+        });
+      });
+    }
     target.addEventListener("click", ev => {
       const el = ev.target.closest("[data-action]");
       if ( !el || !target.contains(el) || el.disabled ) return;
@@ -405,7 +421,7 @@ export default class ArtariusUI {
       hudZoneNew: () => s.zoneHere(),
       detach: () => s.detach(),
       clearSelection: () => s.clearSelection(),
-      zoneTarget: el => s.setZoneTarget(el.dataset.id),
+      zoneTarget: el => { this.mapTab = null; s.setZoneTarget(el.dataset.id); },
       pickZone: el => {
         // Кисть открывается в режиме слоя этой зоны: местность или владения.
         const z = s.states.get(el.dataset.id);
@@ -426,7 +442,7 @@ export default class ArtariusUI {
       undoPoint: () => s.undoPoint(),
       clearLine: () => s.clearLine(),
       // Типы
-      pickType: el => s.pickType(el.dataset.kind, el.dataset.id),
+      pickType: el => this.visitType(el.dataset.kind, el.dataset.id),
       saveType: () => s.saveTypeForm(),
       // Настройки модуля
       openSettings: el => s.openSettings(el.dataset.section || undefined),
@@ -658,6 +674,11 @@ export default class ArtariusUI {
 
   renderLeft() {
     const s = this.studio;
+    if (this.lastWorkshopTool !== s.tool) {
+      this.lastWorkshopTool = s.tool;
+      this.mapTab = null;
+      this.historyOpen = false;
+    }
     const title = this._leftTitle();
     const closeTitle = esc(this.t("ART.Menu.close"));
     const close = `<button type="button" class="art-icon-btn" data-action="toggleMenu" title="${closeTitle}">${icon("xmark")}</button>`;
@@ -669,8 +690,8 @@ export default class ArtariusUI {
       <button type="button" class="art-icon-btn" data-action="redo" ${s.canRedo ? "" : "disabled"}
         title="${esc(this.t("ART.Undo.redo"))}" aria-label="${esc(this.t("ART.Undo.redo"))}">${icon("rotate-right")}</button>`;
     return `<header class="art-head">${icon(TOOL_ICONS[s.tool])}<h3>${esc(title)}</h3>
-      ${this.hintsButton()}${undo}${close}</header>
-      <div class="art-body" data-scroll="left">${this.host ? `<div class="art-body-tools">${this.hintsButton()}</div>` : ""}${body}</div>`;
+      ${this.hintsButton()}${kind ? "" : undo}${close}</header>
+      <div class="art-body" data-scroll="left">${this.host && !kind ? `<div class="art-body-tools">${undo}${this.hintsButton()}</div>` : ""}${body}</div>`;
   }
 
   /** Подсказка-абзац: прячется под «?» в шапке окна (0.9.3), чтобы окна были короче. */
@@ -1453,13 +1474,15 @@ export default class ArtariusUI {
     const color = st.system.style?.color ?? type?.style?.color ?? "#cccccc";
     const terrain = kind === "area" && type?.layerId === "terrain";
     return `<div class="art-editor">
-      <label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span><input type="text" value="${esc(st.name)}" ${f("name")}></label>
+      ${this.namePicker.field(this.t("ART.Field.name"),
+        `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" value="${esc(st.name)}" ${f("name")}>`, kind, st.system.typeId, id)}
       <div class="art-grid2">
         <label class="art-field"><span>${esc(this.t("ART.Field.type"))}</span><select ${f("typeId")}>${typeOpts}</select></label>
         ${terrain ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
       </div>
-      ${kind === "line" && s.inspected ? `<label class="art-field"><span>${esc(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"))}</span>
-        <input type="text" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}></label>
+      ${kind === "line" && s.inspected ? `${this.namePicker.field(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"),
+        `<input type="text" aria-label="${esc(this.t("ART.Line.segment"))}" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}>`,
+        kind, st.system.typeId, id, s.lineRangeHere(id) ?? s.inspected)}
         <p class="art-hint">${esc(this.t("ART.Line.segmentHint"))}</p>` : ""}
       ${kind === "object" ? this.renderMarkIcon(st, type) : ""}
       ${kind === "object" ? this.renderShapePicker(st.system.style?.shape ?? type?.style?.shape, id) : ""}

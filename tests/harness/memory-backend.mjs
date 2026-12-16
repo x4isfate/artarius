@@ -1,3 +1,4 @@
+import { LIBRARY_FOLDERS } from "../../scripts/data/library.mjs";
 /**
  * Backend стенда: всё в памяти, несколько пользователей, без Foundry.
  * Повторяет поведение настоящего: мастер пишет в атлас, игрок — в черновик,
@@ -31,6 +32,7 @@ export default class MemoryBackend {
     ];
     this.atlas = new Map();       // id → state (с rev)
     this.atlasTypes = clone(STARTER_TYPES);
+    this.atlasFolders = clone(LIBRARY_FOLDERS);
     this.atlasLayers = clone(STARTER_LAYERS);
     this.flags = {};              // userId → { draft: {}, claims: [], types: [] }
     for ( const u of this.users ) this.flags[u.id] = { draft: {}, claims: [], types: [] };

@@ -39,7 +39,8 @@ const press = (pt, { button = 0, shift = false, alt = false, type = "both" } = {
 };
 const hexAt = c => grid.hm.center(c);
 const win = name => document.getElementById(`artarius-${name}`);
-const tick = () => new Promise(r => setTimeout(r, 20));
+// Панели обновляются в requestAnimationFrame. Таймер может сработать до первого кадра.
+const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 await check("init: слой, модель, настройки, API", async () => {
   Hooks.callAll("init");
@@ -162,6 +163,30 @@ await check("мастер: метка и линия", async () => {
   const s = api().studio;
   s.setTool("mark", { toggle: false });
   press(hexAt([5, 5]));
+  await tick();
+  const action = name => win("left").querySelector(`[data-action="names${name}"]`);
+  const oldName = s.mark.name;
+  action("Roll").click();
+  await tick();
+  assert(win("left").querySelectorAll('[data-action="namesPick"]').length === 5, "нет пяти вариантов D20");
+  const culture = win("left").querySelector('[data-change="namesCulture"]');
+  culture.value = "north";
+  culture.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  const proposed = action("Pick").dataset.name;
+  assert(s.mark.name === oldName, "переброс заменил имя до выбора");
+  action("Star").click();
+  await tick();
+  action("Saved").click();
+  await tick();
+  assert(action("Pick").dataset.name === proposed, "избранное потеряло имя");
+  action("Pick").click();
+  await tick();
+  assert(s.mark.name === proposed, "имя не выбрано");
+  action("Undo").click();
+  await tick();
+  assert(s.mark.name === oldName, "не вернулось предыдущее имя");
+  action("Close").click();
   await tick();
   win("left").querySelector('[data-action="placeMarks"]').click();
   await F.settle();
@@ -424,6 +449,7 @@ await check("кнопка «Мир Артария» и создание сцен
   const sc = await api().createWorldScene({ name: "Т", cols: 20, rows: 12, size: 100 });
   assert(sc?._source.grid.type === CONST.GRID_TYPES.HEXODDR, "не та сетка");
   assert(sc.getFlag("artarius", "world").enabled === true, "режим не включён");
+  assert(sc.getFlag("artarius", "world").rough === true, "у нового мира ровные границы");
   assert(sc.viewed, "сцена не открыта");
 });
 
@@ -507,19 +533,33 @@ await check("0.9.0: вид «Атлас» по умолчанию, перекл�
 
 await check("1.3.0: вид «Бумага и стекло» грузит листы и меняет детали по масштабу", async () => {
   const world = scene.getFlag("artarius", "world");
-  await scene.update({ "flags.artarius.world": { ...world, style: "glass" } });
+  await scene.update({ "flags.artarius.world": { ...world, style: "glass", rough: true } });
   await F.settle();
   layer.refresh?.(true);
   await F.settle();
   const rd = layer.renderer;
   assert(rd.glass === true, "стекло не включилось");
+  assert(rd.rough, "стекло отключило неровные границы");
+  for ( let i = 0; i < 50 && !rd.sheets.pages.get("joins"); i++ ) await new Promise(r => setTimeout(r, 100));
+  assert(rd.sheets.pages.get("joins")?.length === 12, "нет рисунков стыков");
   for ( let i = 0; i < 50 && !Array.isArray(rd.sheets.pages.get("terrain")); i++ ) await new Promise(r => setTimeout(r, 100));
   assert(Array.isArray(rd.sheets.pages.get("terrain")), "лист местности не загрузился");
   await F.settle();
   rd.setScale(0.05);
   assert(rd.detail === 0, `дальний план: detail ${rd.detail}`);
+  assert(!rd._glassTerrain.art.visible, "рисунки видны на дальнем плане");
+  const chunks = [...rd._glassTerrain.chunks.values()];
+  for (const [level, scale] of [0.05, 0.18, 0.31, 0.51, 0.8, 1.4].entries()) {
+    rd.setScale(scale);
+    assert(rd.detail === level, `масштаб ${scale}: detail ${rd.detail}`);
+    assert(rd._glassTerrain.art.visible === (level >= 3), "уровень биомов");
+    assert(rd._glassTerrain.ridges.visible === (level >= 2), "уровень гор");
+    assert(rd.marks.children.every(m => m.visible === (level >= (m.minDetail ?? 4))), "уровень меток");
+    assert([...rd._glassTerrain.chunks.values()].every((c, i) => c === chunks[i]), "зум пересобрал карту");
+  }
   rd.setScale(4);
-  assert(rd.detail === 2, `ближний план: detail ${rd.detail}`);
+  assert(rd.detail === 5, `ближний план: detail ${rd.detail}`);
+  assert(rd._glassTerrain.art.visible, "рисунки исчезли при приближении");
   await scene.update({ "flags.artarius.world": { ...world, style: "atlas" } });
   await F.settle();
   layer.refresh?.(true);
@@ -537,7 +577,7 @@ await check("0.5.0: превью сцены — снимок слоя, а не �
   window.__thumb = scene.thumb;
 });
 
-await check("0.9.5: полосы внизу видны при растянутом body и берут цвета кнопок сцены", async () => {
+await check("1.4.0: полосы внизу видны при растянутом body, активный режим сохраняет рубиновый акцент", async () => {
   const ui = (await import("../../scripts/canvas/hex-layer.mjs")).runtime.ui;
   const s = api().studio;
   // Тема как у Carolingian UI: тёмные кнопки, активная светлая.
@@ -563,7 +603,7 @@ await check("0.9.5: полосы внизу видны при растянуто
     const bar = document.getElementById("artarius-layerbar");
     assert(bar.classList.contains("art-themed"), "полоса не взяла тему");
     const active = getComputedStyle(bar.querySelector(".art-mode.active"));
-    assert(active.backgroundColor === "rgb(240, 240, 240)" && active.color === "rgb(20, 20, 20)", `активный режим: ${active.backgroundColor} / ${active.color}`);
+    assert(active.backgroundColor === "rgb(146, 42, 55)" && active.color === "rgb(255, 241, 200)", `активный режим: ${active.backgroundColor} / ${active.color}`);
     assert(getComputedStyle(bar.querySelector(".art-modes")).backgroundColor === "rgb(30, 30, 30)", "фон полосы не как у боковой панели");
     assert(getComputedStyle(document.getElementById("artarius-brushbar")).backgroundColor === "rgb(30, 30, 30)", "фон кисти не как у боковой панели");
   } finally {
@@ -591,10 +631,15 @@ await check("0.9.9: аспекты — предметы Foundry, их броса
   runtime.buttons.aspects();
   await tick();
   assert(win("aspects"), "окно «Статусы и аспекты» не открылось");
-  if ( !s.aspects().length ) {
-    win("aspects").querySelector('[data-action="seedAspects"]')?.click();
-    await F.settle();
-  }
+  await s.seedAspects("port");
+  await F.settle();
+  const port = s.aspects().find(i => i.system.key === "port");
+  const seed = win("aspects").querySelector('[data-action="seedAspects"]');
+  assert(port && seed, "нельзя дополнить непустой список");
+  seed.click();
+  await F.settle();
+  assert(!s.missingAspects().length && !win("aspects").querySelector('[data-action="seedAspects"]'), "загрузка не завершена");
+  assert(s.aspects().filter(i => i.system.parentId === port.id).length === 2, "потеряны статусы гавани");
   const items = game.items.filter(i => i.type === "artarius.aspect");
   assert(items.length >= 4 && game.folders.contents.some(f => f.type === "Item"), `аспекты не легли предметами в папку: ${items.length}`);
   await tick();
@@ -632,6 +677,69 @@ await check("0.9.9: аспекты — предметы Foundry, их броса
   news.querySelector('[data-action="newsOk"]').click();
   await F.settle();
   assert(!NewsApp.shouldShow(), "после «Понятно» окно покажется снова");
+});
+
+await check("1.4.0: в мастерской работают переходы, вкладки, история и откат метки", async () => {
+  const s = api().studio;
+  const click = async selector => {
+    const el = win("left")?.querySelector(selector);
+    assert(el && !el.disabled, "недоступная кнопка " + selector);
+    el.click();
+    await F.settle();
+  };
+  s.setTool("mark", { toggle: false });
+  s.pickType("object", "city");
+  await F.settle();
+  const head = win("left").querySelector(".window-header");
+  assert(getComputedStyle(head, "::before").backgroundImage.includes("sun.svg"), "нет витража");
+  assert(getComputedStyle(win("left").querySelector(".art-d20")).backgroundImage.includes("garnet.svg"), "нет граната");
+  await click('[data-action="pickType"][data-id="village"]');
+  await click('[data-action="typeVisit"][data-dir="-1"]');
+  assert(s.mark.typeId === "city", "назад не вернул предыдущий тип");
+  await click('[data-action="typeVisit"][data-dir="1"]');
+  assert(s.mark.typeId === "village", "вперёд не вернул деревню");
+  const before = s.featuresOfType("village").length;
+  s.selection.set("4,4", [4, 4]);
+  s.mark.name = "Вязовка";
+  s.changed("ui");
+  await F.settle();
+  await click('[data-action="placeMarks"]');
+  await click('[data-action="toolTab"][data-view="list"]');
+  assert(win("left").querySelector(".art-irows")?.textContent.includes("Вязовка"), "метка не видна в списке");
+  await click('[data-action="toolTab"][data-view="form"]');
+  await click('[data-action="mapHistory"]');
+  assert(win("left").querySelector(".art-work-history")?.textContent.includes("Вязовка"), "нет шага в истории");
+  await click('.art-work-footer [data-action="undo"]');
+  assert(s.featuresOfType("village").length === before, "отмена не убрала метку");
+  await click('.art-work-footer [data-action="redo"]');
+  assert(s.featuresOfType("village").length === before + 1, "повтор не вернул метку");
+  await click('[data-action="mapHistory"]');
+  await click('[data-fold="aspects-mark"] summary');
+  assert(win("left").querySelector('[data-fold="aspects-mark"]').open, "не открылись статусы");
+  await click('[data-fold="aspects-mark"] summary');
+});
+
+await check("1.4.0: мастер пополняет неполный атлас кнопками меток и линий", async () => {
+  const { studio: s, backend: b } = api();
+  const { getAtlas, getAtlasTypes } = await import("../../scripts/data/store.mjs");
+  const atlas = getAtlas();
+  for (const [kind, tool, id] of [["object", "mark", "capital"], ["line", "line", "caravan-way"]]) {
+    await b.deleteType(id);
+    await F.settle();
+    s.setTool(tool, { toggle: false });
+    await F.settle();
+    const fill = win("left")?.querySelector('[data-action="fillLibrary"][data-kind="' + kind + '"]');
+    assert(fill && !fill.disabled, "нет кнопки пополнения " + kind);
+    fill.click();
+    await F.settle();
+    assert(getAtlasTypes(atlas).filter(t => t.id === id).length === 1, "тип не попал в журнал " + id);
+    assert(!win("left").querySelector('[data-action="fillLibrary"]'), "кнопка не исчезла " + kind);
+    const pick = win("left").querySelector('[data-action="pickType"][data-id="' + id + '"]');
+    assert(pick, "не видна плитка " + id);
+    pick.click();
+    await F.settle();
+    assert(s[tool].typeId === id, "не сработал выбор " + id);
+  }
 });
 
 // ?shot: показать холст слоя, чтобы снять картинку сгенерированного мира.

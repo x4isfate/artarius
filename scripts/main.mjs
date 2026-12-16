@@ -231,6 +231,7 @@ Hooks.on("canvasReady", async () => {
 // Foundry повторный щелчок по активному инструменту не сообщает, поэтому слушаем кнопку сами.
 Hooks.on("renderSceneControls", (app, html) => {
   const root = html instanceof HTMLElement ? html : html?.[0];
+  root?.querySelector("#scene-controls-tools")?.classList.toggle("art-ruby-tools", ui.controls?.control?.name === LAYER_NAME);
   if ( !root || root.dataset.artBound ) return;
   root.dataset.artBound = "1";
   root.addEventListener("click", ev => {
@@ -469,6 +470,7 @@ async function createWorldScene(options = null) {
   let o = options;
   if ( !o ) {
     o = await foundry.applications.api.DialogV2.prompt({
+      classes: ["artarius-dialog"],
       window: { title: L("ART.Scene.create") },
       content: `<div class="form-group"><label>${esc(L("ART.Scene.name"))}</label><input type="text" name="name" value="${esc(L("ART.Scene.defaultName"))}"></div>
         <div class="form-group"><label>${esc(L("ART.Scene.cols"))}</label><input type="number" name="cols" value="40" min="5" max="300"></div>
@@ -494,7 +496,7 @@ async function createWorldScene(options = null) {
     grid: { type: CONST.GRID_TYPES.HEXODDR, size: dims.size, color: "#000000", alpha: 0.15 },
     tokenVision: false,
     fog: { exploration: false },
-    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true, style: "glass" } } }
+    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true, style: "glass", rough: true } } }
   });
   await scene?.view();
   return scene;
@@ -512,6 +514,7 @@ async function openWorldSettings() {
   const num = (name, value, min, max, step = 1) => `<input type="number" name="${name}" value="${value}" min="${min}" max="${max}" step="${step}">`;
   const row = (label, input, hint = "") => `<div class="form-group"><label>${esc(L(label))}</label><div class="form-fields">${input}</div>${hint ? `<p class="hint">${esc(L(hint))}</p>` : ""}</div>`;
   const result = await foundry.applications.api.DialogV2.prompt({
+    classes: ["artarius-dialog"],
     window: { title: L("ART.World.settings") },
     position: { width: 460 },
     content: `<fieldset><legend>${esc(L("ART.World.size"))}</legend>
@@ -553,7 +556,11 @@ async function applyWorldSettings({ dims, world }, scene = canvas.scene) {
   if ( !scene || !game.user.isGM ) return;
   // Сначала поле: правка флагов тоже перерисовывает холст и сбила бы ожидание перерисовки после смены сетки.
   if ( dims && await resizeWorld(scene, dims) ) ui.notifications.info(game.i18n.format("ART.World.resized", normalizeDims(dims)));
-  if ( world ) await scene.update({ [`flags.${MODULE_ID}.world`]: { ...worldOf(scene), ...world } });
+  if ( world ) {
+    const settings = { ...worldOf(scene), ...world };
+    if ( typeof world.rough === "boolean" ) settings.roughSet = true;
+    await scene.update({ [`flags.${MODULE_ID}.world`]: settings });
+  }
 }
 
 /** Что показать во вкладке «Мир»: размер поля, цвета, число игроков. */

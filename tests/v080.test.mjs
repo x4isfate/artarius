@@ -105,9 +105,9 @@ test("mark shapes: type default, own override, polygons", async () => {
   assert.equal(shapeOf({ shape: "weird" }), "circle");
 
   studio.editTypeInSettings("object", "new");
-  Object.assign(studio.typeForm, { name: "Застава", shape: "shield" });
+  Object.assign(studio.typeForm, { name: "Застава дозорных", shape: "shield" });
   await studio.saveTypeForm();
-  const type = studio.typesOf("object").find(t => t.name === "Застава");
+  const type = studio.typesOf("object").find(t => t.name === "Застава дозорных");
   assert.equal(type.style.shape, "shield");
   studio.mark.typeId = type.id;
   await studio.placeMarks([[3, 3]]);

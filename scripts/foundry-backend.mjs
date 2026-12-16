@@ -157,6 +157,10 @@ export default class FoundryBackend {
   }
 
   isWorld() { return isWorldScene(); }
+  mapDetail() {
+    const renderer = canvas?.[LAYER_NAME]?.renderer;
+    return renderer?.glass ? renderer.detail : 5;
+  }
   world() { return worldOf(); }
   /** Данные гексов для слоёв климата (импорт Azgaar, генератор). */
   fields() { return canvas?.scene?.getFlag?.(MODULE_ID, "fields") ?? null; }
@@ -276,6 +280,16 @@ export default class FoundryBackend {
 
   canCreateAspects() { return game.user.isGM || !!game.user.can?.("ITEM_CREATE"); }
 
+  async createAspectBatch(rows) {
+    if (!this.canCreateAspects()) return [];
+    const result = await Item.implementation.createDocuments(rows.map(({ name, folder, system }) => ({
+      name, type: ASPECT_TYPE, img: "icons/svg/aura.svg", folder: folder || null, system,
+      ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }
+    })));
+    this.invalidate();
+    return result;
+  }
+
   async saveAspect({ id, name, folder = "", system }) {
     if ( id ) {
       await game.items.get(id)?.update({ name, folder: folder || null, system });
@@ -332,6 +346,7 @@ export default class FoundryBackend {
   async prompt(title, value = "") {
     const { DialogV2 } = foundry.applications.api;
     return DialogV2.prompt({
+      classes: ["artarius-dialog"],
       window: { title },
       content: `<input type="text" name="value" value="${String(value).replace(/"/g, "&quot;")}" autofocus>`,
       ok: { callback: (ev, button) => button.form.elements.value.value.trim() },
@@ -361,6 +376,7 @@ export default class FoundryBackend {
   }
   saveType(type) { return store.saveType(type, canvas.scene); }
   /** Записать несколько типов атласа одним обновлением (1.2: порядок и папки). */
+  fillLibrary(kind) { return store.fillLibrary(kind, canvas.scene); }
   saveTypes(list) { return store.saveTypes(list, canvas.scene); }
   deleteType(id) { return store.deleteType(id, canvas.scene); }
   newId() { return foundry.utils.randomID(); }
@@ -397,6 +413,7 @@ export default class FoundryBackend {
   async requestCheck(entry) {
     const L = k => game.i18n.localize(k);
     const result = await foundry.applications.api.DialogV2.prompt({
+      classes: ["artarius-dialog"],
       window: { title: L("VMAP.Check.title") },
       content: `<div class="form-group"><label>${L("VMAP.Check.difficulty")}</label>
           <input type="number" name="difficulty" value="3" min="1" max="6" step="1"></div>
@@ -443,6 +460,7 @@ export default class FoundryBackend {
   async confirm(text) {
     try {
       return !!(await foundry.applications.api.DialogV2.confirm({
+        classes: ["artarius-dialog"],
         window: { title: "Artarius" },
         content: `<p>${foundry.utils.escapeHTML(text)}</p>`,
         rejectClose: false
@@ -458,6 +476,7 @@ export default class FoundryBackend {
     try {
       const esc = foundry.utils.escapeHTML;
       return await foundry.applications.api.DialogV2.wait({
+        classes: ["artarius-dialog"],
         window: { title },
         content: `<p>${esc(text)}</p>`,
         buttons: buttons.map(b => ({ action: b.action, label: b.label, icon: b.icon ? `fa-solid fa-${b.icon}` : undefined, default: !!b.default })),
@@ -469,6 +488,7 @@ export default class FoundryBackend {
   /** Спросить строку. null — отказ. */
   async promptText(label) {
     const value = await foundry.applications.api.DialogV2.prompt({
+      classes: ["artarius-dialog"],
       window: { title: "Artarius" },
       content: `<div class="form-group stacked"><label>${foundry.utils.escapeHTML(label)}</label><textarea name="text" rows="3"></textarea></div>`,
       ok: { label: game.i18n.localize("ART.Save"), callback: (ev, button) => button.form.elements.text.value },

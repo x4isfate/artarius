@@ -53,9 +53,9 @@ for ( const file of ["scripts/apps/azgaar-app.mjs", "scripts/apps/news-app.mjs"]
 /* Panels -------------------------------------------------------------- */
 
 {
-  // Панели: panels.mjs и примешанный к ним unified.mjs (0.9.9) — обработчики из обоих.
+  // Поля с генератором названий добавляют кнопки в те же панели.
   const file = "scripts/ui/panels.mjs";
-  const src = read(file) + "\n" + read("scripts/ui/unified.mjs");
+  const src = [file, "scripts/ui/unified.mjs", "scripts/ui/name-picker.mjs"].map(read).join("\n");
   const blocks = [
     src.match(/get actions\(\) \{[\s\S]*?return Object\.assign\(this\.unifiedActions\(\), \{([\s\S]*?)\n {4}\}\);/)?.[1] ?? "",
     src.match(/unifiedActions\(\) \{[\s\S]*?return \{([\s\S]*?)\n {4}\};/)?.[1] ?? ""
@@ -64,7 +64,10 @@ for ( const file of ["scripts/apps/azgaar-app.mjs", "scripts/apps/news-app.mjs"]
   if ( !keys.size ) fail(`${file}: не найден get actions()`);
   const used = new Set([
     ...[...src.matchAll(/data-(?:action|enter|change)="([A-Za-z]\w*)"/g)].map(m => m[1]),
-    ...[...src.matchAll(/\baction:\s*"([A-Za-z]\w*)"/g)].map(m => m[1])
+    // Buttons emitted by uNewbar, renderIconPicker, HUD and segmented controls.
+    ...[...src.matchAll(/\b(?:action|pick|cat|browse|simplePick)\s*(?::|\s=)\s*"([A-Za-z]\w*)"/g)].map(m => m[1]),
+    ...[...src.matchAll(/\b(?:btn|seg)\("([A-Za-z]\w*)"/g)].map(m => m[1]),
+    ...[...src.matchAll(/\bremove:\s*can\s*\?\s*"([A-Za-z]\w*)"/g)].map(m => m[1])
   ]);
   for ( const a of used ) if ( !keys.has(a) ) fail(`${file}: действие "${a}" без обработчика в get actions()`);
   for ( const k of keys ) if ( !used.has(k) ) console.warn(`  ${file}: обработчик "${k}" ни к чему не привязан`);

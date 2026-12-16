@@ -1,3 +1,4 @@
+import { LIBRARY_FOLDERS, LIBRARY_TYPES, libraryPlan } from "./library.mjs";
 import { MODULE_ID, FEATURE_TYPE, STARTER_TYPES, STARTER_LAYERS, CLAIM_STATUS } from "../constants.mjs";
 
 const OPEN_STATUSES = [CLAIM_STATUS.pending, CLAIM_STATUS.check, CLAIM_STATUS.rolled];
@@ -38,7 +39,7 @@ export async function ensureAtlas(scene = canvas?.scene) {
   const atlas = await JournalEntry.implementation.create({
     name: game.i18n.format("VMAP.Atlas.name", { scene: scene.name }),
     ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
-    flags: { [MODULE_ID]: { sceneId: scene.id, types: STARTER_TYPES, layers: STARTER_LAYERS, version: ATLAS_VERSION } }
+    flags: { [MODULE_ID]: { sceneId: scene.id, types: STARTER_TYPES, folders: LIBRARY_FOLDERS, layers: STARTER_LAYERS, version: ATLAS_VERSION } }
   });
   await scene.setFlag(MODULE_ID, "atlas", atlas.id);
   return atlas;
@@ -71,7 +72,7 @@ export function upgradedTypesAndLayers(oldTypes, oldLayers) {
     else layers.push({ ...l });
   }
   const types = [...oldTypes];
-  for ( const t of STARTER_TYPES ) if ( !types.some(x => x.id === t.id) ) types.push(foundry.utils.deepClone(t));
+  for ( const t of STARTER_TYPES ) if ( !LIBRARY_TYPES.includes(t) && !types.some(x => x.id === t.id) ) types.push(foundry.utils.deepClone(t));
   return { types, layers: layers.map((l, i) => ({ ...l, sort: i })) };
 }
 
@@ -344,4 +345,19 @@ export function ownedActorIds(user) {
     try { if ( a.testUserPermission(user, "OWNER") ) out.add(a.id); } catch { /* актёр без прав */ }
   }
   return [...out];
+}
+
+// Read and write the target journal once, even if the GM switches scenes during the save.
+export async function fillLibrary(kind, scene = canvas?.scene) {
+  if (!game.user.isGM || !["object", "line"].includes(kind)) return 0;
+  const atlas = await ensureAtlas(scene);
+  if (!atlas) return 0;
+  const folders = getFolders(atlas);
+  const plan = libraryPlan(STARTER_TYPES, getTypes(atlas), folders, kind);
+  if (!plan.types.length) return 0;
+  await atlas.update({
+    [`flags.${MODULE_ID}.types`]: [...getAtlasTypes(atlas), ...plan.types],
+    [`flags.${MODULE_ID}.folders`]: [...folders, ...plan.folders]
+  });
+  return plan.types.length;
 }

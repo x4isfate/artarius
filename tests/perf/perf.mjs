@@ -16,7 +16,8 @@ const budget = (name, value, max) => {
 const lang = await (await fetch("../../lang/ru.json")).json();
 await F.makeGame(lang);
 const grid = F.makeGrid({ size: 100, rows: 40, cols: 60 });
-const scene = new F.Scene({ _id: "sc1", name: "Мир", flags: { artarius: { world: { enabled: true } } } });
+const style = location.search.includes("glass") ? "glass" : "atlas";
+const scene = new F.Scene({ _id: "sc1", name: "Мир", flags: { artarius: { world: { enabled: true, style } } } });
 game.scenes.set(scene.id, scene);
 F.makeCanvas(scene, grid);
 await import("../../scripts/main.mjs");
@@ -33,6 +34,10 @@ await new Promise(r => setTimeout(r, 300));
 const { runtime } = await import("../../scripts/canvas/hex-layer.mjs");
 const atlas = api().getAtlas(scene);
 out.pages = atlas.pages.size;
+out.style = style;
+if (style === "glass" && !layer.renderer._glassTerrain?.art.children.some(g => g.geometry.graphicsData.length)) {
+  fails.push("графика биомов не загрузилась");
+}
 
 const C = {}, T = {};
 const wrap = (obj, name) => {

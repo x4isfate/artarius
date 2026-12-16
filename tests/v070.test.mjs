@@ -102,9 +102,9 @@ test("a type is created and edited in the tool window, settings stay closed", as
   studio.setTool("mark", { toggle: false });
   studio.openTypeForm("object");
   assert.ok(!studio.settings.open && studio.typeForm?.kind === "object");
-  studio.typeForm.name = "Маяк";
+  studio.typeForm.name = "Маяк хранителей";
   await studio.saveTypeForm();
-  const beacon = studio.typesOf("object").find(t => t.name === "Маяк");
+  const beacon = studio.typesOf("object").find(t => t.name === "Маяк хранителей");
   assert.ok(beacon);
   assert.equal(studio.mark.typeId, beacon.id);
   assert.equal(studio.typeForm, null, "форма закрылась, тип выбран");

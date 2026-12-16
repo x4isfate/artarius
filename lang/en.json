@@ -169,6 +169,20 @@
       "mark": "Mark",
       "line": "Line"
     },
+    "Names": {
+      "roll": "Suggest names",
+      "culture": "Culture",
+      "slav": "Slavic",
+      "north": "Northern",
+      "empire": "Imperial",
+      "elven": "Elven",
+      "more": "Reroll",
+      "saved": "Favorites",
+      "choices": "Suggestions",
+      "undo": "Undo",
+      "close": "Close",
+      "empty": "No names"
+    },
     "Field": {
       "name": "Name",
       "color": "Color",
@@ -725,6 +739,19 @@
     "Toast": {
       "undo": "Undo"
     },
+    "Ruby": {
+      "make": "Create",
+      "edit": "Edit",
+      "back": "Previous type",
+      "forward": "Next type",
+      "history": "Map history",
+      "empty": "No changes yet",
+      "create": "Create",
+      "update": "Edit",
+      "delete": "Delete",
+      "type": "Type",
+      "redo": "Redo"
+    },
     "Unified": {
       "selected": "Hexes selected",
       "points": "Points",
@@ -780,7 +807,9 @@
       "dragTile": "Drag onto a zone, mark or line",
       "empty": "No statuses or aspects yet.",
       "emptyShort": "No statuses or aspects yet. Add them in the «Statuses and aspects» window or type a name above.",
-      "seed": "Add the basic ones",
+      "seed": "Add presets",
+      "seedHint": "Add only missing presets. Keep existing entries.",
+      "moreBase": "More statuses and aspects",
       "baseFolder": "Basic",
       "pick": "Pick a status or aspect on the left or create a new one.",
       "hostsOn": "Attached to",

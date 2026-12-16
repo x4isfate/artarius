@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="528" height="396" viewBox="0 0 528 396">
+  <!-- Four columns, 128px frames with two pixels of padding on each side. -->
+  <g id="plains" transform="translate(2 2)">
+    <path fill="#658638" d="M7 85 48 73 113 86 65 96Z"/>
+    <path fill="#44582c" d="M51 88 23 51 46 67 52 24 61 74 85 47 67 88Z"/>
+    <path fill="#dee382" d="M51 88 52 24 61 74ZM67 88 85 47 78 79ZM29 84 9 62 32 71Z"/>
+    <path fill="#fff1bc" d="M80 44 88 35 96 44 88 53ZM15 48 21 41 28 48 21 56Z"/>
+  </g>
+  <g id="forest" transform="translate(134 2)">
+    <path fill="#37452e" opacity=".55" d="M15 99 58 89 116 101 62 112Z"/>
+    <path fill="#513729" d="M58 103 55 56 68 56 70 103Z"/>
+    <path fill="#425e35" d="M15 54 32 24 72 9 106 40 95 76 56 86 25 74Z"/>
+    <path fill="#759445" d="M15 54 32 24 72 9 55 56 25 74ZM55 56 106 40 95 76Z"/>
+    <path fill="#a5be60" d="M32 24 72 9 106 40 55 56Z"/>
+    <path fill="#c6d486" d="M32 24 72 9 55 56Z"/>
+  </g>
+  <g id="hills" transform="translate(266 2)">
+    <path fill="#7e873c" d="M4 74 35 57 70 52 98 57 124 76 81 83 39 81Z"/>
+    <path fill="#b3bf62" d="M4 74 35 57 70 52 98 57 81 83Z"/>
+    <path fill="#cfce78" d="M4 74 70 52 39 81Z"/>
+    <path fill="#efe59b" d="M4 74 35 57 70 52 98 57 67 56 34 61Z"/>
+    <path fill="#696e35" d="M98 57 124 76 81 83Z"/>
+  </g>
+  <g id="mountains" transform="translate(398 2)">
+    <path fill="#392331" opacity=".4" d="M4 89 60 81 125 86 75 102Z"/>
+    <path fill="#68473a" d="M4 86 56 23 124 82 92 94 73 99 34 94Z"/>
+    <path fill="#d2af8c" d="M4 86 56 23 48 69Z"/>
+    <path fill="#b38464" d="M4 86 48 69 34 94Z"/>
+    <path fill="#a06d4d" d="M34 94 56 23 73 99Z"/>
+    <path fill="#81533e" d="M56 23 73 99 92 94Z"/>
+    <path fill="#513731" d="M56 23 92 94 96 66Z"/>
+    <path fill="#ffefcb" d="M36 47 56 23 63 55 51 46Z"/>
+    <path fill="#c9aa8a" d="M56 23 82 46 68 44 63 55Z"/>
+  </g>
+  <g id="swamp" transform="translate(2 134)">
+    <path fill="#286963" d="M7 70 55 51 119 70 92 97 29 92Z"/>
+    <path fill="#509992" d="M7 70 119 70 92 97 29 92Z"/>
+    <path fill="#92c6ac" d="M23 77 99 70 61 80Z"/>
+    <path fill="#dad27f" d="M44 76 26 48 43 63 41 19 50 61 65 45 52 76Z"/>
+    <path fill="#773f29" d="M40 43 35 18 42 13 47 39Z"/>
+    <path fill="#aec658" d="M69 83 78 76 91 81 82 88ZM52 87 60 81 66 88Z"/>
+  </g>
+  <g id="desert" transform="translate(134 134)">
+    <path fill="#ba682b" d="M4 83 25 61 61 49 92 52 124 77 81 64 42 76Z"/>
+    <path fill="#ffdf94" d="M4 83 25 61 61 49 92 52 48 65Z"/>
+    <path fill="#fff0b0" d="M25 61 61 49 48 65Z"/>
+    <path fill="#e39337" d="M4 83 48 65 92 52 42 76ZM92 52 124 77 81 64Z"/>
+  </g>
+  <g id="snow" transform="translate(266 134)">
+    <path fill="#324054" d="M4 90 66 19 124 84 79 100 34 98Z"/>
+    <path fill="#aebbc0" d="M4 90 66 19 55 72Z"/>
+    <path fill="#758d9f" d="M4 90 55 72 66 19 79 100Z"/>
+    <path fill="#506275" d="M66 19 124 84 92 94Z"/>
+    <path fill="#fff8e4" d="M33 57 66 19 65 61 54 52Z"/>
+    <path fill="#dbdfd9" d="M66 19 92 48 81 45 65 61Z"/>
+    <path fill="#dcf3ee" d="M10 101 62 89 108 98 53 107Z"/>
+    <path fill="#fff" d="M10 101 62 89 53 107Z"/>
+  </g>
+  <g id="savanna" transform="translate(398 134)">
+    <path fill="#674132" opacity=".5" d="M19 97 61 91 110 102 58 107Z"/>
+    <path fill="#613522" d="M55 100 57 74 25 49 42 51 62 67 86 47 96 48 68 75 69 100Z"/>
+    <path fill="#71641d" d="M4 55 25 32 63 22 107 34 124 54 85 58 57 51 29 60Z"/>
+    <path fill="#b79a26" d="M4 55 25 32 63 22 57 51 29 60ZM63 22 107 34 85 58Z"/>
+    <path fill="#efe073" d="M4 55 25 32 63 22 43 41ZM63 22 107 34 124 54 86 37Z"/>
+  </g>
+  <g id="jungle" transform="translate(2 266)">
+    <path fill="#40352c" d="M49 109 62 48 73 47 65 110Z"/>
+    <path fill="#175645" d="M62 50 13 40 6 76ZM62 50 118 36 122 73ZM62 50 33 53 37 94ZM62 50 92 48 101 90Z"/>
+    <path fill="#359354" d="M62 50 29 18 56 32ZM62 50 91 13 84 42ZM62 50 13 40 31 32ZM62 50 118 36 100 27Z"/>
+    <path fill="#b0bd5a" d="M62 50 54 17 74 25ZM29 18 56 32 62 50Z"/>
+  </g>
+  <g id="taiga" transform="translate(134 266)">
+    <path fill="#49382a" d="M58 115 56 81 70 81 70 115Z"/>
+    <path fill="#223f39" d="M63 6 97 99 64 105 27 96Z"/>
+    <path fill="#386357" d="M63 6 64 105 27 96Z"/>
+    <path fill="#527b59" d="M63 6 58 80 27 96Z"/>
+    <path fill="#d1e4d8" d="M63 6 76 43 63 33 48 45Z"/>
+  </g>
+  <g id="tundra" transform="translate(266 266)">
+    <path fill="#354d46" d="M4 85 41 64 89 57 124 84 71 92Z"/>
+    <path fill="#879783" d="M4 85 41 64 89 57 71 92Z"/>
+    <path fill="#c9deda" d="M9 78 41 64 89 57 111 71 76 68 56 79Z"/>
+    <path fill="#f3faf2" d="M9 78 41 64 89 57 56 79ZM72 89 111 81 124 84 90 94ZM37 49 48 43 53 50ZM76 37 83 32 88 39Z"/>
+  </g>
+  <g id="mangrove" transform="translate(398 266)">
+    <path fill="#286567" d="M5 95 59 77 122 92 88 110 27 106Z"/>
+    <path fill="#60aaa0" d="M5 95 122 92 88 110Z"/>
+    <path fill="#57372b" d="M26 101 51 67 58 39 73 43 73 69 101 99 70 81 64 108 56 79Z"/>
+    <path fill="#a07152" d="M26 101 51 67 63 61 56 79ZM64 108 63 61 70 81Z"/>
+    <path fill="#195c42" d="M9 52 24 27 66 14 107 32 119 57 87 72 56 59 27 74Z"/>
+    <path fill="#539446" d="M9 52 24 27 66 14 56 59 27 74ZM66 14 107 32 87 72Z"/>
+    <path fill="#a1c353" d="M9 52 24 27 66 14 48 40ZM66 14 107 32 119 57 89 37Z"/>
+  </g>
+</svg>

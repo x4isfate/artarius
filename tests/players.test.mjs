@@ -21,8 +21,8 @@ const place = async (studio, cells) => {
 let n = 0;
 const newId = () => `id${++n}`;
 
-test("ten base statuses; building and digging have a level; hvon aspect brings its own statuses", () => {
-  assert.equal(BASE_STATUSES.length, 10);
+test("base statuses and aspect bundles; building and digging have a level; hvon aspect brings its own statuses", () => {
+  assert.equal(BASE_STATUSES.length, 34);
   assert.deepEqual(BASE_STATUSES.filter(s => s.level).map(s => s.key), ["building", "digging"]);
   assert.equal(baseStatus("building", newId).value, 1);
   assert.equal(baseStatus("fire", newId).value, null);
@@ -30,7 +30,7 @@ test("ten base statuses; building and digging have a level; hvon aspect brings i
   const a = baseAspect("hvon", newId);
   assert.equal(a.name, "Ассимилированный Хвонами");
   assert.deepEqual(a.statuses.map(s => [s.name, s.max]), [["Изучившие Хвонов", 3], ["Изучившие марево", null]]);
-  assert.equal(BASE_ASPECTS.length, 1);
+  assert.equal(BASE_ASPECTS.length, 12);
 });
 
 test("status icon: base key, then words in a custom name, then a dot", () => {

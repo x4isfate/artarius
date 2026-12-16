@@ -20,7 +20,8 @@ const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/ja
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
   page.on("pageerror", e => errors.push(e.stack ?? e.message));
-  await page.goto(`http://localhost:${server.address().port}/tests/perf/index.html`);
+  const query = process.argv.includes("--glass") ? "?glass" : "";
+  await page.goto(`http://localhost:${server.address().port}/tests/perf/index.html${query}`);
   await page.waitForFunction(() => window.__done, null, { timeout: 120000 }).catch(() => errors.push("замер не дошёл до конца"));
   const out = await page.evaluate(() => window.__perf ?? {});
   const fails = [...(await page.evaluate(() => window.__fails ?? [])), ...errors];

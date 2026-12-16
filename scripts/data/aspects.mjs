@@ -244,17 +244,17 @@ export function linkEntries(state, items) {
  */
 export function baseItems() {
   const status = (b, parentKey = "") => ({
-    name: b.name, parentKey,
+    name: b.name, parentKey, group: b.group ?? "",
     system: {
-      kind: "status", icon: b.icon ?? "", emoji: "", tint: true, color: "#c9a45c", description: "",
+      kind: "status", icon: b.icon ?? "", emoji: "", tint: true, color: b.color ?? "#c9a45c", description: b.description ?? "",
       steps: b.level ? 3 : (b.max ?? 0), start: b.level ? 1 : (b.max ? (b.value ?? 0) : null), statusIds: [], parentId: "", key: b.key
     }
   });
   return [
     ...BASE_STATUSES.map(b => status(b)),
     ...BASE_ASPECTS.flatMap(a => [
-      { name: a.name, parentKey: "", system: { kind: "aspect", icon: a.icon ?? "", emoji: "", tint: true, color: "#8f7bb5", description: "", steps: 0, start: null, statusIds: [], parentId: "", key: a.key } },
-      ...a.statuses.map(s => status(s, a.key))
+      { name: a.name, group: a.group ?? "", parentKey: "", system: { kind: "aspect", icon: a.icon ?? "", emoji: "", tint: true, color: "#8f7bb5", description: a.description ?? "", steps: 0, start: null, statusIds: [], parentId: "", key: a.key } },
+      ...a.statuses.map(s => status({ ...s, group: a.group }, a.key))
     ])
   ];
 }
