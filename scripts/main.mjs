@@ -494,7 +494,7 @@ async function createWorldScene(options = null) {
     grid: { type: CONST.GRID_TYPES.HEXODDR, size: dims.size, color: "#000000", alpha: 0.15 },
     tokenVision: false,
     fog: { exploration: false },
-    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true, style: "glass" } } }
+    flags: { [MODULE_ID]: { world: { ...WORLD_DEFAULTS, enabled: true, style: "glass", rough: true } } }
   });
   await scene?.view();
   return scene;
@@ -553,7 +553,11 @@ async function applyWorldSettings({ dims, world }, scene = canvas.scene) {
   if ( !scene || !game.user.isGM ) return;
   // Сначала поле: правка флагов тоже перерисовывает холст и сбила бы ожидание перерисовки после смены сетки.
   if ( dims && await resizeWorld(scene, dims) ) ui.notifications.info(game.i18n.format("ART.World.resized", normalizeDims(dims)));
-  if ( world ) await scene.update({ [`flags.${MODULE_ID}.world`]: { ...worldOf(scene), ...world } });
+  if ( world ) {
+    const settings = { ...worldOf(scene), ...world };
+    if ( typeof world.rough === "boolean" ) settings.roughSet = true;
+    await scene.update({ [`flags.${MODULE_ID}.world`]: settings });
+  }
 }
 
 /** Что показать во вкладке «Мир»: размер поля, цвета, число игроков. */

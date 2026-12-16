@@ -225,7 +225,7 @@ export default class HexRenderer {
 
   drawData(states, types, layers, world = {}, view = {}, fields = null) {
     this.glass = world.style === "glass";
-    this.rough = !this.glass && !!world.rough;
+    this.rough = !!world.rough;
     if ( this.glass ) this.detail = zoomLevel(this.grid.radius * Math.sqrt(3) * (globalThis.canvas?.stage?.scale?.x ?? 1), this.detail);
     // Видимость типа (1.1): скрытое типом мастер тоже видит полупрозрачным.
     this._types = types;
@@ -262,7 +262,8 @@ export default class HexRenderer {
     if ( terrainVisible ) {
       const land = zones.filter(z => layerIdOf(z, types) === "terrain");
       const frames = this.glass ? this.sheets.get("terrain") : null;
-      const key = [this.glass, !!frames, frames === false, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null), ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}`)].join("#");
+      const joins = this.glass ? this.sheets.get("joins") : null;
+      const key = [this.glass, !!frames, frames === false, joins !== null, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null), ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}`)].join("#");
       if ( this._terrain?.key !== key ) {
         const coastStyle = { ...COAST_DEFAULTS, ...(world.coast ?? {}) };
         let objs;
@@ -273,7 +274,7 @@ export default class HexRenderer {
           }
           const colors = new Map(land.map(z => [z.system.typeId, resolveStyleOf(z, types).color]));
           objs = this._glassTerrain.update(this.grid, land, vis, colors, frames, world,
-            (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3));
+            (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3), joins);
         } else {
           this._drop(this._terrain?.objs);
           this._glassTerrain = null;
@@ -575,7 +576,8 @@ export default class HexRenderer {
     for ( const [a, b] of coastPairs(cells, near, terrainOf, inBounds) ) {
       const e = sharedEdge(grid.vertices(a), grid.vertices(b));
       if ( !e ) continue;
-      const pts = pattern === "rough" ? [[e[0].x, e[0].y], ...roughEdge(e[0], e[1], wave), [e[1].x, e[1].y]] : [[e[0].x, e[0].y], [e[1].x, e[1].y]];
+      const curved = pattern === "rough" || (this.glass && this.rough && pattern !== "flat");
+      const pts = curved ? [[e[0].x, e[0].y], ...roughEdge(e[0], e[1], wave), [e[1].x, e[1].y]] : [[e[0].x, e[0].y], [e[1].x, e[1].y]];
       // Нормаль к воде: от центра суши к центру воды.
       const ca = grid.center(a), cb = grid.center(b);
       const len = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
@@ -601,8 +603,9 @@ export default class HexRenderer {
       // Штрихи к воде вдоль берега.
       g.lineStyle({ width: Math.max(1, width * 0.6), color: col, alpha: alpha * 0.6, cap: PIXI.LINE_CAP.ROUND });
       for ( const { pts, n } of edges ) {
-        const [x0, y0] = pts[0], [x1, y1] = pts[pts.length - 1];
-        for ( const t of [0.2, 0.5, 0.8] ) {
+        for ( const fraction of [0.2, 0.5, 0.8] ) {
+          const pos = fraction * (pts.length - 1), i = Math.floor(pos), t = pos - i;
+          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
           const x = x0 + ((x1 - x0) * t), y = y0 + ((y1 - y0) * t);
           g.moveTo(x + (n[0] * r * 0.02), y + (n[1] * r * 0.02));
           g.lineTo(x + (n[0] * r * 0.12) - (n[1] * r * 0.04), y + (n[1] * r * 0.12) + (n[0] * r * 0.04));

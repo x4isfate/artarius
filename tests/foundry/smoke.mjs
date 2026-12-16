@@ -39,7 +39,8 @@ const press = (pt, { button = 0, shift = false, alt = false, type = "both" } = {
 };
 const hexAt = c => grid.hm.center(c);
 const win = name => document.getElementById(`artarius-${name}`);
-const tick = () => new Promise(r => setTimeout(r, 20));
+// Панели обновляются в requestAnimationFrame. Таймер может сработать до первого кадра.
+const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 await check("init: слой, модель, настройки, API", async () => {
   Hooks.callAll("init");
@@ -424,6 +425,7 @@ await check("кнопка «Мир Артария» и создание сцен
   const sc = await api().createWorldScene({ name: "Т", cols: 20, rows: 12, size: 100 });
   assert(sc?._source.grid.type === CONST.GRID_TYPES.HEXODDR, "не та сетка");
   assert(sc.getFlag("artarius", "world").enabled === true, "режим не включён");
+  assert(sc.getFlag("artarius", "world").rough === true, "у нового мира ровные границы");
   assert(sc.viewed, "сцена не открыта");
 });
 
@@ -507,19 +509,24 @@ await check("0.9.0: вид «Атлас» по умолчанию, перекл�
 
 await check("1.3.0: вид «Бумага и стекло» грузит листы и меняет детали по масштабу", async () => {
   const world = scene.getFlag("artarius", "world");
-  await scene.update({ "flags.artarius.world": { ...world, style: "glass" } });
+  await scene.update({ "flags.artarius.world": { ...world, style: "glass", rough: true } });
   await F.settle();
   layer.refresh?.(true);
   await F.settle();
   const rd = layer.renderer;
   assert(rd.glass === true, "стекло не включилось");
+  assert(rd.rough, "стекло отключило неровные границы");
+  for ( let i = 0; i < 50 && !rd.sheets.pages.get("joins"); i++ ) await new Promise(r => setTimeout(r, 100));
+  assert(rd.sheets.pages.get("joins")?.length === 12, "нет рисунков стыков");
   for ( let i = 0; i < 50 && !Array.isArray(rd.sheets.pages.get("terrain")); i++ ) await new Promise(r => setTimeout(r, 100));
   assert(Array.isArray(rd.sheets.pages.get("terrain")), "лист местности не загрузился");
   await F.settle();
   rd.setScale(0.05);
   assert(rd.detail === 0, `дальний план: detail ${rd.detail}`);
+  assert(!rd._glassTerrain.art.visible, "рисунки видны на дальнем плане");
   rd.setScale(4);
   assert(rd.detail === 2, `ближний план: detail ${rd.detail}`);
+  assert(rd._glassTerrain.art.visible, "рисунки исчезли при приближении");
   await scene.update({ "flags.artarius.world": { ...world, style: "atlas" } });
   await F.settle();
   layer.refresh?.(true);
