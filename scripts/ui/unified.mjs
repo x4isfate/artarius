@@ -477,8 +477,8 @@ export const UnifiedUI = {
     const head = this.uHead(this.uTypeIcon(type, " art-plate-lg"), type.name, this.uTypeChip(kind, type));
     const onMap = this.uOnMap(kind, type.id, f.filter);
     const n = s.selection.size;
-    const nameField = (ph, enter) => `<label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span>
-      <input type="text" data-model="${slot}.name" data-key="${slot}-name"${enter ? ` data-enter="${enter}"` : ""} value="${esc(f.name)}" placeholder="${esc(ph)}"></label>`;
+    const nameField = (ph, enter) => this.namePicker.field(this.t("ART.Field.name"),
+      `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" data-model="${slot}.name" data-key="${slot}-name"${enter ? ` data-enter="${enter}"` : ""} value="${esc(f.name)}" placeholder="${esc(ph)}">`, kind, type.id);
     const textField = `<label class="art-field"><span>${esc(this.t("ART.Field.text"))}</span>
       <textarea rows="2" data-model="${slot}.text" data-key="${slot}-text" placeholder="${esc(this.t("ART.Field.textPh"))}">${esc(f.text ?? "")}</textarea></label>`;
     if ( kind === "area" ) {
@@ -1282,6 +1282,13 @@ export const UnifiedUI = {
   unifiedActions() {
     const s = this.studio;
     return {
+      namesRoll: el => this.namePicker.handle(el, "roll"),
+      namesCulture: el => this.namePicker.handle(el, "culture"),
+      namesClose: el => this.namePicker.handle(el, "close"),
+      namesStar: el => this.namePicker.handle(el, "star"),
+      namesSaved: el => this.namePicker.handle(el, "saved"),
+      namesPick: el => this.namePicker.handle(el, "pick"),
+      namesUndo: el => this.namePicker.handle(el, "undo"),
       newType: el => s.openTypeForm(el.dataset.kind),
       editType: el => s.openTypeForm(el.dataset.kind, el.dataset.id),
       cancelType: () => { s.typeForm = null; s.changed("ui"); },

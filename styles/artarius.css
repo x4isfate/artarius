@@ -101,6 +101,19 @@
 .artarius input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--art-accent); flex: none; }
 .artarius .art-field { display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; }
 .artarius .art-field > span { color: var(--art-muted); font-size: 12px; }
+.artarius .art-name-line { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 5px; align-items: center; }
+.artarius .art-name-line > :first-child { min-width: 0; width: 100%; text-align: left; justify-content: start; overflow: hidden; text-overflow: ellipsis; }
+.artarius button.art-d20 {
+  width: 32px; height: 34px; padding: 0; border: 0; color: #ffebbf; cursor: pointer;
+  font: bold 15px Georgia, serif; text-shadow: 0 1px 2px #200f13;
+  clip-path: polygon(50% 0, 98% 24%, 98% 76%, 50% 100%, 2% 76%, 2% 24%);
+  background: conic-gradient(from 0deg, #a7424b 0 16%, #803139 16% 33%, #592634 33% 50%, #702337 50% 67%, #932f45 67% 84%, #ba5656 84%);
+}
+.artarius button.art-d20:is(:hover, :focus-visible) { filter: brightness(1.35); }
+.artarius .art-name-panel { display: grid; gap: 5px; padding: 6px; border: 1px solid #97724580; border-radius: 5px; }
+.artarius .art-name-list { display: grid; gap: 3px; max-height: 170px; overflow-y: auto; }
+.artarius .art-name-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.artarius .art-name-panel [aria-pressed="true"] { color: #efbd65; background: #572437; }
 .artarius .art-field.art-inline { flex-direction: row; align-items: center; justify-content: space-between; }
 /* 1.0: в паре полей подпись всегда над полем — «Цвет» и «Папка» стоят ровно. */
 .artarius .art-grid2 > .art-field.art-inline { flex-direction: column; align-items: stretch; justify-content: flex-start; }

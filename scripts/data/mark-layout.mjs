@@ -7,6 +7,14 @@
 import { cellKey, markCell } from "./world.mjs";
 import { isResourceType } from "./view.mjs";
 
+/** Уровень появления на витраже. Раскладка и область щелчка остаются согласованы. */
+export function markDetail(state) {
+  const { typeId, links, style } = state.system;
+  if (typeId === "capital" || links?.some(l => l.role === "столица")) return 1;
+  if (typeId === "city" || typeId === "fortress" || style?.cells > 1) return 2;
+  return isResourceType(typeId) ? 4 : 3;
+}
+
 /** Места в группе, в долях радиуса гекса: [dx, dy], и диаметр значка в долях радиуса. */
 const SLOTS = {
   2: { d: 0.78, at: [[-0.42, 0], [0.42, 0]] },

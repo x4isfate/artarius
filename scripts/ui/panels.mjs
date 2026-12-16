@@ -22,6 +22,7 @@ import { ICON_LIBRARY, allIcons, searchIcons, iconPath } from "../data/icons.mjs
 import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
 import { LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
+import { NamePicker } from "./name-picker.mjs";
 
 /** Раздел библиотеки, где лежит значок: с него открывается выбор. Свой файл — «Поселения». */
 const iconCategoryOf = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -97,6 +98,7 @@ export default class ArtariusUI {
     this.backend = backend;
     this.host = host;
     this.t = (k, d) => backend.t(k, d);
+    this.namePicker = new NamePicker(this);
     this.root = document.createElement("div");
     this.root.id = "artarius-ui";
     this.root.className = "artarius";
@@ -1453,13 +1455,15 @@ export default class ArtariusUI {
     const color = st.system.style?.color ?? type?.style?.color ?? "#cccccc";
     const terrain = kind === "area" && type?.layerId === "terrain";
     return `<div class="art-editor">
-      <label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span><input type="text" value="${esc(st.name)}" ${f("name")}></label>
+      ${this.namePicker.field(this.t("ART.Field.name"),
+        `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" value="${esc(st.name)}" ${f("name")}>`, kind, st.system.typeId, id)}
       <div class="art-grid2">
         <label class="art-field"><span>${esc(this.t("ART.Field.type"))}</span><select ${f("typeId")}>${typeOpts}</select></label>
         ${terrain ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
       </div>
-      ${kind === "line" && s.inspected ? `<label class="art-field"><span>${esc(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"))}</span>
-        <input type="text" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}></label>
+      ${kind === "line" && s.inspected ? `${this.namePicker.field(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"),
+        `<input type="text" aria-label="${esc(this.t("ART.Line.segment"))}" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}>`,
+        kind, st.system.typeId, id, s.lineRangeHere(id) ?? s.inspected)}
         <p class="art-hint">${esc(this.t("ART.Line.segmentHint"))}</p>` : ""}
       ${kind === "object" ? this.renderMarkIcon(st, type) : ""}
       ${kind === "object" ? this.renderShapePicker(st.system.style?.shape ?? type?.style?.shape, id) : ""}

@@ -53,9 +53,9 @@ for ( const file of ["scripts/apps/azgaar-app.mjs", "scripts/apps/news-app.mjs"]
 /* Panels -------------------------------------------------------------- */
 
 {
-  // Панели: panels.mjs и примешанный к ним unified.mjs (0.9.9) — обработчики из обоих.
+  // Поля с генератором названий добавляют кнопки в те же панели.
   const file = "scripts/ui/panels.mjs";
-  const src = read(file) + "\n" + read("scripts/ui/unified.mjs");
+  const src = [file, "scripts/ui/unified.mjs", "scripts/ui/name-picker.mjs"].map(read).join("\n");
   const blocks = [
     src.match(/get actions\(\) \{[\s\S]*?return Object\.assign\(this\.unifiedActions\(\), \{([\s\S]*?)\n {4}\}\);/)?.[1] ?? "",
     src.match(/unifiedActions\(\) \{[\s\S]*?return \{([\s\S]*?)\n {4}\};/)?.[1] ?? ""

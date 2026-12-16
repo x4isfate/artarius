@@ -33,10 +33,16 @@ export function motifIndex([i, j], type) {
   return [0, 4, 7][group] + Math.floor(random() * (group === 0 ? 4 : 3));
 }
 
-export function zoomLevel(width, previous) {
-  const local = previous === 2 ? 60 : 64;
-  const region = previous > 0 ? 24 : 28;
-  return width >= local ? 2 : width >= region ? 1 : 0;
+// Width on screen in px, independent of the scene's configured cell size.
+// The lower threshold on zoom-out prevents flicker near a boundary.
+const zoomSteps = [[14, 12], [28, 24], [46, 41], [72, 65], [116, 105]];
+export function zoomLevel(width, previous = 0) {
+  let level = 0;
+  for (const [enter, leave] of zoomSteps) {
+    if (width < (previous > level ? leave : enter)) break;
+    level++;
+  }
+  return level;
 }
 
 // A layer owns the image resources. A late decode cannot touch a new scene.
@@ -97,6 +103,7 @@ function paintChunk(grid, cells, strength, rough, typeOf) {
     return type;
   };
   const art = new PIXI.Graphics();
+  let ridges = null;
   const pending = [];
   const ground = new PIXI.Graphics();
   const facets = new PIXI.Graphics();
@@ -119,16 +126,19 @@ function paintChunk(grid, cells, strength, rough, typeOf) {
     const row = rows.get(type);
     if (row === undefined) continue;
     if (type === "water" && seededRandom("wave|" + cell)() > 0.16) continue;
-    pending.push({ center, outline: artOutline, joins, index: row * 10 + motifIndex(cell, type), water: type === "water" });
+    const peak = type === "mountains" || type === "snow";
+    if (peak) ridges ??= new PIXI.Graphics();
+    pending.push({ center, outline: artOutline, joins, index: row * 10 + motifIndex(cell, type), peak, water: type === "water" });
   }
   facets.alpha = strength;
-  return { ground, facets, art, halo, pending };
+  return { ground, facets, art, ridges, halo, pending };
 }
 
 function dropChunk(chunk) {
   chunk.ground.destroy();
   chunk.facets.destroy();
   chunk.art.destroy();
+  chunk.ridges?.destroy();
 }
 
 export class GlassTerrain {
@@ -136,6 +146,7 @@ export class GlassTerrain {
     this.base = new PIXI.Container();
     this.facets = new PIXI.Container();
     this.art = new PIXI.Container();
+    this.ridges = new PIXI.Container();
     this.chunks = new Map();
     this.coast = null;
   }
@@ -191,22 +202,25 @@ export class GlassTerrain {
         this.base.addChild(chunk.ground);
         this.facets.addChild(chunk.facets);
         this.art.addChild(chunk.art);
+        if (chunk.ridges) this.ridges.addChild(chunk.ridges);
         this.chunks.set(id, chunk);
       }
       chunk.facets.alpha = strength;
       // Decoding either sheet must not invalidate ground, facets or depth data.
       if (chunk.pending && frames && joins !== null) {
         for (const tile of chunk.pending) {
-          drawMotif(chunk.art, tile, grid.radius, frames[tile.index], joins, tile.water);
+          drawMotif(tile.peak ? chunk.ridges : chunk.art, tile, grid.radius, frames[tile.index], joins, tile.water);
         }
         chunk.pending = null;
       }
     }
-    return [this.base, this.coast, this.facets, this.art];
+    return [this.base, this.coast, this.facets, this.ridges, this.art];
   }
 
   detail(level) {
-    this.art.visible = level > 0;
+    this.art.visible = level >= 3;
+    this.ridges.visible = level >= 2;
     this.facets.visible = level > 0;
+    this.facets.alpha = [0, 0.3, 0.55, 0.8, 1, 1][level];
   }
 }

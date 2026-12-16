@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import HexMath from "../scripts/hex/hexmath.mjs";
 import { cellShape, clipFrame, edgeMotif, joinChance } from "../scripts/canvas/glass-joins.mjs";
-import { GlassTerrain, motifIndex } from "../scripts/canvas/glass.mjs";
+import { GlassTerrain, motifIndex, zoomLevel } from "../scripts/canvas/glass.mjs";
 import HexRenderer from "../scripts/canvas/hex-renderer.mjs";
 import { roughPolygon } from "../scripts/geometry/geometry.mjs";
 
@@ -121,7 +121,7 @@ test("12x12 cache handles late sheets, joins across chunks, coast settings and z
   update();
   update({ rough: true, glass: 42 });
   assert.equal(west.facets.alpha, 0.42);
-  for (const chunk of [west, middle]) assert.equal(chunk.art.textures.filter(t => t === joins[3]).length, 1);
+  for (const chunk of [west, middle]) assert.equal(chunk.ridges.textures.filter(t => t === joins[3]).length, 1);
   visible.set("mountains", [[1, 11]]);
   visible.set("forest", [[1, 12]]);
   update();
@@ -129,7 +129,7 @@ test("12x12 cache handles late sheets, joins across chunks, coast settings and z
   assert.equal(terrain.chunks.get("0,2"), east);
   assert.equal(terrain.art.children.length, 3);
   assert.equal(terrain.coast, coast);
-  for (const chunk of terrain.chunks.values()) assert.ok(!chunk.art.textures.includes(joins[3]));
+  for (const chunk of terrain.chunks.values()) assert.ok(!chunk.ridges?.textures.includes(joins[3]));
   update({ rough: true, coast: { width: 2 } });
   assert.ok(coast.destroyed);
   assert.equal(terrain.chunks.get("0,2"), east);
@@ -140,5 +140,17 @@ test("12x12 cache handles late sheets, joins across chunks, coast settings and z
   terrain.detail(0);
   assert.equal(terrain.art.visible, false);
   terrain.detail(2);
+  assert.equal(terrain.ridges.visible, true);
+  assert.equal(terrain.art.visible, false);
+  terrain.detail(3);
   assert.equal(terrain.art.visible, true);
+});
+
+test("six zoom levels with hysteresis and direct jumps", () => {
+  for (const [level, width] of [5, 14, 28, 46, 72, 116].entries()) {
+    assert.equal(zoomLevel(width, 0), level);
+    assert.equal(zoomLevel(width - 1, level), level);
+  }
+  assert.equal(zoomLevel(5, 5), 0);
+  assert.equal(zoomLevel(120, 0), 5);
 });

@@ -18,7 +18,7 @@ import { randomId, statusToAspect } from "./review/ops.mjs";
 import { simplify } from "./geometry/geometry.mjs";
 import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS, isShown } from "./data/view.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
-import { layoutMarks, markAt, groupOrder, markFootprint } from "./data/mark-layout.mjs";
+import { layoutMarks, markAt, groupOrder, markFootprint, markDetail } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
 import { checkOps, demiurgesOf, setDemiurges, canEditVisibility, lockedViewers } from "./data/access.mjs";
 import { joinLine, lineAt, nameRange, rangeForCells, segmentNameAt, nearestVertex, edgePath } from "./data/lines.mjs";
@@ -688,8 +688,14 @@ export default class Studio {
 
   /** Видимые метки и их места на карте (группы в гексах, как в Civ 5). */
   markSlots() {
-    if ( this._slotsCache ) return this._slotsCache;
+    const detail = this.backend.mapDetail?.() ?? 5;
+    if ( this._slotsCache && this._slotsDetail === detail ) return this._slotsCache;
+    this._slotsDetail = detail;
     this._slotsCache = this._layoutSlots();
+    if ( detail < 4 ) {
+      this._slotsCache.slots = this._slotsCache.slots.filter(slot =>
+        !slot.more && markDetail(this.states.get(slot.id)) <= detail);
+    }
     return this._slotsCache;
   }
 

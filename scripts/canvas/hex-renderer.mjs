@@ -12,7 +12,7 @@ import { resolveStyleOf } from "./style.mjs";
 import { isResourceType } from "../data/view.mjs";
 import { isHidden } from "../data/access.mjs";
 import { FIELD_IDS, RAMPS, ICE_TEMP, fieldAt, fieldsFit, rampColor } from "../data/fields.mjs";
-import { layoutMarks, counterAt } from "../data/mark-layout.mjs";
+import { layoutMarks, counterAt, markDetail } from "../data/mark-layout.mjs";
 import { catmullRom, meander, ribbon, dashPolyline, midpoint, roughPolygon, roughEdge } from "../geometry/geometry.mjs";
 import { ATLAS_PAPER, ATLAS_INK, paperColor, paperTone, shadeColor, waterDistance, waterColor, glyphsFor, coastPairs, sharedEdge } from "./atlas.mjs";
 import { lineCurve, lineDash } from "./style.mjs";
@@ -76,7 +76,7 @@ function angleAt(line, m) {
 export default class HexRenderer {
   constructor(grid, refresh = () => {}) {
     this.sheets = new GlassSheets(refresh);
-    this.detail = 2;
+    this.detail = 0;
     this.grid = grid;
     this.container = new PIXI.Container();
     this.base = this.container.addChild(new PIXI.Graphics());
@@ -212,14 +212,22 @@ export default class HexRenderer {
 
   _applyDetail() {
     this._glassTerrain?.detail(this.detail);
-    this.markLabels.visible = this.lineLabels.visible = !this.glass || this.detail === 2;
+    const level = this.glass ? this.detail : 5;
+    this.gridLines.visible = this.show.grid && level >= 3;
+    this.gridLines.alpha = level === 3 ? 0.55 : 1;
+    this.markLabels.visible = this.lineLabels.visible = level >= 4;
+    for ( const label of this.markLabels.children ) label.visible = level >= label.minDetail;
+    for ( const label of this.lineLabels.children ) label.visible = level >= (label.minDetail ?? 4);
     for ( const label of this.zoneLabels.children ) {
       if ( !this.glass ) label.visible = true;
-      else if ( label.layerId === "politics" ) label.visible = this.detail === 0;
-      else if ( label.layerId === "regions" ) label.visible = this.detail === 1;
-      else label.visible = this.detail > 0;
+      else if ( label.layerId === "politics" ) label.visible = level <= 1;
+      else if ( label.layerId === "regions" ) label.visible = level === 2 || level === 3;
+      else label.visible = level >= 3;
     }
-    for ( const mark of this.marks.children ) mark.updateGlass?.();
+    for ( const mark of this.marks.children ) {
+      mark.visible = level >= (mark.minDetail ?? 4);
+      if ( mark.visible ) mark.updateGlass?.();
+    }
     this.dragMark.children[0]?.updateGlass?.();
   }
 
@@ -325,7 +333,6 @@ export default class HexRenderer {
       && (isResourceType(s.system.typeId) ? show.resources : show.marks)
       && !hidden.has(markLayerOf(s, types))), types);
     this.labels.visible = show.labels;
-    this.gridLines.visible = show.grid;
     this._drawDecor(show, world);
     this._applyDetail();
   }
@@ -943,6 +950,7 @@ export default class HexRenderer {
     if ( lmode !== "none" && lsize > 0 ) for ( const seg of state.system.geometry?.segments ?? [] ) {
       if ( !seg.name ) continue;
       const t = makeLabel(seg.name, lsize * 0.85, style.labelColor, style.labelFont);
+      t.minDetail = 5;
       if ( place(t, pts.slice(seg.from, seg.to + 1), 0.5) ) out.push([t, this.lineLabels]);
       else t.destroy();
     }
@@ -969,7 +977,7 @@ export default class HexRenderer {
       const g = cells.get(slot.key);
       const below = slot.count > 1 ? { x: g.x, y: g.y + (this.grid.radius * 0.98) } : null;
       const at = label ? below : false;
-      const k = JSON.stringify([this.glass, this.world.glassMarks, slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
+      const k = JSON.stringify([this.glass, this.world.glassMarks, markDetail(m), slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
       this._reuse(this._markCache, m.id, k, () => this._buildMark(m, style, slot, at), used);
     }
     this._sweep(this._markCache, used);
@@ -1009,8 +1017,15 @@ export default class HexRenderer {
     this.markLabels = fake(labels);
     try { this._drawMark(state, style, slot, label); }
     finally { this.marks = prevM; this.markLabels = prevL; }
-    for ( const o of icons ) out.push([o, this.marks]);
-    for ( const o of labels ) out.push([o, this.markLabels]);
+    const priority = markDetail(state);
+    for ( const o of icons ) {
+      o.minDetail = priority;
+      out.push([o, this.marks]);
+    }
+    for ( const o of labels ) {
+      o.minDetail = priority <= 2 ? 4 : 5;
+      out.push([o, this.markLabels]);
+    }
     return out;
   }
 
@@ -1062,7 +1077,7 @@ export default class HexRenderer {
         c.updateGlass = () => {
           const requested = this.world.glassMarks;
           const mode = ["icon", "badge", "model", "marker"].includes(requested)
-            ? requested : this.detail === 2 && size > this.grid.radius * 0.8 ? "marker" : "badge";
+            ? requested : this.detail >= 5 || (this.detail >= 4 && size > this.grid.radius * 0.8) ? "marker" : "badge";
           const sheet = this.sheets.get(mode);
           if ( sheet === false ) {
             if ( !c.standardIcon ) {
@@ -1077,7 +1092,7 @@ export default class HexRenderer {
           bg.visible = mask;
           sprite.tint = mask ? tint : 0xffffff;
           sprite.texture = sheet[frame];
-          const factor = mask ? 0.66 : mode === "marker" ? 1.22 : 1;
+          const factor = mask ? 0.66 : mode === "marker" && !(slot.count > 1) ? 1.22 : 1;
           sprite.scale.set(size * factor / sprite.texture.width);
         };
         c.updateGlass();

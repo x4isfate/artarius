@@ -169,6 +169,20 @@
       "mark": "Mark",
       "line": "Line"
     },
+    "Names": {
+      "roll": "Suggest names",
+      "culture": "Culture",
+      "slav": "Slavic",
+      "north": "Northern",
+      "empire": "Imperial",
+      "elven": "Elven",
+      "more": "Reroll",
+      "saved": "Favorites",
+      "choices": "Suggestions",
+      "undo": "Undo",
+      "close": "Close",
+      "empty": "No names"
+    },
     "Field": {
       "name": "Name",
       "color": "Color",

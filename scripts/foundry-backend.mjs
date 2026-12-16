@@ -157,6 +157,10 @@ export default class FoundryBackend {
   }
 
   isWorld() { return isWorldScene(); }
+  mapDetail() {
+    const renderer = canvas?.[LAYER_NAME]?.renderer;
+    return renderer?.glass ? renderer.detail : 5;
+  }
   world() { return worldOf(); }
   /** Данные гексов для слоёв климата (импорт Azgaar, генератор). */
   fields() { return canvas?.scene?.getFlag?.(MODULE_ID, "fields") ?? null; }
