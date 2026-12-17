@@ -59,6 +59,28 @@ export const BUILTIN_PRESETS = [
   { id: "terrain", hidden: ["politics", "regions", "cultures", "religions", "overlay", "@marks", "@resources", "@lines", "@rivers", "@labels"] }
 ];
 
+// Old atlases keep their existing views until the GM imports the new layers.
+const thematic = {
+  political: ["art-influence"], resources: ["art-deposits"], climate: ["art-climate"], peoples: ["art-lore"],
+  commerce: ["art-trade", "art-deposits"], conflict: ["art-war", "art-influence"], arcane: ["art-magic", "art-special"]
+};
+
+export function presetsForLayers(layers) {
+  const available = new Set(layers.map(l => l.id));
+  const overlays = [...new Set(Object.values(thematic).flat())].filter(id => available.has(id));
+  if (!overlays.length) return BUILTIN_PRESETS;
+  const presets = [...BUILTIN_PRESETS];
+  for (const id of ["commerce", "conflict", "arcane"]) {
+    if (thematic[id].some(key => available.has(key))) {
+      presets.push({ id, hidden: ["regions", "cultures", "religions", ...(id === "commerce" ? [] : ["@resources"]),
+        ...(id === "arcane" ? ["politics"] : [])] });
+    }
+  }
+  return presets.map(p => p.id === "all" ? p : {
+    ...p, hidden: [...p.hidden, ...overlays.filter(id => !thematic[p.id]?.includes(id))]
+  });
+}
+
 /** Какие виды показывать при этом списке переключённого: { marks, resources, lines, rivers, labels, borders, grid, coords, heights… }. */
 export function viewOf(hidden) {
   const h = hidden instanceof Set ? hidden : new Set(hidden ?? []);

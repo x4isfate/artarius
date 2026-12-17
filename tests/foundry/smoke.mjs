@@ -888,4 +888,65 @@ if ( location.search.includes("shot") ) {
   }
 }
 
+if (!location.search.includes("shot")) await check("Готовые слои, зоны и десять гербов на гексе", async () => {
+  const { studio: s, backend: b } = api();
+  const { ZONE_TYPES, ZONE_LAYERS } = await import("../../scripts/data/zone-library.mjs");
+  const atlas = api().getAtlas(scene);
+  const old = s.types.filter(t => !ZONE_TYPES.some(z => z.id === t.id));
+  const layers = s.layers.filter(l => !ZONE_LAYERS.some(z => z.id === l.id));
+  await atlas.update({ "flags.artarius.types": old, "flags.artarius.layers": layers });
+  await F.settle(); await tick();
+  s.toggleLayers(true);
+  await F.settle(); await tick();
+  const fill = (panel, kind) => win(panel)?.querySelector('[data-action="fillLibrary"][data-kind="' + kind + '"]');
+  assert(fill("layers", "layer"), "нет пополнения слоёв");
+  fill("layers", "layer").click();
+  await F.settle(); await tick();
+  assert(s.layers.some(l => l.id === "art-war") && !s.typeById("area-ley"), "слои должны добавляться отдельно");
+  s.toggleLayers(false);
+  s.setTool("zone", { toggle: false });
+  await F.settle(); await tick();
+  assert(fill("left", "area"), "нет пополнения зон");
+  fill("left", "area").click();
+  await F.settle(); await tick();
+  assert(ZONE_TYPES.every(t => s.typeById(t.id)) && !fill("left", "area"), "зоны не установлены");
+  await s.applyPreset("all");
+  const cell = [4, 6];
+  s.selection.clear();
+  s.inspect(cell);
+  const original = s.summary().zones.filter(z => z.system.layerId !== "terrain");
+  const names = ["realm", "region", "culture", "religion", "area-tradition", "area-warm", "area-ley",
+    "area-market", "area-sphere", "area-vow", "area-front", "area-ore"];
+  for (const id of names) {
+    if (s.summary().zones.filter(z => z.system.layerId !== "terrain").length >= 10) break;
+    if (original.some(z => z.system.layerId === s.typeById(id).layerId)) continue;
+    s.pickType("area", id);
+    await s.attach([cell]);
+    await F.settle(); await tick();
+  }
+  s.setTool("select", { toggle: false });
+  s.hudMenu = null;
+  s.inspect(cell);
+  await F.settle(); await tick();
+  const hud = win("hud");
+  const seals = () => [...hud.querySelectorAll(".art-seal-btn")];
+  assert(seals().length === 10 && hud.querySelector(".art-seal-count").textContent === "10", "нет десяти гербов");
+  const positions = seals().map(el => el.getBoundingClientRect());
+  assert(positions.every((p,i) => p.width > 0 && positions.every((q,j) =>
+    i === j || Math.hypot(p.x-q.x,p.y-q.y) > 34)), "гербы наложились");
+  const last = seals().at(-1), id = last.dataset.id;
+  last.dispatchEvent(new PointerEvent("pointerover", { bubbles:true }));
+  await F.settle(); await tick();
+  assert(s.sealPreview === id && layer.renderer._targetEdges?.id === id, "нет контура при наведении");
+  last.click();
+  await F.settle(); await tick();
+  assert(s.openId === id && s.rightOpen && !s.sealPreview, "герб не открыл свою зону");
+  await b.toggleLayer(s.states.get(id).system.layerId);
+  await F.settle(); await tick();
+  assert(seals().length === 9 && seals().every(el => el.dataset.id !== id), "скрытый слой остался в кольце");
+  s.inspectToggle([4, 7]);
+  await F.settle(); await tick();
+  assert(!seals().length, "кольцо мешает групповому выделению");
+});
+
 window.__done = true;

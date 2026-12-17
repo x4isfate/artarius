@@ -260,6 +260,41 @@
 #artarius-layerbar.art-themed .art-mode:hover, #artarius-layerbar .art-mode:hover,
 #scene-controls-tools.art-ruby-tools button:hover { color:var(--art-warn); background-color:#55262d; }
 
+/* Zone seals sit above the canvas. No backdrop or canvas filters. */
+.artarius .art-zone-seal { display:block; width:26px; height:29px; flex:none; }
+.artarius .art-zone-seal.art-plate-sm { width:20px; height:22px; }
+.artarius .art-zone-seal.art-plate-lg { width:34px; height:38px; }
+#artarius-hud .art-seals { position:absolute; width:0; height:0; pointer-events:none; }
+#artarius-hud .art-seal-count {
+  position:absolute; left:-17px; top:-17px; width:34px; height:34px;
+  display:grid; place-items:center; background:#eac383; color:#fff1ce;
+  font:bold 15px/1 var(--art-serif); isolation:isolate;
+}
+#artarius-hud .art-seal-count, #artarius-hud .art-seal-count::before {
+  clip-path:polygon(50% 0,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%);
+}
+#artarius-hud .art-seal-count::before {
+  content:""; position:absolute; inset:1.6px; background:linear-gradient(145deg,#722c36,#291620 70%); z-index:-1;
+}
+#artarius-hud .art-seal-btn {
+  position:absolute; left:calc(var(--orbit) * var(--dx) - 16px); top:calc(var(--orbit) * var(--dy) - 18px);
+  display:grid; place-items:center; padding:0; margin:0; border:0; outline:0; background:none;
+  width:32px; height:36px; min-width:0; min-height:0; box-shadow:none; pointer-events:auto; cursor:pointer;
+  transition:transform 100ms ease; filter:drop-shadow(0 2px 2px #180f17a6);
+}
+#artarius-hud .art-seal-btn .art-zone-seal { width:32px; height:36px; pointer-events:none; }
+#artarius-hud .art-seal-btn:is(:hover,:focus-visible,[aria-pressed=true]) {
+  transform:scale(1.13); z-index:1; filter:drop-shadow(0 0 3px #ffda7c);
+}
+#artarius-hud .art-seal-btn:is(:hover,:focus-visible,[aria-pressed=true]) path:first-child { fill:#732637; }
+#artarius-hud .art-seal-strip {
+  display:flex; gap:4px; align-items:center; width:max-content; max-width:min(420px,100vw - 16px);
+  height:44px; padding:0 6px; box-sizing:border-box; overflow:auto hidden; scrollbar-width:thin;
+  pointer-events:auto; background:#21131df2; border:1px solid #b78456; border-radius:4px;
+}
+#artarius-hud .art-seal-strip :is(.art-seal-btn,.art-seal-count) { position:static; flex:none; }
+#artarius-hud .art-seal-strip .art-seal-count { position:relative; top:0; left:0; }
+
 /* Quick inspection lives directly under body, outside the application frames. */
 #artarius-hud :is(.art-qi-bar,.art-hud-menu) {
   box-sizing:border-box; max-width:calc(100vw - 16px); bottom:auto; right:auto; transform:none;
@@ -270,6 +305,13 @@
 #artarius-hud .art-qi-bar { padding:5px 6px; width:max-content; }
 #artarius-hud .art-qi-what { display:grid; min-width:0; gap:1px; padding:0 6px; }
 #artarius-hud .art-qi-what b { color:var(--art-warn); font-size:15px; }
+#artarius-hud:has(.art-seals) .art-qi-what { min-width:clamp(0px,100vw - 280px,170px); }
+#artarius-hud .art-qi-what[data-seal] { position:relative; }
+#artarius-hud .art-qi-what[data-seal] > * { visibility:hidden; }
+#artarius-hud .art-qi-what[data-seal]::after {
+  content:attr(data-seal); position:absolute; inset:0 6px; align-self:center;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold; color:var(--art-warn);
+}
 #artarius-hud .art-qi-what .art-muted { color:var(--art-ink); overflow:hidden; text-overflow:ellipsis; }
 #artarius-hud .art-qi-asp { max-height:18vh; overflow:auto; }
 #artarius-hud .art-qbtn, #artarius-hud .art-plusb {

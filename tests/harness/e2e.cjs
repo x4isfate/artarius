@@ -521,7 +521,7 @@ async function shot(page, name) {
   await page.locator('#artarius-ui input[data-model="layerForm.exclusive"]').uncheck();
   await act("saveLayer");
   let layers = await ev(() => window.art.backend.layers());
-  const magic = layers.find(l => l.name === "Магия");
+  const magic = layers.findLast(l => l.name === "Магия");
   check(magic && magic.exclusive === false && layers.at(-1).id === magic.id, "новый слой «Магия» добавлен в конец, зоны накладываются");
   await act("layerUp", `[data-id="${magic.id}"]`);
   layers = await ev(() => window.art.backend.layers());

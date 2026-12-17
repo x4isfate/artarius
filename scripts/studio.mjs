@@ -16,7 +16,8 @@ import {
 } from "./data/world.mjs";
 import { randomId, statusToAspect } from "./review/ops.mjs";
 import { simplify } from "./geometry/geometry.mjs";
-import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS, isShown } from "./data/view.mjs";
+import { viewOf, activePreset, presetsForLayers, VIEW_PARTS, isShown } from "./data/view.mjs";
+import { ZONE_TYPES } from "./data/zone-library.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
 import { layoutMarks, markAt, groupOrder, markFootprint, markDetail } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
@@ -173,7 +174,7 @@ export default class Studio {
   view() { return viewOf(this.hidden()); }
   presets() {
     const custom = (this.backend.customPresets?.() ?? []).map(p => ({ ...p, custom: true }));
-    return [...BUILTIN_PRESETS.map(p => ({ ...p, name: this.t(`ART.Preset.${p.id}`) })), ...custom];
+    return [...presetsForLayers(this.layers).map(p => ({ ...p, name: this.t(`ART.Preset.${p.id}`) })), ...custom];
   }
   activePreset() { return activePreset(this.hidden(), this.presets(), new Set([...this.layers.map(l => l.id), ...VIEW_PARTS])); }
 
@@ -564,6 +565,11 @@ export default class Studio {
   /*  Зона                                                              */
   /* ---------------------------------------------------------------- */
 
+  _newZoneColor(type, states) {
+    const preset = ZONE_TYPES.some(t => t.id === type.id) ? type.style?.color : "";
+    return this.zone.color || preset || nextZoneColor(states);
+  }
+
   async attach(cells = this.selectedCells()) {
     if ( !cells.length ) return this.backend.notify("warn", this.t("ART.Zone.noCells"));
     const { states, types, layers } = this;
@@ -579,7 +585,7 @@ export default class Studio {
         states, types, layers, cells,
         newZone: {
           id, typeId: type.id, name: this.zone.name.trim() || type.name,
-          color: terrain ? "" : (this.zone.color || nextZoneColor(states))
+          color: terrain ? "" : this._newZoneColor(type, states)
         }
       });
       const text = this.zone.text?.trim();
@@ -608,7 +614,7 @@ export default class Studio {
     const id = this.backend.newId();
     const state = blankState({
       id, kind: "area", name: this.zone.name.trim() || type.name, typeId: type.id, layerId: type.layerId ?? "overlay",
-      style: type.layerId === "terrain" ? {} : { color: this.zone.color || nextZoneColor(this.states) },
+      style: type.layerId === "terrain" ? {} : { color: this._newZoneColor(type, this.states) },
       geometry: { cells: [] }
     });
     const text = this.zone.text?.trim();

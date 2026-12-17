@@ -15,6 +15,7 @@ import { demiurgesOf, typeVisibility } from "../data/access.mjs";
 import { describeOp, diffOf } from "../review/describe.mjs";
 import { KIND_TOOL } from "../constants.mjs";
 import { VIEW_PART_DEFS, isShown } from "../data/view.mjs";
+import { placeSeals } from "./zone-seals.mjs";
 import { hasField } from "../data/fields.mjs";
 import { RECIPES } from "../gen/pieces.mjs";
 
@@ -158,6 +159,12 @@ export default class ArtariusUI {
     };
     document.addEventListener("keydown", this._onKey);
     this._bind(this.hud);
+    for (const event of ["pointerover", "focusin", "pointerout", "focusout"]) {
+      this.hud.addEventListener(event, e => {
+        const seal = e.target.closest(".art-seal-btn");
+        if (seal) this._previewSeal(event.endsWith("out") ? null : seal);
+      });
+    }
     this._bind(this.bar);
     this._bind(this.layerbar);
     // Кисть зон внизу (макет А): какая зона, красить или стирать, «Готово».
@@ -516,7 +523,14 @@ export default class ArtariusUI {
       }),
       azgaar: () => this.backend.openAzgaar?.(),
       // Панель на гексе
-      hudDetails: el => s.openDetails(el.dataset.id || null),
+      hudDetails: el => {
+        const id = el.dataset.id;
+        s.openDetails(id || null);
+        if (id) requestAnimationFrame(() => {
+          const item = this.parts.right?.querySelector(`[data-action="openItem"][data-id="${CSS.escape(id)}"]`);
+          item?.scrollIntoView({ block: "nearest" });
+        });
+      },
       hudMark: () => s.toggleTypeMenu(),
       quickMark: el => s.quickMark(el.dataset.id),
       deleteMark: el => s.deleteMarks([el.dataset.id]),
@@ -838,9 +852,23 @@ export default class ArtariusUI {
     return !!(this.project && s.hudOpen && s.inspected && s.tool && !this._hidden);
   }
 
+  _previewSeal(seal) {
+    const s = this.studio;
+    const id = seal?.dataset.id ?? null;
+    if ((s.sealPreview ?? null) === id) return;
+    s.sealPreview = id;
+    const label = this.hud.querySelector(".art-qi-what");
+    if (label) {
+      if (seal) label.dataset.seal = seal.title;
+      else delete label.dataset.seal;
+    }
+    s.changed("overlay");
+  }
+
   renderHud() {
     const on = this._hudVisible();
     this.hud.hidden = !on;
+    if (!on) this._previewSeal(null);
     if ( !on ) {
       if ( this._hudFrame ) cancelAnimationFrame(this._hudFrame);
       this._hudFrame = null;
@@ -848,7 +876,7 @@ export default class ArtariusUI {
       return;
     }
     // Быстрый осмотр 7А (0.9.9): плашка над гексом, меню справа от него.
-    patch(this.hud, this.renderQuickInspect());
+    if (patch(this.hud, this.renderQuickInspect())) this._previewSeal(null);
     this._hudAt = null;
     this._placeHud();
     // Панель едет за гексом, пока карту двигают и приближают: место сверяем каждый кадр.
@@ -946,8 +974,17 @@ export default class ArtariusUI {
     const right = window.innerWidth - 8, bottom = window.innerHeight - 8;
     const fit = (v, max) => Math.max(8, Math.min(v, max));
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
-    const below = y - hh - bh < 16;
-    const top = fit(below ? y + hh + 8 : y - hh - bh - 8, bottom - bh);
+    const seals = this.hud.querySelector(".art-seals");
+    const extent = placeSeals(seals, x, y, hw, hh, bh, window.innerWidth, window.innerHeight);
+    const below = y - extent - bh < 16 && y < window.innerHeight / 2;
+    const top = fit(below ? y + extent + 8 : y - extent - bh - 8, bottom - bh);
+    if (seals?.classList.contains("art-seal-strip")) {
+      const w = seals.offsetWidth;
+      seals.style.left = `${fit(x - w / 2, right - w) - x}px`;
+      seals.style.top = `${(below ? top - 46 : top + bh + 2) - y}px`;
+    } else if (seals) {
+      seals.style.left = seals.style.top = "0px";
+    }
     bar.style.top = `${top - y}px`;
     bar.style.left = `${fit(x - bw / 2, right - bw) - x}px`;
     if (!menu) return;

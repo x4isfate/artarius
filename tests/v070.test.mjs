@@ -18,11 +18,12 @@ const paint = async (studio, typeId, cells) => {
 };
 // 0.9.9: слои заводятся в окне «Слои», типы — в окне инструмента.
 const addLayer = async (studio, name, exclusive) => {
+  const prior = new Set(studio.layers.map(l => l.id));
   studio.toggleLayers(true);
   studio.newLayer();
   Object.assign(studio.layerForm, { name, exclusive });
   await studio.saveLayerForm();
-  return studio.layers.find(l => l.name === name);
+  return studio.layers.find(l => !prior.has(l.id) && l.name === name);
 };
 const addAreaType = async (studio, name, layerId) => {
   studio.openTypeForm("area");

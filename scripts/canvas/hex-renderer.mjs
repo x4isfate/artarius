@@ -1194,8 +1194,10 @@ export default class HexRenderer {
       }
     }
     // Зона, в которую пойдут гексы. Граница считается один раз, пока зона не поменялась.
-    if ( studio.tool === "zone" && studio.zone.target !== "new" ) {
-      const z = studio.states.get(studio.zone.target);
+    const outlineId = studio.tool === "select" && studio.hudOpen ? studio.sealPreview
+      : studio.tool === "zone" && studio.zone.target !== "new" ? studio.zone.target : null;
+    if ( outlineId ) {
+      const z = studio.states.get(outlineId);
       if ( z ) {
         const sig = JSON.stringify(z.system.geometry?.cells ?? []);
         if ( this._targetEdges?.id !== z.id || this._targetEdges.sig !== sig ) {

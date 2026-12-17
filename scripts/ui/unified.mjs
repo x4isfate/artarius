@@ -8,6 +8,7 @@
  * обработчики в unifiedActions(); tools/check-buttons.mjs сверяет их с разметкой.
  */
 import { esc, icon, htmlToText } from "./dom.mjs";
+import { inspectSeals, zoneSeal } from "./zone-seals.mjs";
 import { colorField, iconImg } from "./panels.mjs";
 import { zoneCells, layerIdOf, lineLayerOf, markCell } from "../data/world.mjs";
 import { VIEW_PART_DEFS, VIEW_GROUPS, isShown } from "../data/view.mjs";
@@ -247,6 +248,7 @@ export const UnifiedUI = {
     if (row !== undefined && (!size || size === " art-plate-lg")) {
       return `<span class="art-work-terrain${size}" style="--c:${esc(c)};background-position:0 ${row * 100 / 12}%"></span>`;
     }
+    if (t?.kind === "area" && t.layerId !== "terrain") return zoneSeal(t, c, t.layerId, size);
     return `<span class="art-zsw${size}" style="--c:${esc(c)}"></span>`;
   },
 
@@ -402,6 +404,8 @@ export const UnifiedUI = {
       return this.uMarkPlate({ ...base, ...own }, size || " art-plate-sm");
     }
     if ( st.system.kind === "line" ) return `<i class="art-line-sw" style="--c:${esc(color)}"></i>`;
+    const layer = layerIdOf(st, s.layerTypes);
+    if (layer !== "terrain") return zoneSeal(type, color, layer, " art-plate-sm");
     return `<i class="art-swatch" style="--c:${esc(color)}"></i>`;
   },
 
@@ -748,7 +752,9 @@ export const UnifiedUI = {
         ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(this.t(`ART.LayerLook.group.${gid}`))}</span> <span class="art-cnt">${defs.length + own.length}</span></button>${plus}</div>
         ${open ? `<div class="art-lrows">${body}</div>` : ""}</section>`;
     }).join("");
-    const left = `${gm ? this.uNewbar("layer", { action: "newLayer", label: "ART.Layer.new" }) : ""}${zoneRows}${viewGroups}`;
+    const missing = s.missingTypes("layer").length;
+    const library = missing ? `<button type="button" class="art-btn art-fill-library" data-action="fillLibrary" data-kind="layer" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("folder-plus")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const left = `${gm ? this.uNewbar("layer", { action: "newLayer", label: "ART.Layer.new" }) : ""}${library}${zoneRows}${viewGroups}`;
     const head = this.host ? "" : `<header class="art-head">${icon("layer-group")}<h3>${esc(this.t("ART.Layer.title"))}</h3>
       <button type="button" class="art-icon-btn" data-action="toggleLayerPanel" title="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></header>`;
     return `${head}<div class="art-body art-uw" data-scroll="layers">${this.introHint("ART.Layer.barHint")}${strip}${this.uCols(left, this.renderLayerRight(), "layers")}</div>`;
@@ -1064,7 +1070,7 @@ export const UnifiedUI = {
         <div class="art-qi-list">${rows || `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>`}</div></div>`;
     } else if ( m?.kind === "zone" ) menu = this._hudZoneMenu(m);
     else if ( m?.kind === "delete" ) menu = this._hudMenu(sum, null);
-    return `${bar}${menu}`;
+    return `${bar}${menu}${inspectSeals(s, sum)}`;
   },
 
   /** Шапка меню быстрого осмотра с маленьким «+»: открыть полное окно с этим гексом. */

@@ -492,7 +492,10 @@
       "borders": "Borders",
       "peoples": "Peoples",
       "religions": "Religions",
-      "climate": "Climate"
+      "climate": "Climate",
+      "commerce": "Trade and resources",
+      "conflict": "War and influence",
+      "arcane": "Magic and special lands"
     },
     "View": {
       "marks": "Marks",
