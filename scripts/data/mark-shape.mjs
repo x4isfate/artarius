@@ -30,6 +30,16 @@ export function shapeOf(style) {
   return MARK_SHAPES.includes(style?.shape) ? style.shape : "circle";
 }
 
+// Keep the type's original color as the rim. New overrides are independent.
+export function markPaint(style, glass, mode = "auto") {
+  const rim = style.color || "#e8d6c3";
+  return {
+    shape: shapeOf({ shape: style.shape ?? (glass ? "hexagon" : "circle") }),
+    rim, bgColor: style.bgColor || (glass ? "#21161a" : "#111111"),
+    iconColor: style.iconColor || (glass && mode !== "icon" && mode !== "classic" ? "#ffedba" : rim)
+  };
+}
+
 /** Маленький образец формы для кнопки выбора (SVG 24×24). */
 export function shapeSwatch(shape) {
   const pts = shapePoints(shape, 9);

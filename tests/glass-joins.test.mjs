@@ -4,11 +4,45 @@ import { readFileSync } from "node:fs";
 import HexMath from "../scripts/hex/hexmath.mjs";
 import { cellShape, clipFrame, edgeMotif, joinChance } from "../scripts/canvas/glass-joins.mjs";
 import { GlassTerrain, motifIndex, zoomLevel } from "../scripts/canvas/glass.mjs";
+import { biomeFields } from "../scripts/canvas/biome-fields.mjs";
+import { markPaint } from "../scripts/data/mark-shape.mjs";
 import HexRenderer from "../scripts/canvas/hex-renderer.mjs";
 import { roughPolygon } from "../scripts/geometry/geometry.mjs";
 
 const regular = ["plains", "forest", "hills", "swamp", "desert", "savanna", "jungle", "taiga", "tundra", "mangrove"];
 const peaks = ["mountains", "snow"];
+
+test("growth follows the biome, not zone IDs or chunks, and pins replace only their own automatic center", () => {
+  const grid = new HexMath({ rows: 5, cols: 19 });
+  const land = k => Number(k.split(",")[1]) === 5 ? "water" : "forest";
+  const auto = biomeFields(grid, grid.allCells(), land, new Set());
+  assert.equal(auto.has("2,5"), false);
+  assert.equal(auto.get("2,2").core, true);
+  assert.equal([...auto.values()].filter(v => v.core).length, 2);
+  const pinned = biomeFields(grid, grid.allCells(), land, new Set(["2,10", "2,16", "2,5"]));
+  assert.deepEqual([...pinned].filter(([,v]) => v.core).map(([k]) => k).sort(), ["2,10", "2,16", "2,2"]);
+  assert.ok(pinned.get("2,11").weight > pinned.get("2,12").weight);
+  assert.equal(pinned.get("2,11").weight, pinned.get("2,15").weight);
+});
+
+test("continuous glass keeps a lone motif inside its hex, expands only into like neighbors, no edge sprites", () => {
+  const grid = new HexMath({ rows: 5, cols: 5 });
+  for (const type of [...regular, ...peaks]) {
+    const lone = cellShape(grid, [2,2], type, () => "water", false, false);
+    assert.deepEqual(lone.artOutline, lone.outline);
+    const shared = cellShape(grid, [2,2], type, c => c.join() === "2,3" ? type : "water", false, false);
+    assert.equal(shared.artOutline.length, lone.artOutline.length + 4);
+    assert.deepEqual(shared.joins, []);
+  }
+});
+
+test("marker defaults and individual colors are independent", () => {
+  const style = { color: "#cc9966", bgColor: "#111234", iconColor: "#effafa" };
+  assert.equal(markPaint(style, true).shape, "hexagon");
+  assert.equal(markPaint(style, false).shape, "circle");
+  assert.deepEqual(markPaint({ ...style, shape: "none" }, true),
+    { shape: "none", rim: style.color, iconColor: style.iconColor, bgColor: style.bgColor });
+});
 
 test("12 distinct SVG joins, 100% ridges, 85% other land, no water or custom joins", () => {
   const svg = readFileSync(new URL("../assets/glass/joins.svg", import.meta.url), "utf8");
@@ -93,6 +127,29 @@ class Graphics {
 }
 globalThis.PIXI = { Graphics, Container: Graphics, Matrix: class {}, LINE_JOIN: {}, LINE_CAP: {} };
 
+test("twelve heart frames load independently, respect manual centers and leave ordinary cells alone", () => {
+  const grid = new HexMath({ rows: 1, cols: 12 });
+  const types = ["plains", "forest", "hills", "mountains", "swamp", "desert", "snow", "savanna", "jungle", "taiga", "tundra", "mangrove"];
+  const zones = types.map((id, i) => ({ id, system: { typeId: id, geometry: { centers: [[0, i]] } } }));
+  const vis = new Map(zones.map(z => [z.id, z.system.geometry.centers]));
+  const terrain = new GlassTerrain();
+  const frames = Array.from({ length: 130 }, () => ({ width: 126, height: 144 }));
+  const hearts = frames.slice(0, 12).map(t => ({ ...t }));
+  const draw = sheet => terrain.update(grid, zones, vis, new Map(), frames, {}, () => new Graphics(), false, sheet);
+  draw(null);
+  const chunk = terrain.chunks.get("0,0");
+  assert.ok(chunk.pending);
+  draw(hearts);
+  assert.equal(terrain.chunks.get("0,0"), chunk);
+  assert.equal(chunk.pending, null);
+  assert.deepEqual(new Set([...chunk.art.textures, ...chunk.ridges.textures]), new Set(hearts));
+  zones[1].system.geometry.centers = [];
+  draw(hearts);
+  const fresh = terrain.chunks.get("0,0");
+  assert.equal(fresh.art.textures.includes(hearts[1]), false);
+  assert.equal(fresh.art.textures.filter(t => frames.includes(t)).length, 1);
+});
+
 test("glass coast follows the actual land outline, even with double and hatch strokes", () => {
   const grid = new HexMath({ rows: 1, cols: 2 });
   const coast = pattern => HexRenderer.prototype._drawCoast.call({ grid, rough: true, glass: true },
@@ -113,7 +170,7 @@ test("12x12 cache handles late sheets, joins across chunks, coast settings and z
   const frames = Array.from({ length: 130 }, () => ({ width: 126, height: 144 }));
   const joins = Array.from({ length: 12 }, () => ({ width: 128, height: 128 }));
   const update = (world = { rough: true }, tiles = frames, edges = joins) =>
-    terrain.update(grid, zones, visible, new Map(), tiles, world, () => new Graphics(), edges);
+    terrain.update(grid, zones, visible, new Map(), tiles, { edgeMotifs: true, ...world }, () => new Graphics(), edges);
   update({ rough: true }, null, null);
   const [west, middle, east] = terrain.chunks.values();
   const { depths, coast } = terrain;
@@ -138,11 +195,13 @@ test("12x12 cache handles late sheets, joins across chunks, coast settings and z
   assert.ok(second.destroyed && east.ground.destroyed);
   assert.equal(terrain.depths, depths);
   terrain.detail(0);
-  assert.equal(terrain.art.visible, false);
+  assert.equal(terrain.art.visible, true);
+  assert.equal(terrain.waves.visible, false);
   terrain.detail(2);
   assert.equal(terrain.ridges.visible, true);
-  assert.equal(terrain.art.visible, false);
+  assert.equal(terrain.art.visible, true);
   terrain.detail(3);
+  assert.equal(terrain.waves.visible, true);
   assert.equal(terrain.art.visible, true);
 });
 

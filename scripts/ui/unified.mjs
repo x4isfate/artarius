@@ -8,6 +8,7 @@
  * обработчики в unifiedActions(); tools/check-buttons.mjs сверяет их с разметкой.
  */
 import { esc, icon, htmlToText } from "./dom.mjs";
+import { inspectSeals, zoneSeal } from "./zone-seals.mjs";
 import { colorField, iconImg } from "./panels.mjs";
 import { zoneCells, layerIdOf, lineLayerOf, markCell } from "../data/world.mjs";
 import { VIEW_PART_DEFS, VIEW_GROUPS, isShown } from "../data/view.mjs";
@@ -16,7 +17,7 @@ import { hasField } from "../data/fields.mjs";
 import { FOLDER_COLORS, COAST_DEFAULTS } from "../constants.mjs";
 import { ASPECT_ICONS, searchItems, stepsLabel, statusIdsOf, aspectsWith, isImageIcon, hasEntryLike } from "../data/aspects.mjs";
 import { statusIcon, BASE_STATUSES, BASE_ASPECTS } from "../data/statuses.mjs";
-import { shapeFrame, shapeOf } from "../data/mark-shape.mjs";
+import { shapeFrame, markPaint } from "../data/mark-shape.mjs";
 import { canNest } from "../data/folders.mjs";
 import { markerFrame, terrainRow } from "../canvas/glass.mjs";
 
@@ -207,12 +208,27 @@ export const UnifiedUI = {
    * внутри значок или эмодзи. Размер задаёт настройка «Размер значков» (переменная --art-ik).
    */
   uMarkPlate(style, size = "") {
-    const c = style?.color ?? "#ccc";
-    const shape = shapeOf(style);
+    const world = this.backend.world?.();
+    const { shape, rim, bgColor, iconColor } = markPaint(style ?? {}, world?.style === "glass", world?.glassMarks);
+    const frame = world?.style === "glass" && world.glassMarks !== "classic" ? markerFrame(style?.icon) : undefined;
     const inner = style?.emoji ? `<span class="art-emoji">${esc(style.emoji)}</span>`
-      : style?.icon ? iconImg(style.icon, style.iconColor || c, { tint: style.tint !== false, cls: "art-plate-ico" }) : "";
+      : frame !== undefined ? `<span class="art-plate-ico art-mask art-glass-mask" style="--c:${esc(style.tint === false ? "#ffffff" : iconColor)};mask-position:${(frame % 15) * 100 / 14}% ${Math.floor(frame / 15) * 100 / 13}%"></span>`
+      : style?.icon ? iconImg(style.icon, iconColor, { tint: style.tint !== false, cls: "art-plate-ico" }) : "";
     const cls = String(size).replace(/art-plate-/g, "art-mp-");
-    return `<span class="art-mplate${cls} art-mshape-${shape}" style="--c:${esc(c)}">${shapeFrame(shape)}${inner}</span>`;
+    return `<span class="art-mplate${cls} art-mshape-${shape}" style="--c:${esc(rim)};--plate-bg:${esc(bgColor)}">${shapeFrame(shape)}${inner}</span>`;
+  },
+
+  uMarkColors(style, id = "") {
+    const world = this.backend.world?.();
+    const paint = markPaint(style, world?.style === "glass", world?.glassMarks);
+    const keys = paint.shape === "none" ? [] : ["color", "bgColor"];
+    if (!style.emoji) keys.push("iconColor");
+    const fields = keys.map(key => {
+      const attrs = id ? `data-field="${key}" data-id="${esc(id)}"` : `data-model="typeForm.${key}"`;
+      const prop = key === "color" ? "rim" : key;
+      return `<label class="art-field"><span>${esc(this.t("ART.Shape." + prop))}</span>${colorField(attrs, paint[prop], (id || "tf") + "-" + key)}</label>`;
+    });
+    return fields.length ? `<div class="art-mark-colors">${fields.join("")}</div>` : "";
   },
 
   /** Крупный значок типа для плитки и шапки. */
@@ -232,6 +248,7 @@ export const UnifiedUI = {
     if (row !== undefined && (!size || size === " art-plate-lg")) {
       return `<span class="art-work-terrain${size}" style="--c:${esc(c)};background-position:0 ${row * 100 / 12}%"></span>`;
     }
+    if (t?.kind === "area" && t.layerId !== "terrain") return zoneSeal(t, c, t.layerId, size);
     return `<span class="art-zsw${size}" style="--c:${esc(c)}"></span>`;
   },
 
@@ -384,12 +401,11 @@ export const UnifiedUI = {
     const color = st.system.style?.color ?? type?.style?.color ?? "#ccc";
     if ( st.system.kind === "object" ) {
       const own = st.system.style ?? {}, base = type?.style ?? {};
-      return this.uMarkPlate({
-        color, icon: own.icon ?? base.icon, emoji: own.emoji ?? base.emoji,
-        tint: own.tint ?? base.tint, iconColor: own.iconColor ?? base.iconColor, shape: own.shape ?? base.shape
-      }, size || " art-plate-sm");
+      return this.uMarkPlate({ ...base, ...own }, size || " art-plate-sm");
     }
     if ( st.system.kind === "line" ) return `<i class="art-line-sw" style="--c:${esc(color)}"></i>`;
+    const layer = layerIdOf(st, s.layerTypes);
+    if (layer !== "terrain") return zoneSeal(type, color, layer, " art-plate-sm");
     return `<i class="art-swatch" style="--c:${esc(color)}"></i>`;
   },
 
@@ -504,7 +520,7 @@ export const UnifiedUI = {
     // model.png has 15 x 14 padded cells, matching the marker indices on the canvas.
     const frame = kind === "object" && !type.style?.emoji ? markerFrame(type.style?.icon) : undefined;
     const art = frame === undefined ? this.uTypeIcon(type, " art-plate-lg") :
-      `<span class="art-work-model" aria-hidden="true" style="background-position:${(frame % 15) * 100 / 14}% ${Math.floor(frame / 15) * 100 / 13}%"></span>`;
+      `<span class="art-work-model" aria-hidden="true" style="background-position:${(frame % 15) * 100 / 14}% ${Math.floor(frame / 15) * 100 / 13}%">${this.uMarkPlate(type.style, " art-plate-xs")}</span>`;
     const head = this.uHead(art, type.name, this.uTypeChip(kind, type));
 
     const nameField = (ph, enter) => this.namePicker.field(this.t("ART.Field.name"),
@@ -639,7 +655,7 @@ export const UnifiedUI = {
     const type = f.id ? s.typeById(f.id) : null;
     // Шапка формы — живой образец (1.0.1): цвет, значок или эмодзи, форма метки меняются сразу.
     const fIcon = /[/.]/.test(String(f.icon ?? "")) ? f.icon : "";
-    const live = { kind, style: { color: f.color, icon: fIcon, emoji: f.emoji, tint: f.tint, shape: f.shape, pattern: f.linePattern } };
+    const live = { kind, style: { ...f, icon: fIcon, pattern: f.linePattern } };
     const sw = kind === "object" && !fIcon && !f.emoji
       ? `<span class="art-plate art-plate-lg">${icon(TOOL_ICON[kind])}</span>`
       : this.uTypeIcon(live, " art-plate-lg");
@@ -648,7 +664,7 @@ export const UnifiedUI = {
       ${f.pattern && f.pattern !== "none" ? `<label class="art-field art-inline"><span>${esc(this.t("ART.Pattern.color"))}</span>${colorField('data-model="typeForm.patternColor"', f.patternColor || "#1a1a1a", "tf-pcolor")}</label>` : ""}` : "";
     const pct = Math.round((Number(f.size) || 0.62) * 100);
     const cellOpts = [1, 2, 3, 4].map(n => `<option value="${n}"${n === Number(f.cells || 1) ? " selected" : ""}>${n}×${n}</option>`).join("");
-    const object = kind === "object" ? `${this.renderShapePicker(f.shape)}
+    const object = kind === "object" ? `${this.renderShapePicker(f.shape)}${this.uMarkColors(f)}
       <div class="art-grid2">
         <label class="art-field"><span>${esc(this.t("ART.Size.cells"))}</span><select data-model="typeForm.cells">${cellOpts}</select></label>
         <label class="art-field"><span>${esc(this.t("ART.Size.scale", { n: pct }))}</span>
@@ -662,7 +678,7 @@ export const UnifiedUI = {
       <label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span>
         <input type="text" data-model="typeForm.name" data-key="tf-name" data-enter="saveType" value="${esc(f.name)}" placeholder="${esc(this.t({ object: "ART.Type.namePhObject", line: "ART.Type.namePhLine" }[kind] ?? "ART.Type.namePh"))}"></label>
       <div class="art-grid2"><label class="art-field"><span>${esc(this.t("ART.Folder.one"))}</span><select data-model="typeForm.folder">${fopts}</select></label>${layerSel}</div>
-      <label class="art-field art-inline"><span>${esc(this.t("ART.Field.color"))}</span>${colorField('data-model="typeForm.color"', f.color, "tf-color")}</label>
+      ${kind === "object" ? "" : `<label class="art-field art-inline"><span>${esc(this.t("ART.Field.color"))}</span>${colorField('data-model="typeForm.color"', f.color, "tf-color")}</label>`}
       ${area}${object}${kind === "line" ? this.renderLineStyle(f) : ""}
       ${this.uLabelBlock(kind, f, { type: true })}
       ${this.uTypeVisibility(f)}
@@ -736,7 +752,9 @@ export const UnifiedUI = {
         ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(this.t(`ART.LayerLook.group.${gid}`))}</span> <span class="art-cnt">${defs.length + own.length}</span></button>${plus}</div>
         ${open ? `<div class="art-lrows">${body}</div>` : ""}</section>`;
     }).join("");
-    const left = `${gm ? this.uNewbar("layer", { action: "newLayer", label: "ART.Layer.new" }) : ""}${zoneRows}${viewGroups}`;
+    const missing = s.missingTypes("layer").length;
+    const library = missing ? `<button type="button" class="art-btn art-fill-library" data-action="fillLibrary" data-kind="layer" title="${esc(this.t("ART.Aspect.seedHint"))}">${icon("folder-plus")} ${esc(this.t("ART.Aspect.seed"))} · ${missing}</button>` : "";
+    const left = `${gm ? this.uNewbar("layer", { action: "newLayer", label: "ART.Layer.new" }) : ""}${library}${zoneRows}${viewGroups}`;
     const head = this.host ? "" : `<header class="art-head">${icon("layer-group")}<h3>${esc(this.t("ART.Layer.title"))}</h3>
       <button type="button" class="art-icon-btn" data-action="toggleLayerPanel" title="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></header>`;
     return `${head}<div class="art-body art-uw" data-scroll="layers">${this.introHint("ART.Layer.barHint")}${strip}${this.uCols(left, this.renderLayerRight(), "layers")}</div>`;
@@ -1023,10 +1041,20 @@ export const UnifiedUI = {
     const who = owners.length > 1 || owners.some(x => x.system.kind !== "object");
     const asp = owners.length ? `<div class="art-qi-asp">${owners.map(x => `<div class="art-qi-asp-row">${who
       ? `<span class="art-qi-asp-who" title="${esc(x.name || this.t("ART.Card.unnamed"))}">${this.uFeatureIcon(x)}</span>` : ""}${this.statusChips(x, { limit: 10, nested: true })}</div>`).join("")}</div>` : "";
-    const bar = `<div class="art-qi-bar${asp ? " art-qi-has-asp" : ""}"><div class="art-qi-row"><span class="art-qi-what">${what}</span><span class="art-qi-sep"></span>
+    const world = this.backend.world?.();
+    const terrainId = sum.terrain?.system.typeId;
+    const terrain = terrainId && terrainRow(terrainId) !== undefined ? s.typeById(terrainId) : null;
+    const pinned = sum.terrain?.system.geometry?.centers?.some(([r, c]) => i === r && j === c);
+    const center = this.backend.isGM && sum.cells === 1 && terrain && terrainId !== "water"
+      && world?.style === "glass" && !world.edgeMotifs
+      ? btn("biomeCenter", "biome-center", this.t(pinned ? "ART.Hud.unpin" : "ART.Hud.pin"), pinned) : "";
+    const bar = `<div class="art-qi-bar${asp ? " art-qi-has-asp" : ""}"><div class="art-qi-row">
+      ${terrain && sum.cells === 1 ? this.uTypeIcon(terrain) : ""}
+      <span class="art-qi-what" title="${esc(facts.join(" · "))}">${what}</span><span class="art-qi-sep"></span>
       ${btn("hudMark", "location-dot", this.t("ART.Hud.markPick"), m?.kind === "type")}
       ${btn("hudZone", "draw-polygon", this.t("ART.Hud.zoneAdd"), m?.kind === "zone")}
       ${btn("hudLine", "route", this.t("ART.Hud.line"))}
+      ${center}
       <span class="art-qi-sep"></span>
       <button type="button" class="art-qbtn art-qbtn-flat" data-action="hudDetails" title="${esc(this.t("ART.Hud.detailsN", { n }))}" aria-label="${esc(this.t("ART.Hud.details"))}">${icon("circle-info")}${n ? `<small>${n}</small>` : ""}</button></div>${asp}</div>`;
     let menu = "";
@@ -1039,10 +1067,10 @@ export const UnifiedUI = {
         ${this.uTypeIcon(t, " art-plate-sm")}<span>${mark(t.name, q)}</span><small class="art-muted">${esc(folders.get(t.id) ?? "")}</small></button>`).join("");
       menu = `<div class="art-hud-menu art-qi-menu" role="menu">${this._qiHead("ART.Hud.markPickShort", "object")}
         <input type="search" class="art-search" data-model="hudMenu.q" data-key="hud-mark-q" value="${esc(q)}" placeholder="${esc(this.t("ART.Hud.findMark"))}">
-        ${rows || `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>`}</div>`;
+        <div class="art-qi-list">${rows || `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>`}</div></div>`;
     } else if ( m?.kind === "zone" ) menu = this._hudZoneMenu(m);
     else if ( m?.kind === "delete" ) menu = this._hudMenu(sum, null);
-    return `${bar}${menu}`;
+    return `${bar}${menu}${inspectSeals(s, sum)}`;
   },
 
   /** Шапка меню быстрого осмотра с маленьким «+»: открыть полное окно с этим гексом. */

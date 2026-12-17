@@ -5,7 +5,7 @@
  */
 import { largestComponent, labelPath, placeLetters, fitFontSize } from "../geometry/label-path.mjs";
 import { GlassSheets, GlassTerrain, markerFrame, zoomLevel } from "./glass.mjs";
-import { shapePoints, shapeOf } from "../data/mark-shape.mjs";
+import { shapePoints, markPaint } from "../data/mark-shape.mjs";
 import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, markLayerOf, zoneCells } from "../data/world.mjs";
 import { COAST_DEFAULTS } from "../constants.mjs";
 import { resolveStyleOf } from "./style.mjs";
@@ -220,7 +220,7 @@ export default class HexRenderer {
     for ( const label of this.lineLabels.children ) label.visible = level >= (label.minDetail ?? 4);
     for ( const label of this.zoneLabels.children ) {
       if ( !this.glass ) label.visible = true;
-      else if ( label.layerId === "politics" ) label.visible = level <= 1;
+      else if ( label.layerId === "politics" ) label.visible = true;
       else if ( label.layerId === "regions" ) label.visible = level === 2 || level === 3;
       else label.visible = level >= 3;
     }
@@ -270,8 +270,10 @@ export default class HexRenderer {
     if ( terrainVisible ) {
       const land = zones.filter(z => layerIdOf(z, types) === "terrain");
       const frames = this.glass ? this.sheets.get("terrain") : null;
-      const joins = this.glass ? this.sheets.get("joins") : null;
-      const key = [this.glass, !!frames, frames === false, joins !== null, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null), ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}`)].join("#");
+      const joins = this.glass && world.edgeMotifs ? this.sheets.get("joins") : false;
+      const hearts = this.glass && !world.edgeMotifs ? this.sheets.get("hearts") : false;
+      const key = [this.glass, !!frames, frames === false, !!world.edgeMotifs, joins !== null, hearts !== null, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null),
+        ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}|${sig(z.system.geometry?.centers ?? [])}`)].join("#");
       if ( this._terrain?.key !== key ) {
         const coastStyle = { ...COAST_DEFAULTS, ...(world.coast ?? {}) };
         let objs;
@@ -282,7 +284,7 @@ export default class HexRenderer {
           }
           const colors = new Map(land.map(z => [z.system.typeId, resolveStyleOf(z, types).color]));
           objs = this._glassTerrain.update(this.grid, land, vis, colors, frames, world,
-            (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3), joins);
+            (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3), joins, hearts);
         } else {
           this._drop(this._terrain?.objs);
           this._glassTerrain = null;
@@ -1040,9 +1042,11 @@ export default class HexRenderer {
     const bg = new PIXI.Graphics();
     const frame = this.glass && !style.emoji && this.world.glassMarks !== "classic"
       ? markerFrame(style.icon) : undefined;
-    const shape = shapeOf(style);
+    const { shape, rim, bgColor, iconColor } = markPaint(style, this.glass, this.world?.glassMarks);
+    const ratio = shape === "diamond" ? 0.47 : shape === "shield" ? 0.56 : 0.64;
     if ( shape !== "none" ) {
-      bg.beginFill(0x111111, 0.62).lineStyle(Math.max(2, size / 22), color(style.color), 0.95);
+      bg.beginFill(color(bgColor), this.glass || style.bgColor ? 1 : 0.62)
+        .lineStyle(Math.max(1, size / 22), color(rim), 1);
       const pts = shapePoints(shape, size * 0.5);
       if ( pts ) bg.drawPolygon(pts.flat());
       else bg.drawCircle(0, 0, size * 0.5);
@@ -1058,12 +1062,12 @@ export default class HexRenderer {
       const sprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
       sprite.anchor.set(0.5);
       // Значки библиотеки белые и красятся цветом типа; свою цветную картинку можно не красить.
-      sprite.tint = style.tint === false ? 0xffffff : color(style.iconColor || style.color);
+      sprite.tint = style.tint === false ? 0xffffff : color(iconColor);
       c.addChild(sprite);
       const fit = tex => {
         if ( !tex || sprite.destroyed || c.glassReady ) return;
         sprite.texture = tex;
-        const k = (size * 0.66) / Math.max(tex.width, tex.height, 1);
+        const k = (size * ratio) / Math.max(tex.width, tex.height, 1);
         sprite.scale.set(k);
       };
       const standard = () => {
@@ -1073,27 +1077,40 @@ export default class HexRenderer {
       };
       if ( frame === undefined ) standard();
       else {
-        const tint = sprite.tint;
+        // The old badge and marker PNGs baked in a black hexagon. Compose
+        // the illustration, vector frame and tinted mask independently.
+        const model = new PIXI.Sprite(PIXI.Texture.EMPTY);
+        model.anchor.set(0.5);
+        c.addChildAt(model, 0);
         c.updateGlass = () => {
           const requested = this.world.glassMarks;
           const mode = ["icon", "badge", "model", "marker"].includes(requested)
             ? requested : this.detail >= 5 || (this.detail >= 4 && size > this.grid.radius * 0.8) ? "marker" : "badge";
-          const sheet = this.sheets.get(mode);
-          if ( sheet === false ) {
+          const full = mode === "marker", solo = mode === "model";
+          const image = (full || solo) && this.sheets.get("model");
+          const mask = !solo && this.sheets.get("icon");
+          if ( (!solo && mask === false) || (solo && image === false) ) {
             if ( !c.standardIcon ) {
               c.standardIcon = true;
               standard();
             }
             return;
           }
-          if ( !sheet || sprite.texture === sheet[frame] ) return;
+          if ( (!solo && !mask) || ((solo || full) && image === null) ) return;
           c.glassReady = true;
-          const mask = mode === "icon";
-          bg.visible = mask;
-          sprite.tint = mask ? tint : 0xffffff;
-          sprite.texture = sheet[frame];
-          const factor = mask ? 0.66 : mode === "marker" && !(slot.count > 1) ? 1.22 : 1;
-          sprite.scale.set(size * factor / sprite.texture.width);
+          model.visible = !!image;
+          if (image) {
+            model.texture = image[frame];
+            model.scale.set(size * (full && !(slot.count > 1) ? 1.22 : 1) / model.texture.width);
+          }
+          bg.visible = sprite.visible = !solo;
+          if (solo) return;
+          const inset = full && !!image;
+          const factor = inset ? 0.51 : 1;
+          bg.scale.set(factor);
+          bg.y = sprite.y = inset ? size * 0.32 : 0;
+          sprite.texture = mask[frame];
+          sprite.scale.set(size * factor * ratio / sprite.texture.width);
         };
         c.updateGlass();
       }
@@ -1177,8 +1194,10 @@ export default class HexRenderer {
       }
     }
     // Зона, в которую пойдут гексы. Граница считается один раз, пока зона не поменялась.
-    if ( studio.tool === "zone" && studio.zone.target !== "new" ) {
-      const z = studio.states.get(studio.zone.target);
+    const outlineId = studio.tool === "select" && studio.hudOpen ? studio.sealPreview
+      : studio.tool === "zone" && studio.zone.target !== "new" ? studio.zone.target : null;
+    if ( outlineId ) {
+      const z = studio.states.get(outlineId);
       if ( z ) {
         const sig = JSON.stringify(z.system.geometry?.cells ?? []);
         if ( this._targetEdges?.id !== z.id || this._targetEdges.sig !== sig ) {

@@ -84,7 +84,11 @@ export function remapFeatures(states, { before, after, center, inBounds }) {
         cells.push(n);
       }
       if ( !cells.length ) del.push(s.id);
-      else update.push({ ...s, system: { ...sys, geometry: { ...g, cells } } });
+      else {
+        const geometry = { ...g, cells };
+        if (g.centers?.length) geometry.centers = g.centers.map(c => mapCell(c)).filter(inBounds);
+        update.push({ ...s, system: { ...sys, geometry } });
+      }
     } else if ( sys.kind === "object" ) {
       const cell = g.cell ? mapCell(g.cell) : null;
       if ( cell && !inBounds(cell) ) { del.push(s.id); continue; }

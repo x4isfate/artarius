@@ -4,7 +4,7 @@
  * Как и студия, этот код не знает ни про Foundry, ни про PIXI.
  */
 import { libraryPlan } from "./data/library.mjs";
-import { COAST_DEFAULTS, STARTER_TYPES } from "./constants.mjs";
+import { COAST_DEFAULTS, STARTER_LAYERS, STARTER_TYPES } from "./constants.mjs";
 import { groupByFolders, nextFolderColor, materialize } from "./data/folders.mjs";
 import { attachItem, attachInto, detachItem, hostsOf, searchItems, rankItems, baseItems, statusIdsOf, cleanSteps, stepsOf,
   itemByName, looseEntries, linkEntries, isImageIcon } from "./data/aspects.mjs";
@@ -509,18 +509,21 @@ export const StudioKit = {
   },
 
   missingTypes(kind) {
-    if (!this.backend.isGM || !["object", "line"].includes(kind)) return [];
-    return libraryPlan(STARTER_TYPES, this.types, this.folders(), kind).types;
+    if (!this.backend.isGM || !["object", "line", "area", "layer"].includes(kind)) return [];
+    const plan = libraryPlan(STARTER_TYPES, this.types, this.folders(), kind, this.layers, STARTER_LAYERS);
+    return kind === "layer" ? plan.layers : plan.types;
   },
 
   async fillLibrary(kind) {
-    if (!this.backend.isGM || this._filling || !["object", "line"].includes(kind)) return;
+    if (!this.backend.isGM || this._filling || !["object", "line", "area", "layer"].includes(kind)) return;
     this._filling = true;
     try {
       if (this.backend.fillLibrary) await this.backend.fillLibrary(kind);
       else {
         const folders = this.folders();
-        const plan = libraryPlan(STARTER_TYPES, this.types, folders, kind);
+        const layers = this.layers;
+        const plan = libraryPlan(STARTER_TYPES, this.types, folders, kind, layers, STARTER_LAYERS);
+        if (plan.layers.length) await this.backend.setLayers([...layers, ...plan.layers]);
         if (plan.folders.length) await this.backend.setFolders([...folders, ...plan.folders]);
         if (plan.types.length) await this.backend.saveTypes(plan.types);
       }

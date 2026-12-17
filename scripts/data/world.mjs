@@ -43,10 +43,14 @@ const isExclusive = (layers, id) => layerById(layers, id).exclusive !== false;
 
 const zonesOf = states => [...states.values()].filter(s => s.system?.kind === "area");
 
-const withCells = (state, cells) => ({
-  ...state,
-  system: { ...state.system, geometry: { ...(state.system.geometry ?? {}), cells } }
-});
+const withCells = (state, cells) => {
+  const geometry = { ...state.system.geometry, cells };
+  if (geometry.centers?.length) {
+    const keep = new Set(cells.map(cellKey));
+    geometry.centers = geometry.centers.filter(c => keep.has(cellKey(c)));
+  }
+  return { ...state, system: { ...state.system, geometry } };
+};
 
 /** Следующий цвет для новой державы: первый из набора, которого ещё нет у зон. */
 export function nextZoneColor(states) {

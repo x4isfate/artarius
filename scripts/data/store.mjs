@@ -1,4 +1,5 @@
 import { LIBRARY_FOLDERS, LIBRARY_TYPES, libraryPlan } from "./library.mjs";
+import { ZONE_LAYERS, ZONE_TYPES } from "./zone-library.mjs";
 import { MODULE_ID, FEATURE_TYPE, STARTER_TYPES, STARTER_LAYERS, CLAIM_STATUS } from "../constants.mjs";
 
 const OPEN_STATUSES = [CLAIM_STATUS.pending, CLAIM_STATUS.check, CLAIM_STATUS.rolled];
@@ -65,14 +66,17 @@ export async function upgradeAtlas(atlas) {
 export function upgradedTypesAndLayers(oldTypes, oldLayers) {
   const layers = oldLayers.map(l => ({ exclusive: l.id !== "overlay" && l.exclusive !== false, ...l }));
   for ( const l of STARTER_LAYERS ) {
-    if ( layers.some(x => x.id === l.id) ) continue;
+    if ( ZONE_LAYERS.some(x => x.id === l.id) || layers.some(x => x.id === l.id) ) continue;
     // Новый свободный слой встаёт под «Прочее», чтобы свои пометки мастера оставались сверху.
     const over = layers.findIndex(x => x.id === "overlay");
     if ( over >= 0 && l.id !== "overlay" ) layers.splice(over, 0, { ...l });
     else layers.push({ ...l });
   }
   const types = [...oldTypes];
-  for ( const t of STARTER_TYPES ) if ( !LIBRARY_TYPES.includes(t) && !types.some(x => x.id === t.id) ) types.push(foundry.utils.deepClone(t));
+  for ( const t of STARTER_TYPES ) {
+    if ( LIBRARY_TYPES.includes(t) || ZONE_TYPES.includes(t) || types.some(x => x.id === t.id) ) continue;
+    types.push(foundry.utils.deepClone(t));
+  }
   return { types, layers: layers.map((l, i) => ({ ...l, sort: i })) };
 }
 
@@ -349,15 +353,16 @@ export function ownedActorIds(user) {
 
 // Read and write the target journal once, even if the GM switches scenes during the save.
 export async function fillLibrary(kind, scene = canvas?.scene) {
-  if (!game.user.isGM || !["object", "line"].includes(kind)) return 0;
+  if (!game.user.isGM || !["object", "line", "area", "layer"].includes(kind)) return 0;
   const atlas = await ensureAtlas(scene);
   if (!atlas) return 0;
   const folders = getFolders(atlas);
-  const plan = libraryPlan(STARTER_TYPES, getTypes(atlas), folders, kind);
-  if (!plan.types.length) return 0;
-  await atlas.update({
-    [`flags.${MODULE_ID}.types`]: [...getAtlasTypes(atlas), ...plan.types],
-    [`flags.${MODULE_ID}.folders`]: [...folders, ...plan.folders]
-  });
-  return plan.types.length;
+  const layers = getLayers(atlas);
+  const plan = libraryPlan(STARTER_TYPES, getTypes(atlas), folders, kind, layers, STARTER_LAYERS);
+  const update = {};
+  if (plan.types.length) update[`flags.${MODULE_ID}.types`] = [...getAtlasTypes(atlas), ...plan.types];
+  if (plan.folders.length) update[`flags.${MODULE_ID}.folders`] = [...folders, ...plan.folders];
+  if (plan.layers.length) update[`flags.${MODULE_ID}.layers`] = [...layers, ...plan.layers];
+  if (Object.keys(update).length) await atlas.update(update);
+  return kind === "layer" ? plan.layers.length : plan.types.length;
 }

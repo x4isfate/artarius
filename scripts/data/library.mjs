@@ -122,7 +122,7 @@ export const lineFamily = id => {
 
 const norm = text => String(text ?? "").trim().toLowerCase().replaceAll("ё", "е");
 /** Add missing templates only. Never edit, rename or refile existing types. */
-export function libraryPlan(starters, types, existingFolders, kind) {
+export function libraryPlan(starters, types, existingFolders, kind, layers = [], starterLayers = []) {
   const ids = new Set(types.map(t => t.id));
   const names = new Set(types.filter(t => t.kind === kind && !t.personal).map(t => norm(t.name)));
   const add = starters.filter(t => t.kind === kind && !ids.has(t.id) && !names.has(norm(t.name)));
@@ -137,5 +137,19 @@ export function libraryPlan(starters, types, existingFolders, kind) {
     moved.set(f.id, id);
     folders.push({ ...f, id });
   }
-  return { folders, types: add.map(t => t.folder ? { ...t, folder: moved.get(t.folder) } : t) };
+  const addedLayers = [], mapped = new Map();
+  let sort = layers.reduce((max, l) => Math.max(max, Number(l.sort) || 0), -1);
+  if (kind === "area" || kind === "layer") {
+    for (const layer of starterLayers) {
+      if (kind === "area" && !add.some(t => t.layerId === layer.id)) continue;
+      const match = layers.find(l => l.id === layer.id)
+        ?? layers.find(l => norm(l.name) === norm(layer.name) && !starterLayers.some(s => s.id === l.id));
+      if (match) mapped.set(layer.id, match.id);
+      else addedLayers.push({ ...layer, sort: ++sort });
+    }
+  }
+  return { folders, layers: addedLayers, types: add.map(t => ({
+    ...t, ...(t.folder && { folder: moved.get(t.folder) }),
+    ...(mapped.has(t.layerId) && { layerId: mapped.get(t.layerId) })
+  })) };
 }

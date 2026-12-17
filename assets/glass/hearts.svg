@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="444" viewBox="0 0 520 444">
+  <title>Сердца биомов Артария</title>
+  <defs>
+    <g id="crown">
+      <path fill="#526c37" d="M-19-3-11-16 5-18 17-11 20 4 9 14-7 16-18 8Z"/>
+      <path fill="#98b353" d="M-19-3-11-16 5-18 1-4-7 16Z"/>
+      <path fill="#d2cd67" d="M-19-3-11-16 1-4Z"/>
+      <path fill="#78963b" d="M1-4 5-18 17-11 20 4Z"/>
+      <path fill="#374e32" d="M1-4 20 4 9 14Z"/>
+    </g>
+    <g id="reed">
+      <path fill="#d0ab4c" d="M-2 0-5-27 0-32 3-25 1 0Z"/>
+      <path fill="#ffe397" d="M-5-27 0-32 0-18Z"/>
+      <path fill="#976638" d="M0-32 3-25 1 0Z"/>
+      <path fill="#6b813e" d="M0 0-10-19-4-15Z"/>
+    </g>
+    <g id="ice">
+      <path fill="#68959e" d="M-7 0-9-33 0-46 9-30 6-1Z"/>
+      <path fill="#d9ffff" d="M-9-33 0-46 2-23Z"/>
+      <path fill="#9ad7d5" d="M-9-33 2-23 0 2Z"/>
+      <path fill="#3f6977" d="M2-23 9-30 6-1 0 2Z"/>
+    </g>
+    <g id="pool">
+      <path fill="#265960" d="M-42 9-23-4 14-8 43 6 25 23-5 30-32 22Z"/>
+      <path fill="#3c9092" d="M-42 9-23-4 14-8 43 6-8 13Z"/>
+      <path fill="#66bdb0" d="M-42 9-8 13 25 23-32 22Z"/>
+      <path fill="#bde3c0" d="M-37 11-4 11-15 14ZM3 20 34 14 24 19Z"/>
+    </g>
+  </defs>
+
+  <!-- Равнина. Золотые колосья -->
+  <g transform="translate(65 74)">
+    <path fill="#57703c" d="M-40 20-10 8 41 16 15 26Z"/>
+    <path fill="#87a444" d="M-40 20-10 8 14 18Z"/>
+    <use href="#reed" transform="translate(-10 17) rotate(-31) scale(1.3)"/>
+    <use href="#reed" transform="translate(6 18) rotate(29) scale(1.45)"/>
+    <use href="#reed" transform="translate(0 19) scale(1.65)"/>
+    <path fill="#f3cb5d" d="M-2-4-11-15-10-23-2-15ZM1-10 10-19 10-27 2-21Z"/>
+    <path fill="#385e35" d="M-3 21-27 1-20 1ZM3 21 20 1 28-1Z"/>
+  </g>
+
+  <!-- Лес. Древо с янтарной кроной -->
+  <g transform="translate(195 74)">
+    <path fill="#415e30" d="M-40 19-9 10 43 17 20 26-10 30Z"/>
+    <path fill="#64432e" d="M-27 25-8 14-5-6-25-18-20-20 1-11 20-24 23-18 7-5 9 15 27 23 5 20-5 28-3 20Z"/>
+    <path fill="#b67a39" d="M-27 25-8 14-5-6 0-10-3 20Z"/>
+    <use href="#crown" transform="translate(-22 -12) scale(.93)"/>
+    <use href="#crown" transform="translate(21 -13) scale(.98)"/>
+    <path fill="#a96329" d="M-24-20-15-36 3-43 21-33 26-14 8-2-12-5Z"/>
+    <path fill="#df942d" d="M-24-20-15-36 3-43-3-19-12-5Z"/>
+    <path fill="#ffda66" d="M-24-20-15-36 3-43-3-19Z"/>
+    <path fill="#f4b740" d="M3-43 21-33-3-19Z"/>
+    <path fill="#72482b" d="M-3-19 26-14 8-2Z"/>
+    <path fill="#fff1a7" d="M-15-36 3-43-10-29Z"/>
+  </g>
+
+  <!-- Холмы. Каменный круг -->
+  <g transform="translate(325 74)">
+    <path fill="#667a36" d="M-45 16-23-6 9-12 34-1 46 14 0 28Z"/>
+    <path fill="#c0bf55" d="M-45 16-23-6 9-12-1 9Z"/>
+    <path fill="#909f43" d="M-45 16-1 9 34-1 0 28Z"/>
+    <path fill="#544839" d="M-24 3-24-14-18-17-13-14-14 4ZM-7 0-8-28-1-35 7-30 8 1ZM14 5 15-15 23-19 25 1Z"/>
+    <path fill="#c5a573" d="M-24 3-24-14-18-17-19 2ZM-7 0-8-28-1-35-2-1ZM14 5 15-15 20-17 18 2Z"/>
+    <path fill="#f9d577" d="M-8-28-1-35 7-30-2-24Z"/>
+  </g>
+
+  <!-- Горы. Двойная вершина с золотой жилой -->
+  <g transform="translate(455 74)">
+    <path fill="#684131" d="M-46 16-19-15-10-10 2-42 20-14 26-21 46 17 11 30Z"/>
+    <path fill="#a56342" d="M-46 16-19-15-10-10-16 23ZM2-42 20-14 11 30Z"/>
+    <path fill="#d79961" d="M-39 18-10-10 2-42-10 21Z"/>
+    <path fill="#f9d493" d="M-10-10 2-42 8-19 2-23Z"/>
+    <path fill="#f8b334" d="M2-23 7-6 2 0 11 30-5 4 1-6-1-18Z"/>
+    <path fill="#fff2b1" d="M2-23 4-6-5 4 1-6Z"/>
+    <path fill="#be7852" d="M11 30 26-21 29 10Z"/>
+    <path fill="#edb980" d="M-46 16-19-15-27 4Z"/>
+  </g>
+
+  <!-- Болото. Цветок на воде -->
+  <g transform="translate(65 222)">
+    <use href="#pool"/>
+    <use href="#reed" transform="translate(-25 9) rotate(-12) scale(.76)"/>
+    <use href="#reed" transform="translate(26 10) rotate(12) scale(.62)"/>
+    <path fill="#36684c" d="M-23 15-5 5 26 12 11 21Z"/>
+    <path fill="#e1a495" d="M-2 12-22-9-5-5 0-24 7-6 21-10 11 8Z"/>
+    <path fill="#fff2c7" d="M0 10-8-9 0-24 8-9ZM-2 12-22-9-5-5Z"/>
+    <path fill="#bf6365" d="M0 10 21-10 11 8Z"/>
+    <path fill="#eabc42" d="M-6 2 0-7 6 2 0 11Z"/>
+  </g>
+
+  <!-- Пустыня. Оазис -->
+  <g transform="translate(195 222)">
+    <path fill="#ffe0a2" d="M-47 4-10-11 30-8 46 12 13 29-20 22Z"/>
+    <use href="#pool" transform="scale(.84 .8)"/>
+    <path fill="#925729" d="M-18 14-20-5-12-23-16-2-13 13ZM9 5 8-9 17-16 12-7 15 5Z"/>
+    <path fill="#326448" d="M-12-22-32-14-26-26-15-27-4-33 9-15-8-21-4-10ZM17-16 5-20-1-9 14-13 26-7 30-18Z"/>
+    <path fill="#99ad45" d="M-32-14-26-26-12-22-4-33 9-15-13-24ZM5-20-1-9 17-16 30-18 22-24 15-18Z"/>
+  </g>
+
+  <!-- Снега. Ледяные шпили -->
+  <g transform="translate(325 222)">
+    <path fill="#ecf7f7" d="M-42 14-5-2 43 14 0 26Z"/>
+    <use href="#ice" transform="translate(-15 15) rotate(-35) scale(.9)"/>
+    <use href="#ice" transform="translate(14 16) rotate(34) scale(.94)"/>
+    <use href="#ice" transform="translate(0 19) scale(1.3)"/>
+    <path fill="#f0fbff" d="M-31 16 6 11-2 25Z"/>
+  </g>
+
+  <!-- Саванна. Баобаб -->
+  <g transform="translate(455 222)">
+    <path fill="#926329" d="M-43 22-7 10 43 17 16 27Z"/>
+    <path fill="#5b3727" d="M-21 25-10 9-9-8-29-19-23-24-9-15-3-33 4-30 7-14 25-24 28-17 9-5 14 15 23 24 4 19-5 27Z"/>
+    <path fill="#af6930" d="M-21 25-10 9-9-8-1-17 0 12Z"/>
+    <path fill="#d79746" d="M-9-8-1-17-6 7Z"/>
+    <path fill="#636a27" d="M-42-17-29-28-18-28-9-39 12-36 19-26 35-24 43-13 16-15 5-24-13-18Z"/>
+    <path fill="#c6bb41" d="M-42-17-29-28-18-28-9-39 12-36-14-22ZM16-15 19-26 35-24Z"/>
+  </g>
+
+  <!-- Тропики. Многоярусная крона -->
+  <g transform="translate(65 370)">
+    <path fill="#234932" d="M-42 18-10 10 42 13 16 27Z"/>
+    <path fill="#693b25" d="M-28 25-6 6-3-26 7-19 8 8 26 24 4 15-3 30-5 16Z"/>
+    <use href="#crown" transform="translate(-21 -8) scale(1 .82)"/>
+    <use href="#crown" transform="translate(19 -10) scale(1 .92)"/>
+    <use href="#crown" transform="translate(-3 -23) scale(1.18 .98)"/>
+    <path fill="#246449" d="M-34-4-23 16-20 0ZM8-16 17 6 20-9ZM23-5 30 10 33-7Z"/>
+    <path fill="#ec9651" d="M-25 0-18-6-20 4ZM21-4 26-9 27-1Z"/>
+  </g>
+
+  <!-- Тайга. Старая ель -->
+  <g transform="translate(195 370)">
+    <path fill="#234238" d="M-32 21 0-37 33 23-3 29Z"/>
+    <path fill="#417e58" d="M-32 21 0-37-4 26Z"/>
+    <path fill="#103f3b" d="M-26 5 0-44 25 7 0 16Z"/>
+    <path fill="#80ae72" d="M-26 5 0-44 0 16Z"/>
+    <path fill="#28665b" d="M-19-10 0-44 17-7 1-1Z"/>
+    <path fill="#dce8c3" d="M-19-10 0-44 9-25-1-31-9-22Z"/>
+    <path fill="#b6ce97" d="M-26 5-15-16-18 0ZM-32 21-21 1-24 13Z"/>
+  </g>
+
+  <!-- Тундра. Каменная тура -->
+  <g transform="translate(325 370)">
+    <path fill="#344943" d="M-41 18-14 8 34 11 43 17 0 28Z"/>
+    <path fill="#d5e4d7" d="M-41 18-14 8 34 11 13 14 17 18Z"/>
+    <path fill="#414b4a" d="M-22 14-15 0 19-2 25 15 1 19ZM-18-4-9-16 10-17 17-2 0 1ZM-9-17-5-29 5-31 12-19Z"/>
+    <path fill="#98a49a" d="M-22 14-15 0 4 0-5 14ZM-18-4-9-16 10-17-4-5ZM-9-17-5-29 5-31Z"/>
+    <path fill="#fff6d8" d="M-22 10-15 0 19-2 0 4-12 4ZM-18-4-9-16 10-17-6-12ZM-9-17-5-29 5-31 9-24-4-25Z"/>
+    <path fill="#cf9141" d="M24 22 17 11 24 16 27 6 30 21Z"/>
+  </g>
+
+  <!-- Мангры. Арка из корней -->
+  <g transform="translate(455 370)">
+    <use href="#pool"/>
+    <path fill="#673f29" d="M-33 17-9-10-18-25 8-22 11-10 34 16 15 5 20 22 4 0-4-1-17 24-12 6Z"/>
+    <path fill="#c18547" d="M-33 17-9-10 3-16-12 6ZM11-10 34 16 18 6Z"/>
+    <use href="#crown" transform="translate(-15 -16) scale(1.12 .83)"/>
+    <use href="#crown" transform="translate(13 -20) scale(1.13 .82)"/>
+    <path fill="#396942" d="M-32-14-15-14-1-3-12 0ZM-1-8 22-21 34-11 14-3Z"/>
+  </g>
+</svg>

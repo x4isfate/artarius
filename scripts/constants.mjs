@@ -1,4 +1,5 @@
 import { LIBRARY_TYPES } from "./data/library.mjs";
+import { ZONE_LAYERS, ZONE_TYPES } from "./data/zone-library.mjs";
 /** Общие константы модуля. Файл не зависит от Foundry, его читают и тесты. */
 
 export const MODULE_ID = "artarius";
@@ -75,7 +76,8 @@ export const STARTER_LAYERS = [
   { id: "regions", name: "Области", sort: 1, visible: true, exclusive: true },
   { id: "politics", name: "Владения", sort: 2, visible: true, exclusive: true },
   { id: "phenomena", name: "Явления природы", sort: 3, visible: true, exclusive: false },
-  { id: "overlay", name: "Прочее", sort: 4, visible: true, exclusive: false }
+  ...ZONE_LAYERS.map((layer, i) => ({ ...layer, sort: 4 + i })),
+  { id: "overlay", name: "Прочее", sort: 4 + ZONE_LAYERS.length, visible: true, exclusive: false }
 ];
 
 const terrain = (id, name, color) => ({
@@ -126,6 +128,7 @@ export const STARTER_TYPES = [
   { id: "river", kind: "line", name: "Река", style: { color: "#5b8fd6", widthStart: 2, widthEnd: 9, meander: 0.2 } },
   { id: "road", kind: "line", name: "Дорога", style: { color: "#d8c3a0", widthStart: 3, widthEnd: 3, outlineColor: "#3a2d22", outlineWidth: 1, dash: 12, gap: 7, meander: 0.05 } },
   { id: "border", kind: "line", name: "Граница", layerId: "politics", style: { color: "#ff6a5a", widthStart: 3, widthEnd: 3, dash: 6, gap: 6, meander: 0 } },
+  ...ZONE_TYPES,
   ...LIBRARY_TYPES
 ];
 

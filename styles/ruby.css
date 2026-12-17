@@ -143,20 +143,23 @@
   background-image: var(--art-facets); box-shadow: inset 0 0 0 2px #ffd48736;
 }
 .artarius .art-ut.on { font-weight: bold; }
-.artarius .art-ut .art-mplate:not(:has(.art-emoji)) .art-mframe { display:none; }
-.artarius .art-ut .art-mplate:not(:has(.art-emoji)) {
-  clip-path: polygon(50% 0,95% 24%,95% 76%,50% 100%,5% 76%,5% 24%);
-  background: linear-gradient(150deg,#fff1ad,#bf7939 60%,#ffdf95);
+.artarius .art-mplate > .art-mframe, #artarius-hud .art-menu-row .art-mplate > .art-mframe {
+  fill: var(--plate-bg, #1d1215);
 }
-.artarius .art-ut .art-mplate:not(:has(.art-emoji))::before {
-  content:""; position:absolute; inset:1.5px; background:linear-gradient(145deg,#382124 50%,#1b1213 50%);
-  clip-path:inherit;
-}
-.artarius .art-ut .art-mplate .art-plate-ico { width: 60%; height: 60%; }
-.artarius .art-ut .art-mplate .art-plate-ico:not(img) { background-color: #ffedba !important; }
 .artarius .art-thead { min-height: 38px; }
 .artarius .art-thead b { font-size: 17px; }
-.artarius .art-work-model { flex: 0 0 50px; height: 50px; background-image:url("../assets/glass/model.png"); background-size: 1500% 1400%; }
+.artarius .art-work-model {
+  display:flex; align-items:flex-end; justify-content:center; flex:0 0 50px; height:50px;
+  background-image:url("../assets/glass/model.png"); background-size:1500% 1400%;
+}
+.artarius .art-mplate .art-glass-mask { --src:url("../assets/glass/icon.png"); mask-size:1500% 1400%; }
+.artarius .art-mark-colors {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px;
+}
+.artarius .art-mark-colors .art-field { min-width:0; }
+.artarius .art-mark-colors .art-color { gap:3px; flex-wrap:nowrap; }
+.artarius .art-mark-colors input[type=color] { width:27px; padding:1px; }
+.artarius .art-mark-colors .art-color input.art-color-hex { width:74px; font-size:12px; padding-inline:4px; }
 .artarius .art-name-line:has(> .art-d20) { grid-template-columns: minmax(0,1fr) 39px; }
 .artarius button.art-d20 {
   width: 39px; height: 40px; flex: none; clip-path: none; font-size: 0;
@@ -256,6 +259,93 @@
 #scene-controls-tools.art-ruby-tools button { background:var(--art-bg); border-color:var(--art-line); color:var(--art-ink); }
 #artarius-layerbar.art-themed .art-mode:hover, #artarius-layerbar .art-mode:hover,
 #scene-controls-tools.art-ruby-tools button:hover { color:var(--art-warn); background-color:#55262d; }
+
+/* Zone seals sit above the canvas. No backdrop or canvas filters. */
+.artarius .art-zone-seal { display:block; width:26px; height:29px; flex:none; }
+.artarius .art-zone-seal.art-plate-sm { width:20px; height:22px; }
+.artarius .art-zone-seal.art-plate-lg { width:34px; height:38px; }
+#artarius-hud .art-seals { position:absolute; width:0; height:0; pointer-events:none; }
+#artarius-hud .art-seal-count {
+  position:absolute; left:-17px; top:-17px; width:34px; height:34px;
+  display:grid; place-items:center; background:#eac383; color:#fff1ce;
+  font:bold 15px/1 var(--art-serif); isolation:isolate;
+}
+#artarius-hud .art-seal-count, #artarius-hud .art-seal-count::before {
+  clip-path:polygon(50% 0,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%);
+}
+#artarius-hud .art-seal-count::before {
+  content:""; position:absolute; inset:1.6px; background:linear-gradient(145deg,#722c36,#291620 70%); z-index:-1;
+}
+#artarius-hud .art-seal-btn {
+  position:absolute; left:calc(var(--orbit) * var(--dx) - 16px); top:calc(var(--orbit) * var(--dy) - 18px);
+  display:grid; place-items:center; padding:0; margin:0; border:0; outline:0; background:none;
+  width:32px; height:36px; min-width:0; min-height:0; box-shadow:none; pointer-events:auto; cursor:pointer;
+  transition:transform 100ms ease; filter:drop-shadow(0 2px 2px #180f17a6);
+}
+#artarius-hud .art-seal-btn .art-zone-seal { width:32px; height:36px; pointer-events:none; }
+#artarius-hud .art-seal-btn:is(:hover,:focus-visible,[aria-pressed=true]) {
+  transform:scale(1.13); z-index:1; filter:drop-shadow(0 0 3px #ffda7c);
+}
+#artarius-hud .art-seal-btn:is(:hover,:focus-visible,[aria-pressed=true]) path:first-child { fill:#732637; }
+#artarius-hud .art-seal-strip {
+  display:flex; gap:4px; align-items:center; width:max-content; max-width:min(420px,100vw - 16px);
+  height:44px; padding:0 6px; box-sizing:border-box; overflow:auto hidden; scrollbar-width:thin;
+  pointer-events:auto; background:#21131df2; border:1px solid #b78456; border-radius:4px;
+}
+#artarius-hud .art-seal-strip :is(.art-seal-btn,.art-seal-count) { position:static; flex:none; }
+#artarius-hud .art-seal-strip .art-seal-count { position:relative; top:0; left:0; }
+
+/* Quick inspection lives directly under body, outside the application frames. */
+#artarius-hud :is(.art-qi-bar,.art-hud-menu) {
+  box-sizing:border-box; max-width:calc(100vw - 16px); bottom:auto; right:auto; transform:none;
+  background:var(--art-glass),var(--art-bg); border:1px solid #d59857; border-radius:4px;
+  color:var(--art-ink); font:14px/1.2 var(--art-serif);
+  box-shadow:inset 0 0 0 2px #190e13,0 5px 16px #15090ea6;
+}
+#artarius-hud .art-qi-bar { padding:5px 6px; width:max-content; }
+#artarius-hud .art-qi-what { display:grid; min-width:0; gap:1px; padding:0 6px; }
+#artarius-hud .art-qi-what b { color:var(--art-warn); font-size:15px; }
+#artarius-hud:has(.art-seals) .art-qi-what { min-width:clamp(0px,100vw - 280px,170px); }
+#artarius-hud .art-qi-what[data-seal] { position:relative; }
+#artarius-hud .art-qi-what[data-seal] > * { visibility:hidden; }
+#artarius-hud .art-qi-what[data-seal]::after {
+  content:attr(data-seal); position:absolute; inset:0 6px; align-self:center;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold; color:var(--art-warn);
+}
+#artarius-hud .art-qi-what .art-muted { color:var(--art-ink); overflow:hidden; text-overflow:ellipsis; }
+#artarius-hud .art-qi-asp { max-height:18vh; overflow:auto; }
+#artarius-hud .art-qbtn, #artarius-hud .art-plusb {
+  flex:none; border:1px solid var(--art-line-2); border-radius:3px; background:var(--art-facets),var(--art-bg-2);
+  color:var(--art-accent-ink); font-size:16px; transition:background-color .12s,border-color .12s;
+}
+#artarius-hud .art-qbtn.on, #artarius-hud .art-plusb, #artarius-hud .art-qbtn:hover {
+  background:var(--art-facets),var(--art-accent); border-color:var(--art-warn); color:#fff1ce;
+}
+#artarius-hud .art-qbtn small { right:0; bottom:0; background:#651b2a; padding:1px 2px; line-height:1; }
+#artarius-hud .art-hud-menu { display:flex; flex-direction:column; width:278px; padding:0 7px 7px; overflow:auto; }
+#artarius-hud .art-hud-menu > .art-menu-head {
+  background:linear-gradient(95deg,#230e16 0%,#40161df0 47%,#30111422 78%,#1e1014ba),url("../assets/ruby/sun.svg") center/cover;
+  margin:0 -7px 7px; padding:6px 9px; color:var(--art-accent-ink); font:bold 16px/1.2 var(--art-serif);
+  text-transform:none; letter-spacing:0; border-bottom:1px solid #bb8454;
+}
+#artarius-hud .art-hud-menu .art-search {
+  flex:none; height:30px; border:1px solid var(--art-line-2); background:var(--art-well); color:var(--art-ink);
+  border-radius:3px; padding:0 8px; font:14px/1.2 var(--art-serif);
+}
+#artarius-hud .art-qi-list { min-height:40px; overflow:auto; scrollbar-width:thin; scrollbar-color:#a04a43 #211317; }
+#artarius-hud .art-qi-list .art-menu-head { color:var(--art-warn); padding:7px 3px 4px; }
+#artarius-hud .art-menu-row { font:14px/1.1 var(--art-serif); min-height:34px; border-radius:2px; padding:3px 5px; }
+#artarius-hud .art-menu-row:nth-child(even) { background:#ffdfbc09; }
+#artarius-hud .art-menu-row.active { border-color:#ae774d; background:#60232e; opacity:1; }
+#artarius-hud .art-menu-row:hover:not(:disabled) { background:#772637; border-color:#d59857; }
+#artarius-hud .art-qi-list .art-menu-row > span:is(.art-work-terrain,.art-zsw) {
+  flex:0 0 23px; width:23px; height:26px; background-color:var(--c);
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+}
+#artarius-hud .art-menu-row small { color:var(--art-muted); font:12px var(--art-serif); max-width:45%; overflow:hidden; text-overflow:ellipsis; }
+#artarius-hud .art-menu-row .art-ruby-icon { width:15px; height:15px; color:var(--art-warn); }
+#artarius-hud .art-menu-new { flex:none; border:1px solid #bc8053; background:var(--art-facets),#712430; color:#ffe5ad; }
+#artarius-hud :is(button,input):focus-visible { outline:1px solid var(--art-warn); outline-offset:-2px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .application:is(.artarius-part,.artarius-window,.vmap-sheet,.vmap-page,.artarius-dialog) > .window-header::before,

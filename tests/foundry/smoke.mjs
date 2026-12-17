@@ -540,20 +540,23 @@ await check("1.3.0: вид «Бумага и стекло» грузит лис�
   const rd = layer.renderer;
   assert(rd.glass === true, "стекло не включилось");
   assert(rd.rough, "стекло отключило неровные границы");
-  for ( let i = 0; i < 50 && !rd.sheets.pages.get("joins"); i++ ) await new Promise(r => setTimeout(r, 100));
-  assert(rd.sheets.pages.get("joins")?.length === 12, "нет рисунков стыков");
+  assert(!rd.sheets.pages.has("joins"), "загружены лишние рисунки стыков");
   for ( let i = 0; i < 50 && !Array.isArray(rd.sheets.pages.get("terrain")); i++ ) await new Promise(r => setTimeout(r, 100));
   assert(Array.isArray(rd.sheets.pages.get("terrain")), "лист местности не загрузился");
+  for (let i = 0; i < 50 && !rd.sheets.pages.get("hearts"); i++) await new Promise(r => setTimeout(r, 50));
+  assert(rd.sheets.pages.get("hearts")?.length === 12, "нет особых рисунков для центров биомов");
   await F.settle();
   rd.setScale(0.05);
   assert(rd.detail === 0, `дальний план: detail ${rd.detail}`);
-  assert(!rd._glassTerrain.art.visible, "рисунки видны на дальнем плане");
+  assert(rd._glassTerrain.art.visible, "на дальнем плане пропали биомы");
   const chunks = [...rd._glassTerrain.chunks.values()];
   for (const [level, scale] of [0.05, 0.18, 0.31, 0.51, 0.8, 1.4].entries()) {
     rd.setScale(scale);
     assert(rd.detail === level, `масштаб ${scale}: detail ${rd.detail}`);
-    assert(rd._glassTerrain.art.visible === (level >= 3), "уровень биомов");
-    assert(rd._glassTerrain.ridges.visible === (level >= 2), "уровень гор");
+    assert(rd._glassTerrain.art.visible && rd._glassTerrain.art.alpha > 0, "уровень биомов");
+    assert(rd._glassTerrain.ridges.visible && rd._glassTerrain.ridges.alpha > 0, "уровень гор");
+    assert(rd._glassTerrain.waves.visible === (level >= 3), "уровень волн");
+    assert(rd.zoneLabels.children.every(l => l.layerId !== "politics" || l.visible), "скрыта держава");
     assert(rd.marks.children.every(m => m.visible === (level >= (m.minDetail ?? 4))), "уровень меток");
     assert([...rd._glassTerrain.chunks.values()].every((c, i) => c === chunks[i]), "зум пересобрал карту");
   }
@@ -742,6 +745,76 @@ await check("1.4.0: мастер пополняет неполный атлас 
   }
 });
 
+await check("1.4.1: осмотр меняет центр биома, значок сохраняет форму и цвета при зуме", async () => {
+  const { studio: s } = api();
+  const world = scene.getFlag("artarius", "world");
+  await scene.update({ "flags.artarius.world": { ...world, style: "glass", glassMarks: "auto" } });
+  await F.settle();
+  s.setTool("select", { toggle: false });
+  s.selection.clear();
+  const ground = [...s.states.values()].find(z => z.system.layerId === "terrain" &&
+    z.system.geometry.cells?.length && z.system.typeId !== "water");
+  assert(ground, "нет суши");
+  s.inspect(ground.system.geometry.cells[0]);
+  await F.settle();
+  const hud = win("hud");
+  const pin = () => hud.querySelector('[data-action="biomeCenter"]');
+  assert(pin(), "нет кнопки центра");
+  pin().click();
+  await F.settle();
+  assert(pin().classList.contains("on") && s.summary().terrain.system.geometry.centers.length === 1, "центр не записан");
+  pin().click();
+  await F.settle();
+  assert(!s.summary().terrain.system.geometry.centers.length, "центр не снят");
+  hud.querySelector('[data-action="hudZone"]').click();
+  await F.settle();
+  const swatch = hud.querySelector(".art-qi-list .art-work-terrain");
+  assert(swatch && swatch.offsetWidth < swatch.offsetHeight, "образец гекса растянут");
+  s.hudMenu = null;
+  s.closeHud();
+  const rd = layer.renderer;
+  for (const name of ["icon","model"]) {
+    rd.sheets.get(name);
+    for (let i = 0; i < 50 && !rd.sheets.pages.get(name); i++) await new Promise(r => setTimeout(r, 50));
+  }
+  s.setTool("mark", { toggle: false });
+  s.pickType("object", "city");
+  await F.settle();
+  s.openTypeForm("object", "city");
+  await F.settle();
+  const left = win("left");
+  assert(left, `не открыто окно меток, инструмент ${s.tool}`);
+  left.querySelector('[data-action="pickShape"][data-shape="shield"]').click();
+  await F.settle();
+  for (const [field, value] of Object.entries({ color: "#bbaacc", bgColor: "#331133", iconColor: "#aaccdd" })) {
+    const input = left.querySelector(`[data-model="typeForm.${field}"][data-hex]`);
+    input.value = value;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await F.settle();
+  }
+  left.querySelector('[data-action="saveType"]').click();
+  await F.settle();
+  const style = s.typeById("city").style;
+  assert(style.shape === "shield" && style.bgColor === "#331133" && style.iconColor === "#aaccdd", "не сохранён вид типа");
+  s.openTypeForm("object", "city");
+  await F.settle();
+  assert(left.querySelector('[data-model="typeForm.iconColor"]').value === "#aaccdd", "цвет не восстановился в форме");
+  s.typeForm = null;
+  const state = { system: { typeId: "city", kind: "object" } };
+  for (const level of [2,5]) {
+    rd.detail = level;
+    const [[mark]] = rd._buildMark(state, style, { x: 0, y: 0, d: 60 }, false);
+    const [model, plate, glyph] = mark.children;
+    const g = plate.geometry.graphicsData[0];
+    assert(model.visible === (level === 5) && plate.visible && glyph.visible, "слои значка не видны");
+    assert(g.shape.points.length === 14 && g.fillStyle.color === 0x331133 && g.lineStyle.color === 0xbbaacc, "потерян цвет или щит");
+    assert(glyph.tint === 0xaaccdd, "потерян цвет рисунка");
+    mark.destroy({ children: true });
+  }
+  await scene.update({ "flags.artarius.world": world });
+  await F.settle();
+});
+
 // ?shot: показать холст слоя, чтобы снять картинку сгенерированного мира.
 if ( location.search.includes("shot") ) {
   const app = new PIXI.Application({ width: 1400, height: 900, background: "#111111", antialias: true });
@@ -758,8 +831,8 @@ if ( location.search.includes("shot") ) {
     await scene.update({ "flags.artarius.world": { ...scene.getFlag("artarius", "world"), style: "glass" } });
     await F.settle();
     layer.refresh(true);
-    for ( let i = 0; i < 50 && !["terrain", "marker", "badge"].every(n => Array.isArray(layer.renderer.sheets.pages.get(n))); i++ ) {
-      layer.renderer.sheets.get("marker"); layer.renderer.sheets.get("badge");
+    for ( let i = 0; i < 50 && !["terrain", "model", "icon"].every(n => Array.isArray(layer.renderer.sheets.pages.get(n))); i++ ) {
+      layer.renderer.sheets.get("model"); layer.renderer.sheets.get("icon");
       await new Promise(r => setTimeout(r, 100));
     }
   }
@@ -814,5 +887,66 @@ if ( location.search.includes("shot") ) {
     await new Promise(r => setTimeout(r, 1500));
   }
 }
+
+if (!location.search.includes("shot")) await check("Готовые слои, зоны и десять гербов на гексе", async () => {
+  const { studio: s, backend: b } = api();
+  const { ZONE_TYPES, ZONE_LAYERS } = await import("../../scripts/data/zone-library.mjs");
+  const atlas = api().getAtlas(scene);
+  const old = s.types.filter(t => !ZONE_TYPES.some(z => z.id === t.id));
+  const layers = s.layers.filter(l => !ZONE_LAYERS.some(z => z.id === l.id));
+  await atlas.update({ "flags.artarius.types": old, "flags.artarius.layers": layers });
+  await F.settle(); await tick();
+  s.toggleLayers(true);
+  await F.settle(); await tick();
+  const fill = (panel, kind) => win(panel)?.querySelector('[data-action="fillLibrary"][data-kind="' + kind + '"]');
+  assert(fill("layers", "layer"), "нет пополнения слоёв");
+  fill("layers", "layer").click();
+  await F.settle(); await tick();
+  assert(s.layers.some(l => l.id === "art-war") && !s.typeById("area-ley"), "слои должны добавляться отдельно");
+  s.toggleLayers(false);
+  s.setTool("zone", { toggle: false });
+  await F.settle(); await tick();
+  assert(fill("left", "area"), "нет пополнения зон");
+  fill("left", "area").click();
+  await F.settle(); await tick();
+  assert(ZONE_TYPES.every(t => s.typeById(t.id)) && !fill("left", "area"), "зоны не установлены");
+  await s.applyPreset("all");
+  const cell = [4, 6];
+  s.selection.clear();
+  s.inspect(cell);
+  const original = s.summary().zones.filter(z => z.system.layerId !== "terrain");
+  const names = ["realm", "region", "culture", "religion", "area-tradition", "area-warm", "area-ley",
+    "area-market", "area-sphere", "area-vow", "area-front", "area-ore"];
+  for (const id of names) {
+    if (s.summary().zones.filter(z => z.system.layerId !== "terrain").length >= 10) break;
+    if (original.some(z => z.system.layerId === s.typeById(id).layerId)) continue;
+    s.pickType("area", id);
+    await s.attach([cell]);
+    await F.settle(); await tick();
+  }
+  s.setTool("select", { toggle: false });
+  s.hudMenu = null;
+  s.inspect(cell);
+  await F.settle(); await tick();
+  const hud = win("hud");
+  const seals = () => [...hud.querySelectorAll(".art-seal-btn")];
+  assert(seals().length === 10 && hud.querySelector(".art-seal-count").textContent === "10", "нет десяти гербов");
+  const positions = seals().map(el => el.getBoundingClientRect());
+  assert(positions.every((p,i) => p.width > 0 && positions.every((q,j) =>
+    i === j || Math.hypot(p.x-q.x,p.y-q.y) > 34)), "гербы наложились");
+  const last = seals().at(-1), id = last.dataset.id;
+  last.dispatchEvent(new PointerEvent("pointerover", { bubbles:true }));
+  await F.settle(); await tick();
+  assert(s.sealPreview === id && layer.renderer._targetEdges?.id === id, "нет контура при наведении");
+  last.click();
+  await F.settle(); await tick();
+  assert(s.openId === id && s.rightOpen && !s.sealPreview, "герб не открыл свою зону");
+  await b.toggleLayer(s.states.get(id).system.layerId);
+  await F.settle(); await tick();
+  assert(seals().length === 9 && seals().every(el => el.dataset.id !== id), "скрытый слой остался в кольце");
+  s.inspectToggle([4, 7]);
+  await F.settle(); await tick();
+  assert(!seals().length, "кольцо мешает групповому выделению");
+});
 
 window.__done = true;

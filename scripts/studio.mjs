@@ -16,7 +16,8 @@ import {
 } from "./data/world.mjs";
 import { randomId, statusToAspect } from "./review/ops.mjs";
 import { simplify } from "./geometry/geometry.mjs";
-import { viewOf, activePreset, BUILTIN_PRESETS, VIEW_PARTS, isShown } from "./data/view.mjs";
+import { viewOf, activePreset, presetsForLayers, VIEW_PARTS, isShown } from "./data/view.mjs";
+import { ZONE_TYPES } from "./data/zone-library.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
 import { layoutMarks, markAt, groupOrder, markFootprint, markDetail } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
@@ -173,7 +174,7 @@ export default class Studio {
   view() { return viewOf(this.hidden()); }
   presets() {
     const custom = (this.backend.customPresets?.() ?? []).map(p => ({ ...p, custom: true }));
-    return [...BUILTIN_PRESETS.map(p => ({ ...p, name: this.t(`ART.Preset.${p.id}`) })), ...custom];
+    return [...presetsForLayers(this.layers).map(p => ({ ...p, name: this.t(`ART.Preset.${p.id}`) })), ...custom];
   }
   activePreset() { return activePreset(this.hidden(), this.presets(), new Set([...this.layers.map(l => l.id), ...VIEW_PARTS])); }
 
@@ -564,6 +565,11 @@ export default class Studio {
   /*  Зона                                                              */
   /* ---------------------------------------------------------------- */
 
+  _newZoneColor(type, states) {
+    const preset = ZONE_TYPES.some(t => t.id === type.id) ? type.style?.color : "";
+    return this.zone.color || preset || nextZoneColor(states);
+  }
+
   async attach(cells = this.selectedCells()) {
     if ( !cells.length ) return this.backend.notify("warn", this.t("ART.Zone.noCells"));
     const { states, types, layers } = this;
@@ -579,7 +585,7 @@ export default class Studio {
         states, types, layers, cells,
         newZone: {
           id, typeId: type.id, name: this.zone.name.trim() || type.name,
-          color: terrain ? "" : (this.zone.color || nextZoneColor(states))
+          color: terrain ? "" : this._newZoneColor(type, states)
         }
       });
       const text = this.zone.text?.trim();
@@ -608,7 +614,7 @@ export default class Studio {
     const id = this.backend.newId();
     const state = blankState({
       id, kind: "area", name: this.zone.name.trim() || type.name, typeId: type.id, layerId: type.layerId ?? "overlay",
-      style: type.layerId === "terrain" ? {} : { color: this.zone.color || nextZoneColor(this.states) },
+      style: type.layerId === "terrain" ? {} : { color: this._newZoneColor(type, this.states) },
       geometry: { cells: [] }
     });
     const text = this.zone.text?.trim();
@@ -937,7 +943,8 @@ export default class Studio {
         icon: existing.style?.icon ?? "", layerId: existing.layerId ?? (kind === "area" ? "overlay" : ""),
         pattern: existing.style?.pattern ?? "none", patternColor: existing.style?.patternColor ?? "#1a1a1a",
         tint: existing.style?.tint !== false, iconQuery: "", iconCat: iconCategory(existing.style?.icon),
-        shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? "circle"),
+        shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? (this.backend.world?.()?.style === "glass" ? "hexagon" : "circle")),
+        iconColor: existing.style?.iconColor, bgColor: existing.style?.bgColor,
         lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.dash > 0 && existing.style?.gap > 0 ? "dash" : existing.style?.pattern ?? "solid",
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
@@ -956,7 +963,8 @@ export default class Studio {
       const layerId = kind === "area" ? (cur?.layerId ?? "terrain") : (cur?.layerId ?? "");
       this.typeForm = {
         kind, id: null, name: "", color: nextZoneColor(this.states), icon: kind === "object" ? iconPath("castle") : "", layerId,
-        pattern: "none", patternColor: "#1a1a1a", tint: true, iconQuery: "", iconCat: "settlements", shape: "circle",
+        pattern: "none", patternColor: "#1a1a1a", tint: true, iconQuery: "", iconCat: "settlements",
+        shape: this.backend.world?.()?.style === "glass" ? "hexagon" : "circle",
         lineShape: "curved", bend: 0.5, linePattern: "solid", widthStart: 3, widthEnd: 3,
         emoji: "", labelFont: "", folder: folder ?? (cur?.kind === kind ? (cur.folder ?? "") : ""),
         labelMode: "", labelScale: 1, size: DEFAULT_STYLES.object.size, cells: 1,
@@ -1012,6 +1020,7 @@ export default class Studio {
     // Свою цветную картинку можно не красить цветом типа.
     if ( f.kind === "object" ) {
       type.style = { ...(type.style ?? {}), tint: f.tint !== false, shape: f.shape || "circle" };
+      for (const key of ["iconColor", "bgColor"]) if (f[key]) type.style[key] = f[key];
       const emoji = String(f.emoji ?? "").trim().slice(0, 8);
       if ( emoji ) type.style.emoji = emoji; else delete type.style.emoji;
       // Размер и клетки всего типа (1.1).
@@ -1399,6 +1408,20 @@ export default class Studio {
     this.changed("ui");
   }
 
+  toggleBiomeCenter() {
+    const terrain = this.summary()?.terrain;
+    const world = this.backend.world?.();
+    if (!this.backend.isGM || this.multi || !terrain || terrain.system.typeId === "water"
+      || world?.style !== "glass" || world.edgeMotifs) return;
+    const cell = [...this.inspected], key = cellKey(cell);
+    return this.edit(terrain.id, st => {
+      const g = st.system.geometry;
+      const points = g.centers ?? [];
+      g.centers = points.some(p => cellKey(p) === key)
+        ? points.filter(p => cellKey(p) !== key) : [...points, cell];
+    }, { now: true });
+  }
+
   /** Положить осматриваемые гексы в уже созданную зону (и дальше красить ею). */
   async addHereToZone(zoneId) {
     if ( !this.inspected || !this.states.has(zoneId) ) return;
@@ -1726,8 +1749,10 @@ export default class Studio {
       else if ( field === "typeId" ) {
         s.system.typeId = value;
         if ( s.system.kind === "area" ) s.system.layerId = this.typeById(value)?.layerId ?? s.system.layerId;
-      } else if ( field === "color" ) s.system.style = { ...(s.system.style ?? {}), color: value };
-      else if ( field === "shape" ) s.system.style = { ...(s.system.style ?? {}), shape: value };
+      } else if ( ["color", "bgColor", "iconColor", "shape"].includes(field) ) {
+        s.system.style = { ...(s.system.style ?? {}), [field]: value };
+        if (field === "iconColor") s.system.style.tint = true;
+      }
       else if ( field === "labelMode" || field === "labelScale" || field === "labelFont" ) {
         const style = { ...(s.system.style ?? {}) };
         if ( value === "" || value === null ) delete style[field];
@@ -1753,7 +1778,7 @@ export default class Studio {
           obj[key] = Number.isFinite(num) ? num : null;
         } else obj[key] = value;
       }
-    }, { now: ["demiurge", "typeId", "color", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
+    }, { now: ["demiurge", "typeId", "color", "iconColor", "bgColor", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
   }
 
   /**

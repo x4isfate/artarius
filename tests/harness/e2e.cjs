@@ -521,7 +521,7 @@ async function shot(page, name) {
   await page.locator('#artarius-ui input[data-model="layerForm.exclusive"]').uncheck();
   await act("saveLayer");
   let layers = await ev(() => window.art.backend.layers());
-  const magic = layers.find(l => l.name === "Магия");
+  const magic = layers.findLast(l => l.name === "Магия");
   check(magic && magic.exclusive === false && layers.at(-1).id === magic.id, "новый слой «Магия» добавлен в конец, зоны накладываются");
   await act("layerUp", `[data-id="${magic.id}"]`);
   layers = await ev(() => window.art.backend.layers());
@@ -657,6 +657,13 @@ async function shot(page, name) {
   check((await ev(() => window.art.studio.contents().marks.map(m => m.id).join())) === [ids[1], ids[0]].join(), "стрелка «Позже» в строке");
   await act("editItem", `[data-id="${ids[1]}"]`);
   await act("setShape", `[data-id="${ids[1]}"][data-shape="shield"]`);
+  for (const [field, value] of [["color","#e9ce66"], ["iconColor","#ffddae"], ["bgColor","#551c28"]]) {
+    const input = page.locator(`#artarius-ui input[data-id="${ids[1]}"][data-field="${field}"][data-hex]`).first();
+    await input.fill(value);
+    await input.blur();
+    await page.waitForFunction(([id,key,v]) => window.art.studio.states.get(id)?.system.style[key] === v, [ids[1], field, value]);
+    check(await input.inputValue() === value, `карточка сохранила цвет метки ${field}`);
+  }
   check((await page.locator(`#map [data-mark="${ids[1]}"] [data-shape="shield"]`).count()) === 1, "форма метки «щит» видна на карте");
 
   /* 16. 0.9.0: линии соединяются, подсказка, края гексов, вид ------ */
