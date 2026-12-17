@@ -28,7 +28,7 @@ export function edgeMotif(type, a, b) {
 
 // Reflect the center through each side to find the opposite cell, regardless
 // of vertex order. The outline, glass facets and artwork share the same points.
-export function cellShape(grid, cell, type, neighborType, rough) {
+export function cellShape(grid, cell, type, neighborType, rough, legacy = true) {
   const vertices = grid.vertices(cell);
   const center = grid.center(cell);
   const sides = [], outline = [], artOutline = [], joins = [];
@@ -39,7 +39,14 @@ export function cellShape(grid, cell, type, neighborType, rough) {
     const adjacent = grid.inBounds(other) ? neighborType(other) : null;
     const side = [a.x, a.y];
     artOutline.push(a.x, a.y);
-    if (adjacent === type) {
+    if (adjacent === type && !legacy) {
+      // Extend the *existing* silhouette only into the safe interior of a
+      // matching neighbour. The endpoints stay put at three-biome corners.
+      if (type !== "water") for (const t of [0.24, 0.76]) {
+        artOutline.push(a.x + t * (b.x - a.x) + 0.38 * (x - center.x),
+          a.y + t * (b.y - a.y) + 0.38 * (y - center.y));
+      }
+    } else if (adjacent === type) {
       const key = cell.join(","), next = other.join(",");
       const motif = edgeMotif(type, key, next);
       if (motif) {
@@ -102,7 +109,7 @@ export function drawMotif(art, shape, radius, tile, joins, water) {
   const drawJoin = m => stamp(art, outline, joins[m.index], m.x, m.y,
     radius * m.width, radius * m.height, m.flip);
   if (joins) for (const m of shape.joins) if (m.y < center.y) drawJoin(m);
-  const h = radius * 128 / 62;
+  const h = radius * 128 / 62 * (shape.scale ?? 1);
   stamp(art, outline, tile, center.x, center.y, h * 126 / 144, h, false, water ? 0.48 : 1);
   if (joins) for (const m of shape.joins) if (m.y >= center.y) drawJoin(m);
 }

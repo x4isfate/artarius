@@ -527,6 +527,7 @@ async function openWorldSettings() {
       ${row("ART.Scene.gridAlpha", num("gridAlpha", w.gridAlpha, 0, 1, 0.05))}
       ${row("ART.World.style", `<select name="style">${["glass", "atlas", "flat"].map(v => `<option value="${v}" ${(w.style ?? "atlas") === v ? "selected" : ""}>${esc(L(`ART.World.style_${v}`))}</option>`).join("")}</select>`, "ART.World.styleHint")}
       ${row("ART.World.glass", num("glass", w.glass ?? 74, 0, 100))}
+      ${row("ART.World.edgeMotifs", `<input type="checkbox" name="edgeMotifs" ${w.edgeMotifs ? "checked" : ""}>`)}
       ${row("ART.World.glassMarks", `<select name="glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${(w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(L(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}
       ${row("ART.World.rough", `<input type="checkbox" name="rough" ${w.rough ? "checked" : ""}>`, "ART.World.roughHint")}
       <p class="hint">${esc(L("ART.Scene.settingsHint"))}</p>`,
@@ -539,7 +540,7 @@ async function openWorldSettings() {
           world: {
             baseColor: f.baseColor.value, gridColor: f.gridColor.value,
             gridAlpha: Math.max(0, Math.min(1, Number(f.gridAlpha.value) || 0)),
-            rough: f.rough.checked, style: f.style.value,
+            rough: f.rough.checked, style: f.style.value, edgeMotifs: f.edgeMotifs.checked,
             glass: Math.min(100, Math.max(0, Number(f.glass.value))), glassMarks: f.glassMarks.value
           }
         };

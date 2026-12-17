@@ -119,6 +119,8 @@ const rubyPaths = {
   "arrow-pointer": "M4 3l16 10-7 1-4 7zM13 14l5 7",
   "draw-polygon": "M12 2l5 3v6l-5 3-5-3V5zM7 11l-5 3v6l5 3 5-3v-6m0 6 5 3 5-3v-6l-5-3",
   "location-dot": "M12 22L4 11V6l8-4 8 4v5zM12 6l3 3-3 3-3-3z",
+  "biome-center": "M12 22V10M12 16Q2 16 2 6q10 0 10 10ZM12 12Q12 2 22 2q0 10-10 10Z",
+  "circle-info": "M12 2l7 3 3 7-3 7-7 3-7-3-3-7 3-7zM11 11h1v6m-2 0h4m-2-10v1",
   "route": "M5 15l3 3-3 3-3-3zM19 3l3 3-3 3-3-3zM8 18c12 0-4-12 8-12",
   "layer-group": "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   scroll: "M5 6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3h-5m1-3v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2h12v2a2 2 0 0 0 2 2M5 6v10M9 8h5m-5 4h4",

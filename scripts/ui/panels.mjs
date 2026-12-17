@@ -378,7 +378,11 @@ export default class ArtariusUI {
     const hex = el.nextElementSibling;
     if ( hex?.dataset.hex ) hex.value = v;
     const box = el.closest(".art-item, .art-citem, .art-form, .art-ucol-right");
-    if ( box && (el.dataset.model === "typeForm.color" || el.dataset.field === "color") ) {
+    const field = el.dataset.field || el.dataset.model?.split(".")[1];
+    if (box && ["color", "bgColor", "iconColor"].includes(field) && box.querySelector(".art-mplate")) {
+      const target = field === "iconColor" ? ".art-mplate .art-mask" : ".art-mplate";
+      for (const plate of box.querySelectorAll(target)) plate.style.setProperty(field === "bgColor" ? "--plate-bg" : "--c", v);
+    } else if ( box && (el.dataset.model === "typeForm.color" || el.dataset.field === "color") ) {
       for ( const m of box.querySelectorAll(".art-mask, .art-swatch, .art-live-color, .art-plate, .art-mplate, .art-zsw") ) m.style.setProperty("--c", v);
     }
   }
@@ -387,7 +391,13 @@ export default class ArtariusUI {
     const [obj, key] = path.split(".");
     // Одно слово — поле самой студии (поиск окна «Статусы и аспекты»). До 1.0 такой поиск молча не работал.
     if ( key === undefined ) { if ( typeof this.studio[obj] !== "function" ) this.studio[obj] = value; return; }
-    if ( obj === "typeForm" ) { if ( this.studio.typeForm ) this.studio.typeForm[key] = value; return; }
+    if ( obj === "typeForm" ) {
+      if ( this.studio.typeForm ) {
+        this.studio.typeForm[key] = value;
+        if (key === "iconColor") this.studio.typeForm.tint = true;
+      }
+      return;
+    }
     if ( obj === "claimForm" ) { this.studio.claimForm[key] = value; return; }
     if ( this.studio[obj] ) this.studio[obj][key] = value;
   }
@@ -418,6 +428,7 @@ export default class ArtariusUI {
       // Новая зона без выбранных гексов создаётся пустой, остальное — как раньше.
       attach: () => (s.zone.target === "new" || !s.states.has(s.zone.target) ? s.createZone() : s.attach()),
       hudZoneAdd: el => s.addHereToZone(el.dataset.id),
+      biomeCenter: () => s.toggleBiomeCenter(),
       hudZoneNew: () => s.zoneHere(),
       detach: () => s.detach(),
       clearSelection: () => s.clearSelection(),
@@ -743,7 +754,7 @@ export default class ArtariusUI {
     }
     // У типа метки образец сразу в рамке её формы, как на карте (1.0.1).
     const shown = preview ?? (model === "typeForm"
-      ? this.uMarkPlate({ icon: path, color: f.color, tint: f.tint, shape: f.shape }, " art-plate-xl")
+      ? this.uMarkPlate({ ...f, icon: path }, " art-plate-xl")
       : path ? iconImg(path, f.color, { tint: f.tint !== false, cls: "art-icon-big" }) : `<span class="art-icon-big"></span>`);
     const body = `<div class="art-icon-current">${shown}
         <input type="search" data-model="${model}.iconQuery" data-key="${key}-iq" value="${esc(q)}" placeholder="${esc(this.t("ART.Icons.search"))}"></div>
@@ -838,6 +849,7 @@ export default class ArtariusUI {
     }
     // Быстрый осмотр 7А (0.9.9): плашка над гексом, меню справа от него.
     patch(this.hud, this.renderQuickInspect());
+    this._hudAt = null;
     this._placeHud();
     // Панель едет за гексом, пока карту двигают и приближают: место сверяем каждый кадр.
     if ( !this._hudFrame ) {
@@ -916,15 +928,36 @@ export default class ArtariusUI {
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       box = [Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2), Math.round((x1 - x0) / 2), Math.round((y1 - y0) / 2)];
     } catch { return; }
-    const key = box.join();
+    const key = [...box, window.innerWidth, window.innerHeight].join();
     if ( key === this._hudAt ) return;
     this._hudAt = key;
     const [x, y, hw, hh] = box;
     const st = this.hud.style;
+    const outside = x + hw < 0 || x - hw > window.innerWidth || y + hh < 0 || y - hh > window.innerHeight;
+    st.visibility = outside ? "hidden" : "";
+    if (outside) return;
     st.left = `${x}px`;
     st.top = `${y}px`;
     st.setProperty("--hw", `${hw}px`);
     st.setProperty("--hh", `${hh}px`);
+    const bar = this.hud.querySelector(".art-qi-bar");
+    if (!bar) return;
+    const menu = this.hud.querySelector(".art-hud-menu");
+    const right = window.innerWidth - 8, bottom = window.innerHeight - 8;
+    const fit = (v, max) => Math.max(8, Math.min(v, max));
+    const bw = bar.offsetWidth, bh = bar.offsetHeight;
+    const below = y - hh - bh < 16;
+    const top = fit(below ? y + hh + 8 : y - hh - bh - 8, bottom - bh);
+    bar.style.top = `${top - y}px`;
+    bar.style.left = `${fit(x - bw / 2, right - bw) - x}px`;
+    if (!menu) return;
+    const mw = menu.offsetWidth;
+    const mx = x + hw + 10 + mw <= right ? x + hw + 10 : x - hw - 10 - mw;
+    menu.style.left = `${fit(mx, right - mw) - x}px`;
+    const above = top - 14, under = bottom - top - bh - 6;
+    const up = under < 390 && above > under;
+    menu.style.maxHeight = `${Math.min(390, up ? above : under)}px`;
+    menu.style.top = `${(up ? top - 6 - menu.offsetHeight : top + bh + 6) - y}px`;
   }
 
   /** Быстрое меню у панели гекса: выбор типа метки или какую метку удалить. */
@@ -957,15 +990,15 @@ export default class ArtariusUI {
         const n = zoneCells(z).length;
         const inside = here.has(z.id);
         return `<button type="button" class="art-menu-row${inside ? " active" : ""}" data-action="hudZoneAdd" data-id="${esc(z.id)}" ${inside ? "disabled" : ""}
-          title="${esc(`${type?.name ?? ""} · ${this.t("ART.Zone.cells", { n })}`)}"><i class="art-swatch" style="--c:${esc(colorOf(z))}"></i>
-          <span>${esc(z.name || this.t("ART.Card.unnamed"))}</span><small class="art-row-note">${n}</small></button>`;
+          title="${esc(`${type?.name ?? ""} · ${this.t("ART.Zone.cells", { n })}`)}">${this.uTypeIcon({ ...type, style: { color: colorOf(z) } })}
+          <span>${esc(z.name || this.t("ART.Card.unnamed"))}</span>${inside ? icon("check") : ""}<small class="art-row-note">${n}</small></button>`;
       })).join("");
       return rows ? `<div class="art-menu-head">${esc(layer.name)}</div>${rows}` : "";
     }).join("");
     const zoneType = s.typeById(s.zone.typeId) ?? s.typesOf("area")[0];
     return `<div class="art-hud-menu art-hud-zones" role="menu">${this._qiHead("ART.Hud.zoneAdd", "area")}
       <input type="search" class="art-search" data-model="hudMenu.q" data-key="hud-zone-q" value="${esc(m.q ?? "")}" placeholder="${esc(this.t("ART.Zone.find"))}">
-      ${groups || `<p class="art-empty">${esc(this.t("ART.Zone.noneFound"))}</p>`}
+      <div class="art-qi-list">${groups || `<p class="art-empty">${esc(this.t("ART.Zone.noneFound"))}</p>`}</div>
       <button type="button" class="art-menu-row art-menu-new" data-action="hudZoneNew">${icon("plus")}<span>${esc(this.t("ART.Hud.zoneNew", { name: zoneType?.name ?? "" }))}</span></button></div>`;
   }
 
@@ -1271,6 +1304,7 @@ export default class ArtariusUI {
       <label class="art-field"><span>${esc(this.t("ART.World.style"))}</span><select data-wf="settings.style">${["glass", "atlas", "flat"].map(v => `<option value="${v}" ${val("settings", "style", w.style ?? "atlas") === v ? "selected" : ""}>${esc(this.t(`ART.World.style_${v}`))}</option>`).join("")}</select></label>
       <p class="art-hint">${esc(this.t("ART.World.styleHint"))}</p>
       ${row("ART.World.glass", num("settings", "glass", w.glass ?? 74, 0, 100))}
+      <label class="art-check">${check("settings", "edgeMotifs", w.edgeMotifs)} ${esc(this.t("ART.World.edgeMotifs"))}</label>
       ${row("ART.World.glassMarks", `<select data-wf="settings.glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${val("settings", "glassMarks", w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(this.t(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}
       <label class="art-check">${check("settings", "rough", w.rough)} ${esc(this.t("ART.World.rough"))}</label>
       <p class="art-hint">${esc(this.t("ART.World.roughHint"))}</p>
@@ -1337,6 +1371,7 @@ export default class ArtariusUI {
         gridAlpha: clamp(n(v.gridAlpha, info.world.gridAlpha) || 0, 0, 1), rough: v.rough ?? !!info.world.rough,
         style: v.style ?? info.world.style ?? "atlas",
         glass: clamp(n(v.glass, info.world.glass ?? 74), 0, 100),
+        edgeMotifs: v.edgeMotifs ?? !!info.world.edgeMotifs,
         glassMarks: v.glassMarks ?? info.world.glassMarks ?? "auto"
       }
     };
@@ -1478,14 +1513,15 @@ export default class ArtariusUI {
         `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" value="${esc(st.name)}" ${f("name")}>`, kind, st.system.typeId, id)}
       <div class="art-grid2">
         <label class="art-field"><span>${esc(this.t("ART.Field.type"))}</span><select ${f("typeId")}>${typeOpts}</select></label>
-        ${terrain ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
+        ${terrain || kind === "object" ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
       </div>
       ${kind === "line" && s.inspected ? `${this.namePicker.field(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"),
         `<input type="text" aria-label="${esc(this.t("ART.Line.segment"))}" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}>`,
         kind, st.system.typeId, id, s.lineRangeHere(id) ?? s.inspected)}
         <p class="art-hint">${esc(this.t("ART.Line.segmentHint"))}</p>` : ""}
       ${kind === "object" ? this.renderMarkIcon(st, type) : ""}
-      ${kind === "object" ? this.renderShapePicker(st.system.style?.shape ?? type?.style?.shape, id) : ""}
+      ${kind === "object" ? this.renderShapePicker(st.system.style?.shape ?? type?.style?.shape ?? (this.backend.world?.()?.style === "glass" ? "hexagon" : "circle"), id) : ""}
+      ${kind === "object" ? this.uMarkColors({ ...type?.style, ...st.system.style }, id) : ""}
       ${kind === "object" ? this.renderMarkSize(st, type, id) : ""}
       ${this.renderVisibility(st)}
       ${kind === "area" && !terrain ? this.renderLabelControls(st.system.style?.labelMode ?? "", st.system.style?.labelScale ?? type?.style?.labelScale ?? 1,

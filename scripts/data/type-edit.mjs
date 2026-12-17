@@ -84,7 +84,7 @@ export function followLayerOps(states, typeId, from, to) {
 
 /** Поля вида по группам для текста «что меняли вручную». */
 export const FIELD_GROUP = {
-  color: "color", icon: "icon", emoji: "icon", tint: "icon", iconColor: "icon", shape: "shape", bend: "shape",
+  color: "color", bgColor: "color", icon: "icon", emoji: "icon", tint: "icon", iconColor: "icon", shape: "shape", bend: "shape",
   size: "size", cells: "cells", labelMode: "label", labelScale: "label", labelFont: "label", labelSize: "label", labelColor: "label",
   pattern: "pattern", patternColor: "pattern", widthStart: "width", widthEnd: "width", alpha: "color", borderWidth: "border"
 };

@@ -937,7 +937,8 @@ export default class Studio {
         icon: existing.style?.icon ?? "", layerId: existing.layerId ?? (kind === "area" ? "overlay" : ""),
         pattern: existing.style?.pattern ?? "none", patternColor: existing.style?.patternColor ?? "#1a1a1a",
         tint: existing.style?.tint !== false, iconQuery: "", iconCat: iconCategory(existing.style?.icon),
-        shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? "circle"),
+        shape: existing.kind === "line" ? "circle" : (existing.style?.shape ?? (this.backend.world?.()?.style === "glass" ? "hexagon" : "circle")),
+        iconColor: existing.style?.iconColor, bgColor: existing.style?.bgColor,
         lineShape: existing.style?.shape ?? "curved", bend: existing.style?.bend ?? 0.5, linePattern: existing.style?.dash > 0 && existing.style?.gap > 0 ? "dash" : existing.style?.pattern ?? "solid",
         widthStart: existing.style?.widthStart ?? 3, widthEnd: existing.style?.widthEnd ?? 3,
         emoji: existing.style?.emoji ?? "", labelFont: existing.style?.labelFont ?? "", folder: existing.folder ?? "",
@@ -956,7 +957,8 @@ export default class Studio {
       const layerId = kind === "area" ? (cur?.layerId ?? "terrain") : (cur?.layerId ?? "");
       this.typeForm = {
         kind, id: null, name: "", color: nextZoneColor(this.states), icon: kind === "object" ? iconPath("castle") : "", layerId,
-        pattern: "none", patternColor: "#1a1a1a", tint: true, iconQuery: "", iconCat: "settlements", shape: "circle",
+        pattern: "none", patternColor: "#1a1a1a", tint: true, iconQuery: "", iconCat: "settlements",
+        shape: this.backend.world?.()?.style === "glass" ? "hexagon" : "circle",
         lineShape: "curved", bend: 0.5, linePattern: "solid", widthStart: 3, widthEnd: 3,
         emoji: "", labelFont: "", folder: folder ?? (cur?.kind === kind ? (cur.folder ?? "") : ""),
         labelMode: "", labelScale: 1, size: DEFAULT_STYLES.object.size, cells: 1,
@@ -1012,6 +1014,7 @@ export default class Studio {
     // Свою цветную картинку можно не красить цветом типа.
     if ( f.kind === "object" ) {
       type.style = { ...(type.style ?? {}), tint: f.tint !== false, shape: f.shape || "circle" };
+      for (const key of ["iconColor", "bgColor"]) if (f[key]) type.style[key] = f[key];
       const emoji = String(f.emoji ?? "").trim().slice(0, 8);
       if ( emoji ) type.style.emoji = emoji; else delete type.style.emoji;
       // Размер и клетки всего типа (1.1).
@@ -1399,6 +1402,20 @@ export default class Studio {
     this.changed("ui");
   }
 
+  toggleBiomeCenter() {
+    const terrain = this.summary()?.terrain;
+    const world = this.backend.world?.();
+    if (!this.backend.isGM || this.multi || !terrain || terrain.system.typeId === "water"
+      || world?.style !== "glass" || world.edgeMotifs) return;
+    const cell = [...this.inspected], key = cellKey(cell);
+    return this.edit(terrain.id, st => {
+      const g = st.system.geometry;
+      const points = g.centers ?? [];
+      g.centers = points.some(p => cellKey(p) === key)
+        ? points.filter(p => cellKey(p) !== key) : [...points, cell];
+    }, { now: true });
+  }
+
   /** Положить осматриваемые гексы в уже созданную зону (и дальше красить ею). */
   async addHereToZone(zoneId) {
     if ( !this.inspected || !this.states.has(zoneId) ) return;
@@ -1726,8 +1743,10 @@ export default class Studio {
       else if ( field === "typeId" ) {
         s.system.typeId = value;
         if ( s.system.kind === "area" ) s.system.layerId = this.typeById(value)?.layerId ?? s.system.layerId;
-      } else if ( field === "color" ) s.system.style = { ...(s.system.style ?? {}), color: value };
-      else if ( field === "shape" ) s.system.style = { ...(s.system.style ?? {}), shape: value };
+      } else if ( ["color", "bgColor", "iconColor", "shape"].includes(field) ) {
+        s.system.style = { ...(s.system.style ?? {}), [field]: value };
+        if (field === "iconColor") s.system.style.tint = true;
+      }
       else if ( field === "labelMode" || field === "labelScale" || field === "labelFont" ) {
         const style = { ...(s.system.style ?? {}) };
         if ( value === "" || value === null ) delete style[field];
@@ -1753,7 +1772,7 @@ export default class Studio {
           obj[key] = Number.isFinite(num) ? num : null;
         } else obj[key] = value;
       }
-    }, { now: ["demiurge", "typeId", "color", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
+    }, { now: ["demiurge", "typeId", "color", "iconColor", "bgColor", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
   }
 
   /**

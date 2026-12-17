@@ -238,6 +238,7 @@
       "style": "Terrain look",
       "style_glass": "Paper and Glass",
       "glass": "Glass facets, %",
+      "edgeMotifs": "Legacy edge artwork instead of biome centers",
       "glassMarks": "Glass markers",
       "glassMarks_auto": "By zoom",
       "glassMarks_marker": "Model with badge",
@@ -517,7 +518,7 @@
       "none": "Nothing found.",
       "own": "Own image or upload",
       "ownHint": "Opens the Foundry file picker, where you can also upload an image. SVG, PNG and WEBP work.",
-      "tint": "Tint the icon with the type color",
+      "tint": "Apply the selected symbol color",
       "credit": "Icons: game-icons.net, CC BY 3.0. Authors in assets/icons/CREDITS.md.",
       "cat": {
         "simple": "Simple",
@@ -545,6 +546,8 @@
       "delete": "Delete mark (Delete)",
       "deleteWhich": "Which mark to delete?",
       "zoneAdd": "Add to zone",
+      "pin": "Set biome center",
+      "unpin": "Remove biome center",
       "zoneNew": "New zone: {name}",
       "line": "Line from here",
       "detailsN": "Details: what is on the hex ({n})",
@@ -579,9 +582,12 @@
       "reset": "As type",
       "resetHint": "Drop the own icon: the mark takes the type's icon again",
       "many": "The icon changes on all selected marks: {n}.",
-      "tint": "Tint the icon with the mark colour"
+      "tint": "Apply the selected symbol color"
     },
     "Shape": {
+      "rim": "Rim",
+      "bgColor": "Background",
+      "iconColor": "Symbol",
       "title": "Mark shape",
       "circle": "Circle",
       "square": "Square",
