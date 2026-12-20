@@ -1250,3 +1250,19 @@
 .artarius .art-fill-library { width: 100%; flex-shrink: 0; white-space: normal; height: auto; }
 .artarius .art-more-quick { flex: 1 0 100%; min-width: 0; }
 .artarius .art-more-quick summary { cursor: pointer; padding: 5px 0; font-size: 12px; }
+.artarius .art-quick-name { display:flex; flex-wrap:wrap; gap:5px; margin:6px 0; align-items:center }
+.artarius .art-quick-name input { min-width:0; flex:1; width:0 }
+.artarius .art-quick-name button { width:auto; flex:0 1 auto; font-size:12px }
+.artarius [data-entry] { cursor:pointer }
+.artarius [data-entry]:focus-visible { outline:1px solid #f4bf72 }
+dialog.art-read-page { position:fixed; margin:auto; inset:0; width:min(440px,93vw); max-height:80vh; overflow:auto;
+  padding:24px; color:#f6e5c7; background:linear-gradient(155deg,#462127,#211b1d 40%,#1d1919); border:1px solid #c69354;
+  border-top:4px solid #ae4940; box-shadow:0 14px 60px #0009; border-radius:6px; overflow-wrap:anywhere }
+dialog.art-read-page::backdrop { background:#160e1626 }
+dialog.art-read-page form { float:right }
+dialog.art-read-page h2 { font: bold 24px Georgia,serif; color:#ffda90; margin:8px 0 }
+dialog.art-read-page .art-prose { white-space:pre-line; line-height:1.55 }
+.artarius-chat .art-change-row { display:grid; grid-template-columns: 1fr 1fr; gap:3px 8px; overflow-wrap:anywhere; border-top:1px solid #a87d554d; padding:4px 0 }
+.artarius-chat .art-change-row b { grid-column:1/-1 }
+.artarius-chat .art-change-row span:last-child { font-weight:600 }
+.artarius-chat .art-change-name { font: bold 16px Georgia,serif; text-align:left; height:auto; white-space:normal; overflow-wrap:anywhere; padding:6px; width:100% }

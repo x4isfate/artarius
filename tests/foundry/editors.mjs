@@ -1,0 +1,236 @@
+import { blankState } from "../../scripts/data/world.mjs";
+import { resolveStyleOf, lineDash } from "../../scripts/canvas/style.mjs";
+import { flushDirect } from "../../scripts/review/chat.mjs";
+
+export async function editors({ api, F, check, assert, scene, gm, p1, win, tick, layer }) {
+  const { studio: s, backend: b } = api();
+  const settle = async () => { await F.settle(); await tick(); };
+  const at = (which, sel) => {
+    const obj = win(which)?.querySelector(sel);
+    assert(obj, which + " • " + sel);
+    return obj;
+  };
+  const click = async (which, sel) => { at(which, sel).click(); await settle(); };
+  const set = async (which, sel, value) => {
+    const el = at(which, sel);
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle(); await s.flush(); await settle();
+  };
+  const open = async id => {
+    const { typeId, kind } = s.states.get(id).system;
+    s.setTool({ area: "zone", line: "line", object: "mark" }[kind], { toggle: false });
+    s.pickType(kind, typeId);
+    await settle();
+    await click("left", '[data-action="toolTab"][data-view="list"]');
+    await click("left", '[data-action="editListed"][data-id="' + id + '"]');
+  };
+  const info = async cell => {
+    s.setTool("select", { toggle: false });
+    s.clearSelection();
+    s.inspect(cell);
+    await settle();
+    await click("hud", '[data-action="hudDetails"]');
+  };
+  const add = async (name, typeId, geometry, style = {}) => {
+    const type = s.typeById(typeId), id = b.newId();
+    const state = blankState({ id, name, typeId, kind: type.kind, geometry, style, layerId: type.layerId ?? "" });
+    await s._commit([{ action: "create", id, state }]);
+    await settle();
+    return id;
+  };
+  const edit = id => click("right", '[data-action="editItem"][data-id="' + id + '"]');
+  const snapshot = id => JSON.stringify(s.states.get(id));
+  const style = id => s.states.get(id).system.style;
+  const field = name => '[data-field="' + name + '"]';
+  await game.settings.set("artarius", "chatChanges", false);
+  await b.setHidden([]); await settle();
+  let realm, mark;
+  await check("Зоны • выключенный слой, кисть, индивидуальная заливка и штриховка через оба входа", async () => {
+    s.hideToast();
+    await b.toggleLayer("art-special");
+    const id = await add("Найяль · Утраченная территория", "area-vow", { cells: [[1, 4]] });
+    assert(b.hiddenIds().has("art-special") && s.toast?.text.includes("Особые территории"), "нет подсказки слоя");
+    const show = document.querySelector('[data-action="revealLayer"]');
+    assert(show, "нет кнопки включения слоя");
+    show.click(); await settle();
+    assert(!b.hiddenIds().has("art-special"), "слой не включён");
+    const other = await add("Другая территория", "area-vow", { cells: [[2, 4]] });
+    assert(!s.toast?.layer, "показана подсказка видимого слоя");
+    const before = snapshot(other);
+    await open(id);
+    assert(document.getElementById("artarius-brushbar").hidden, "редактор и кисть активны вместе");
+    await set("left", field("color"), "#009966");
+    await click("left", '[data-action="pickPattern"][data-pattern="hatch"]');
+    await set("left", field("patternColor"), "#bb3355");
+    await info([1, 4]); await edit(id);
+    assert(at("right", field("patternColor")).value === "#bb3355", "штриховка не дошла до Инфо");
+    await click("right", '[data-action="pickPattern"][data-pattern="dots"]');
+    assert(style(id).pattern === "dots" && style(id).patternColor === "#bb3355" && style(id).color === "#009966", "нет индивидуальной раскраски");
+    assert(snapshot(other) === before, "поменялась соседняя зона");
+    await open(id);
+    await click("left", '[data-action="toolTab"][data-view="list"]');
+    await click("left", '[data-action="zoneTarget"][data-id="' + id + '"]');
+    assert(s.zone.target === id, "потеряна кисть");
+  });
+  await check("Держава • страница без описания, две равнины одного типа", async () => {
+    realm = await add("АтАум-Вены", "realm", { cells: [[5, 5], [5, 6]] });
+    await open(realm);
+    await set("left", field("color"), "#932331");
+    await info([5, 5]);
+    if (s.openId !== realm) await click("right", '[data-action="openItem"][data-id="' + realm + '"]');
+    await click("right", '[data-action="objectPage"][data-id="' + realm + '"]');
+    const page = document.querySelector(".art-read-page");
+    assert(page?.open && page.textContent.includes("АтАум-Вены") && !page.querySelector("input,textarea"), "нет страницы");
+    page.close();
+    const one = await add("Первая равнина", "plains", { cells: [[3, 5]] });
+    const two = await add("Вторая равнина", "plains", { cells: [[3, 6]] });
+    const before = snapshot(two), base = JSON.stringify(s.typeById("plains"));
+    await open(one); await set("left", field("color"), "#99aa23");
+    assert(style(one).color === "#99aa23" && style(one).terrainFill && snapshot(two) === before && base === JSON.stringify(s.typeById("plains")), "равнины не независимы");
+  });
+  await check("Линии • красный и зелёный маршруты, старый dash/gap и сохранение точек", async () => {
+    const path = [[2, 3], [3, 3], [4, 4]].map(c => { const p = s.grid.center(c); return [p.x, p.y]; });
+    const id = await add("Поисковый маршрут", "road", { points: path }, { color: "#cc1122", dash: 10, gap: 5 });
+    const green = await add("Зелёный маршрут", "road", { points: [[101, 102], [201, 202]] }, { color: "#008800" });
+    const before = snapshot(green), base = JSON.stringify(s.typeById("road"));
+    await open(id);
+    await click("left", '[data-action="lineShape"][data-v="rounded"]');
+    await set("left", field("bend"), "0.75");
+    await set("left", field("widthStart"), "4");
+    await set("left", field("widthEnd"), "9");
+    await click("left", '[data-action="linePattern"][data-v="dot"]');
+    await info([3, 3]); await edit(id);
+    await set("right", field("color"), "#ad2133");
+    assert(at("right", field("bend")).value === "0.75" && style(id).widthStart === 4 && style(id).widthEnd === 9 && style(id).color === "#ad2133", "свойства линии");
+    assert(lineDash(resolveStyleOf(s.states.get(id), s.types), 9)[0] === 0.01, "старый штрих перекрыл точки");
+    assert(snapshot(green) === before && base === JSON.stringify(s.typeById("road")) && JSON.stringify(s.states.get(id).system.geometry.points) === JSON.stringify(path), "чужие изменения");
+  });
+  await check("Метка • быстрое создание, щит и переход к точной записи базы", async () => {
+    s.mark.text = "Черновик другой метки";
+    await info([6, 8]);
+    await click("hud", '[data-action="hudMark"]');
+    await set("hud", '[data-key="quick-name"]', "Поисковый отряд ящеров");
+    await click("hud", '[data-action="namedMark"]');
+    mark = s.contents().marks.find(x => x.name === "Поисковый отряд ящеров")?.id;
+    assert(mark && s.states.get(mark).system.typeId === "marker" && !s.states.get(mark).text, "быстрая метка взяла черновик");
+    await open(mark);
+    await click("left", '[data-action="setShape"][data-shape="shield"]');
+    await set("left", field("bgColor"), "#672025");
+    const record = await b.saveAspect({ name: "Поиск древних руин", system: { kind:"status", icon:"eye", color:"#ffffff", steps:5, start:1 } });
+    await settle(); await s.attachAspect(mark, record); await s.flush(); await settle();
+    await info([6, 8]);
+    if (s.editId === mark) await edit(mark);
+    if (s.openId !== mark) await click("right", '[data-action="openItem"][data-id="' + mark + '"]');
+    assert(style(mark).shape === "shield" && style(mark).bgColor === "#672025", "нет своего оформления");
+    const chip = at("right", '.art-chip[data-entry="' + record + '"]');
+    assert(chip.title.includes("Поиск"), "нет подсказки");
+    await click("right", '[data-action="entryEdit"][data-id="' + mark + '"]');
+    await click("right", '.art-entries [data-action="stepLevel"][data-delta="1"]');
+    await s.flush(); await settle();
+    assert(s.states.get(mark).system.statuses[0].value === 2, "не изменилась ступень");
+    at("right", '.art-erow[data-entry="' + record + '"] .art-erow-name').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    assert(s.aspectForm.id === record && win("aspects").textContent.includes("Общая база"), "открылась чужая запись");
+    s.toggleAspects(false);
+  });
+  await check("Аспект и вложенный статус • переход из Инфо к соответствующим предметам", async () => {
+    const aspect = s.aspects().find(a => a.name === "Неурожай" && a.system.kind === "aspect");
+    await s.attachAspect(mark, aspect.id); await s.flush(); await settle();
+    const nested = s.states.get(mark).system.aspects.find(x => x.itemId === aspect.id).statuses[0];
+    for (const id of [aspect.id, nested.itemId]) {
+      at("right", '.art-erow[data-entry="' + id + '"] .art-erow-name').dispatchEvent(new MouseEvent("dblclick", {bubbles:true}));
+      await settle();
+      assert(s.aspectForm.id === id, "открылась другая запись");
+      s.toggleAspects(false); await settle();
+    }
+  });
+  await check("Метки и линии • выключенные переключатели, отказ и повторное включение", async () => {
+    await b.setHidden(["@marks","@lines"]);
+    await add("Флаг", "marker", { ...s.grid.center([2,4]), cell:[2,4] });
+    assert(s.toast?.layer?.includes("@marks") && b.hiddenIds().has("@marks"), "нет подсказки для меток");
+    s.hideToast();
+    await add("Путь", "road", { points:[[50,10],[50,100]] });
+    assert(s.toast?.layer?.includes("@lines") && b.hiddenIds().has("@lines"), "нет подсказки для линий");
+    await click("toast", '[data-action="revealLayer"]');
+    assert(b.hiddenIds().has("@marks") && !b.hiddenIds().has("@lines"), "лишнее переключение");
+    await b.setHidden([]); await settle();
+  });
+  await check("Столицы • Меркинтополь, порог 36/32.5 px и пересечение", async () => {
+    const rd = layer.renderer;
+    const { zoomLevel } = await import("../../scripts/canvas/glass.mjs");
+    assert(zoomLevel(72, 3) === 4 && zoomLevel(64.9, 4) === 3, "базовый порог поменялся");
+    const m = (name, c) => add(name, "capital", { ...s.grid.center(c), cell:c });
+    await m("Меркинтополь", [1, 1]); await m("Меркинтополь II", [1, 2]); await m("Дальняя", [1, 11]);
+    await scene.update({ "flags.artarius.world.style": "glass" }); await settle();
+    layer.refresh(true); await settle();
+    const zoom = width => rd.setScale(width / (s.grid.radius * Math.sqrt(3)));
+    const visible = () => rd.markLabels.visible && rd.markLabels.children.some(l => l.text === "Меркинтополь" && l.visible);
+    zoom(20); zoom(35); assert(!visible(), "слишком рано");
+    zoom(36.1); assert(visible(), "столица пропала");
+    assert(rd.markLabels.children.some(l => l.text === "Меркинтополь II" && !l.visible), "пересекающиеся подписи не разрешены");
+    assert(rd.markLabels.children.some(l => l.text === "Дальняя" && l.visible), "подавлены все столицы");
+    zoom(32.6); assert(visible(), "исчезла раньше порога");
+    zoom(32.4); assert(!visible(), "не исчезла");
+    zoom(100);
+  });
+  await check("Журнал • сохранение, две роли, скрытые поля, шаблоны и отменённые правки", async () => {
+    await flushDirect();
+    await game.settings.set("artarius", "chatChanges", true);
+    const count = () => F.created.messages.length;
+    const start = count();
+    const before = s.states.get(realm);
+    s.setField(realm, "name", "Республика Суверенный Мидланд");
+    await s.flush(); await settle();
+    await s.edit(realm, st => {
+      st.text = '<section class="secret">тайна мастера</section>';
+      st.system.ext = { private: "тайна мастера" };
+      st.system.style.color = "#135792";
+    }, { now:true });
+    await settle(); await flushDirect();
+    assert(count() === start + 1, "двойной журнал");
+    const msg = F.created.messages.at(-1), change = msg.getFlag("artarius", "mapChange");
+    assert(change?.name === "Республика Суверенный Мидланд" && !JSON.stringify(msg._source).includes("тайна мастера"), "данные мастера попали в сообщение");
+    const read = async user => {
+      game.user = user;
+      b.emit(); await settle();
+      const box = document.createElement("section");
+      box.innerHTML = msg.content;
+      Hooks.callAll("renderChatMessageHTML", msg, box);
+      await settle();
+      box.querySelector("button")?.click(); await settle();
+      return box;
+    };
+    for (const user of [gm, p1]) {
+      const box = await read(user);
+      assert(box.textContent.includes(before.name) && box.textContent.includes("#932331") && box.textContent.includes("#135792") && s.openId === realm, "нет перехода и различий");
+    }
+    game.user = gm; b.emit(); await settle();
+    const n = count();
+    await b.commitOps([{action:"update", id:realm, state:structuredClone(s.states.get(realm))}], {source:"template"});
+    await flushDirect(); assert(count() === n, "запись о шаблоне");
+    await s.edit(realm, st => {
+      st.system.visibility = {mode:"gm", users:[]};
+      st.name = "Скрытый Мидланд";
+    }, {now:true});
+    await settle(); await flushDirect();
+    assert(count() === n && !(await read(p1)).querySelector("button"), "доступ к скрытой зоне");
+    game.user = gm; b.emit(); await settle();
+    const secret = blankState({ id:b.newId(), kind:"object", name:"Тайное святилище", typeId:"marker", geometry:{cell:[2,4], x:100,y:100} });
+    secret.system.visibility = {mode:"some", users:[]};
+    await b.commitOps([{action:"create", id:secret.id, state:secret}]);
+    await settle(); await flushDirect();
+    assert(count() === n, "сообщение о скрытом объекте");
+    const privateType = { ...s.typeById("marker"), id:"secret-test", name:"Закрытый тип", visibility:{mode:"gm",users:[]} };
+    await b.saveType(privateType);
+    await settle();
+    await add("Скрыта типом", "secret-test", { ...s.grid.center([2,3]), cell:[2,3] });
+    await flushDirect();
+    assert(count() === n, "сообщение о скрытом типе");
+    const temp = await add("Пробная", "area-vow", { cells:[[3,3]] });
+    await s.deleteFeature(temp);
+    await settle(); await flushDirect();
+    assert(count() === n, "сообщение об отменённом создании");
+    await game.settings.set("artarius", "chatChanges", false);
+  });
+}

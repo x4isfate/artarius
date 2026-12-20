@@ -246,7 +246,7 @@ export async function commit(op, scene = canvas?.scene) {
     const baseRev = prev?.baseRev ?? revOf(atlas, op.id) ?? null;
     result = await setDraft(addToDraft(draft, { ...op, baseRev }), game.user, scene.id);
   }
-  Hooks.callAll("artarius.commit", op, { scene, direct: game.user.isGM, before });
+  if (!result?.skipped?.length) Hooks.callAll("artarius.commit", op, { scene, direct: game.user.isGM, before });
   return result;
 }
 
@@ -254,16 +254,16 @@ export async function commit(op, scene = canvas?.scene) {
  * Записать несколько правок разом (например, зона забрала гексы у соседей).
  * Мастер применяет их одним планом, игрок кладёт в черновик одним обновлением.
  */
-export async function commitOps(ops, scene = canvas?.scene) {
+export async function commitOps(ops, scene = canvas?.scene, { source = "object" } = {}) {
   ops = ops.filter(Boolean);
   if ( !ops.length ) return;
   const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
   if ( !atlas ) {
     ui.notifications.warn(game.i18n.localize("VMAP.Notify.noAtlas"));
-    return;
+    return false;
   }
   const allowed = ops.filter(op => Hooks.call("artarius.preCommit", op, { scene, direct: game.user.isGM }) !== false);
-  if ( !allowed.length ) return;
+  if ( !allowed.length ) return false;
   let result;
   // Прежнее состояние нужно хуку только для затронутых элементов: весь атлас не копируем.
   const base = new Map();
@@ -282,7 +282,8 @@ export async function commitOps(ops, scene = canvas?.scene) {
     }
     result = await setDraft(draft, game.user, scene.id);
   }
-  for ( const op of allowed ) Hooks.callAll("artarius.commit", op, { scene, direct: game.user.isGM, before: base.get(op.id) });
+  const skipped = new Set((result?.skipped ?? []).map(x => x.op.id));
+  for (const op of allowed) if (!skipped.has(op.id)) Hooks.callAll("artarius.commit", op, { scene, direct: game.user.isGM, before: base.get(op.id), source });
   return result;
 }
 

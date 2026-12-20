@@ -7,7 +7,7 @@
  * Методы примешиваются к ArtariusUI (см. конец panels.mjs). Кнопки — через data-action,
  * обработчики в unifiedActions(); tools/check-buttons.mjs сверяет их с разметкой.
  */
-import { esc, icon, htmlToText } from "./dom.mjs";
+import { esc, icon } from "./dom.mjs";
 import { inspectSeals, zoneSeal } from "./zone-seals.mjs";
 import { colorField, iconImg } from "./panels.mjs";
 import { zoneCells, layerIdOf, lineLayerOf, markCell } from "../data/world.mjs";
@@ -375,8 +375,8 @@ export const UnifiedUI = {
    * bind: { slot } — форма нового элемента, { type: true } — форма типа.
    */
   uLabelBlock(kind, values, bind) {
-    const attr = key => (bind.type ? `data-model="typeForm.${key}"` : `data-change="formLabel" data-slot="${bind.slot}" data-lkey="${key}"`);
-    const keyOf = key => (bind.type ? `tf-${key}` : `${bind.slot}-${key}`);
+    const attr = key => bind.id ? `data-field="${key}" data-id="${esc(bind.id)}"` : (bind.type ? `data-model="typeForm.${key}"` : `data-change="formLabel" data-slot="${bind.slot}" data-lkey="${key}"`);
+    const keyOf = key => bind.id ? `${esc(bind.id)}:${key}` : (bind.type ? `tf-${key}` : `${bind.slot}-${key}`);
     const mode = values.labelMode ?? "";
     const opts = this._labelModes(kind, !!bind.type).map(([v, n]) => `<option value="${v}"${mode === v ? " selected" : ""}>${esc(n)}</option>`).join("");
     const scale = Number(values.labelScale) > 0 ? Number(values.labelScale) : 1;
@@ -418,23 +418,15 @@ export const UnifiedUI = {
     const z = s.zone;
     const rows = list.slice(0, ON_MAP_MAX).map(st => {
       const name = st.name || this.t("ART.Card.unnamed");
-      if ( kind === "area" ) {
-        const n = zoneCells(st).length;
-        return `<div class="art-irow${st.id === z.target ? " on" : ""}${n ? "" : " art-archived"}">
-          <button type="button" class="art-irow-main" data-action="zoneTarget" data-id="${esc(st.id)}" title="${esc(this.t("ART.Zone.paintWith"))}">
-            ${this.uFeatureIcon(st)}<span class="art-nm">${mark(name, q)}</span><span class="art-note">${n}</span></button>
-          <button type="button" class="art-icon-btn" data-action="focusFeature" data-id="${esc(st.id)}" title="${esc(this.t("ART.Catalog.show"))}">${icon("crosshairs")}</button></div>`;
-      }
-      let note = "";
-      if ( kind === "object" ) {
-        const c = markCell(st, s.grid.cellAt);
-        note = c ? `${c[0]}:${c[1]}` : "";
-      } else {
-        const lid = lineLayerOf(st, s.layerTypes);
-        note = lid ? (s.layers.find(l => l.id === lid)?.name ?? "") : "";
-      }
-      return `<div class="art-irow${st.id === s.openId ? " on" : ""}"><button type="button" class="art-irow-main" data-action="focusFeature" data-id="${esc(st.id)}" title="${esc(this.t("ART.Catalog.show"))}">
-        ${this.uFeatureIcon(st)}<span class="art-nm">${mark(name, q)}</span><span class="art-note">${esc(note)}</span>${icon("crosshairs", "art-go")}</button></div>`;
+      const area = kind === "area";
+      const n = area ? zoneCells(st).length : 0;
+      const c = kind === "object" ? markCell(st, s.grid.cellAt) : null;
+      const note = area ? n : c ? c.join(":") : s.layers.find(l => l.id === lineLayerOf(st, s.layerTypes))?.name ?? "";
+      return `<div class="art-irow${st.id === (area ? z.target : s.openId) ? " on" : ""}${area && !n ? " art-archived" : ""}">
+        <button type="button" class="art-irow-main" data-action="editListed" data-id="${esc(st.id)}" title="${esc(this.t("ART.Card.edit"))}">
+          ${this.uFeatureIcon(st)}<span class="art-nm">${mark(name, q)}</span><span class="art-note">${esc(String(note))}</span>${icon("pen", "art-go")}</button>
+        ${area ? `<button type="button" class="art-icon-btn" data-action="zoneTarget" data-id="${esc(st.id)}" title="${esc(this.t("ART.Zone.paintWith"))}">${icon("paintbrush")}</button>` : ""}
+        <button type="button" class="art-icon-btn" data-action="focusFeature" data-id="${esc(st.id)}" title="${esc(this.t("ART.Catalog.show"))}">${icon("crosshairs")}</button></div>`;
     }).join("");
     const more = list.length > ON_MAP_MAX ? `<p class="art-muted art-small">${esc(this.t("ART.Unified.more", { n: list.length - ON_MAP_MAX }))}</p>` : "";
     // Порядок списка (1.1): по названию, по размеру, сначала новые.
@@ -490,7 +482,12 @@ export const UnifiedUI = {
     const tabs = editing || !type ? "" : `<div class="art-work-tabs">
       ${tab(false, this.t(target ? "ART.Ruby.edit" : "ART.Ruby.make"))}
       ${tab(true, this.t("ART.Unified.onMap") + " · " + s.featuresOfType(selected).length)}</div>`;
-    const right = editing ? this.renderTypeEditor(kind) : tabs + (onMap
+    const obj = onMap && s.listEditor ? s.stateOf(s.listEditor) : null;
+    const right = obj?.system?.kind === kind
+      ? `<button type="button" class="art-link" data-action="toolTab" data-kind="${kind}" data-view="list">${icon("chevron-left")} ${esc(this.t("ART.Unified.onMap"))}</button>
+         ${this.uHead(this.uFeatureIcon(obj), obj.name, this.uChip(this.t("ART.Obj.only")))}
+         ${this.renderEditor(obj, s.typeById(obj.system.typeId), true)}`
+      : editing ? this.renderTypeEditor(kind) : tabs + (onMap
       ? this.uHead(this.uTypeIcon(type, " art-plate-lg"), type.name) + this.uOnMap(kind, selected, q)
       : this.renderToolRight(kind, target));
     const trail = this.typeTrail?.[kind];
@@ -507,7 +504,8 @@ export const UnifiedUI = {
     return `<div class="art-uw">${this.introHint({ area: "ART.Zone.hint", object: "ART.Mark.hint", line: "ART.Line.hint" }[kind])}
       <div class="art-work-top">${nav(-1, "back")}${nav(1, "forward")}${this.uStrip(`${slot}.filter`, q, this.t(ph), pill)}${this.host ? this.hintsButton() : ""}</div>
       ${this.uCols(left, right, slot)}
-      ${this.toolFooter(!editing && !onMap && type ? this.toolButtons(kind, target) : "")}</div>`;
+      ${this.toolFooter(obj?.system.kind === "area" ? `<button type="button" class="art-btn" data-action="zoneTarget" data-id="${esc(obj.id)}">${icon("paintbrush")} ${esc(this.t("ART.Unified.brush"))}</button>`
+        : !editing && !onMap && type ? this.toolButtons(kind, target) : "")}</div>`;
   },
 
   /** Правая колонка окна инструмента: тип, «На карте», форма нового элемента, кнопка. */
@@ -618,6 +616,7 @@ export const UnifiedUI = {
     this.mapTab = null;
     this.historyOpen = false;
     this.parts.left.querySelector(".art-ucol-right")?.scrollTo(0, 0);
+    s.listEditor = null;
     s.pickType(kind, id);
   },
 
@@ -659,9 +658,7 @@ export const UnifiedUI = {
     const sw = kind === "object" && !fIcon && !f.emoji
       ? `<span class="art-plate art-plate-lg">${icon(TOOL_ICON[kind])}</span>`
       : this.uTypeIcon(live, " art-plate-lg");
-    const area = kind === "area" ? `<div class="art-field"><span>${esc(this.t("ART.Pattern.title"))}</span>
-        <div class="art-patterns">${this.patternButtons(f.pattern)}</div></div>
-      ${f.pattern && f.pattern !== "none" ? `<label class="art-field art-inline"><span>${esc(this.t("ART.Pattern.color"))}</span>${colorField('data-model="typeForm.patternColor"', f.patternColor || "#1a1a1a", "tf-pcolor")}</label>` : ""}` : "";
+    const area = kind === "area" ? this.renderAreaPattern(f) : "";
     const pct = Math.round((Number(f.size) || 0.62) * 100);
     const cellOpts = [1, 2, 3, 4].map(n => `<option value="${n}"${n === Number(f.cells || 1) ? " selected" : ""}>${n}×${n}</option>`).join("");
     const object = kind === "object" ? `${this.renderShapePicker(f.shape)}${this.uMarkColors(f)}
@@ -976,6 +973,7 @@ export const UnifiedUI = {
       <div class="art-steps"><input type="number" min="0" max="999" step="1" data-model="aspectForm.start" data-key="af-start" value="${esc(f.steps === "" ? "" : String(f.start ?? ""))}" placeholder="1" ${dis} aria-label="${esc(this.t("ART.Aspect.stepsNow"))}" title="${esc(this.t("ART.Aspect.stepsNow"))}">
         <span>/</span><input type="number" min="0" max="999" step="1" data-model="aspectForm.steps" data-key="af-steps" value="${esc(String(f.steps ?? ""))}" placeholder="—" ${dis} aria-label="${esc(this.t("ART.Aspect.stepsMax"))}" title="${esc(this.t("ART.Aspect.stepsMax"))}"></div></div>`;
     return `${this.uHead(this.uAspectPlate(preview, " art-plate-lg"), f.name || this.t(isAspect ? "ART.Aspect.newAspect" : "ART.Aspect.newStatus"), this.uChip(stepsLabel(preview, t), f.color || "#c9a45c"))}
+      ${item ? `<p class="art-hint">${esc(this.t("ART.Obj.shared"))}</p>` : ""}
       ${hosts}
       ${this.uLab(this.t("ART.Aspect.props"))}
       <label class="art-field"><span>${esc(this.t("ART.Field.name"))}</span>
@@ -1066,6 +1064,8 @@ export const UnifiedUI = {
       const rows = list.map(t => `<button type="button" class="art-menu-row${t.id === cur ? " active" : ""}" data-action="quickMark" data-id="${esc(t.id)}">
         ${this.uTypeIcon(t, " art-plate-sm")}<span>${mark(t.name, q)}</span><small class="art-muted">${esc(folders.get(t.id) ?? "")}</small></button>`).join("");
       menu = `<div class="art-hud-menu art-qi-menu" role="menu">${this._qiHead("ART.Hud.markPickShort", "object")}
+        <div class="art-quick-name"><input type="text" data-model="hudMenu.name" data-key="quick-name" data-enter="namedMark" placeholder="${esc(this.t("ART.Obj.quick"))}" value="${esc(m.name ?? "")}">
+          <button type="button" class="art-btn art-accent" data-action="namedMark">${esc(this.t("ART.Obj.place"))}</button></div>
         <input type="search" class="art-search" data-model="hudMenu.q" data-key="hud-mark-q" value="${esc(q)}" placeholder="${esc(this.t("ART.Hud.findMark"))}">
         <div class="art-qi-list">${rows || `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>`}</div></div>`;
     } else if ( m?.kind === "zone" ) menu = this._hudZoneMenu(m);
@@ -1104,13 +1104,16 @@ export const UnifiedUI = {
     let body = "";
     if ( edit ) body = this.renderEditor(st, type);
     else if ( open ) {
-      const text = htmlToText(st.text).trim();
+      const text = this.objectText(st);
       const chips = this.statusChips(st, { limit: 99, nested: true });
       const picking = s.aspectPick?.featureId === st.id;
       body = `<div class="art-citem-body">${text ? `<p class="art-citem-text">${esc(text)}</p>` : ""}
-        <div class="art-chiprow">${chips}<button type="button" class="art-chip art-chip-add${picking ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(st.id)}"
+        ${this.entriesId === st.id ? "" : `<div class="art-chiprow">${chips}<button type="button" class="art-chip art-chip-add${picking ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(st.id)}"
           title="${esc(this.t("ART.Aspect.addTo"))}">${icon("plus")}<span>${esc(this.t("ART.Aspect.add"))}</span></button></div>
-        ${picking ? this.uAspectPicker() : ""}</div>`;
+        ${picking ? this.uAspectPicker() : ""}`}
+        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
+        <button type="button" class="art-btn" data-action="entryEdit" data-id="${esc(st.id)}" aria-pressed="${this.entriesId === st.id}">${icon("pen")} ${esc(this.t("ART.Obj.levels"))}</button></div>
+        ${this.entriesId === st.id ? this.renderEntries(st) : ""}</div>`;
     }
     return `<article class="art-citem${open || edit ? " open" : ""}" data-drop-feature="${esc(st.id)}"${order ? ` data-drag-mark="${esc(st.id)}"` : ""}>${head}${body}</article>`;
   },
@@ -1133,7 +1136,7 @@ export const UnifiedUI = {
       const remove = aspect
         ? `data-action="removeAspect" data-id="${esc(id)}" data-n="${n}"`
         : `data-action="removeStatus" data-id="${esc(id)}" data-path="${esc(path)}" data-n="${n}"`;
-      return `<div class="art-erow${aspect ? " art-erow-aspect" : ""}">
+      return `<div class="art-erow${aspect ? " art-erow-aspect" : ""}" ${this.entryLink(x, aspect)}>
         <span class="art-plate art-plate-sm" style="--c:${esc(g.color || (aspect ? "#8f7bb5" : "#c9a45c"))}">${g.html}</span>
         <span class="art-erow-name${loose ? " art-loose" : ""}" title="${esc(loose ? this.t("ART.Aspect.looseOne") : (x.description || x.name))}">${esc(x.name || this.t("ART.Card.unnamed"))}</span>
         <span class="art-steps art-steps-sm${x.max ? "" : " art-steps-none"}">
@@ -1455,7 +1458,13 @@ export const UnifiedUI = {
       saveAspect: () => s.saveAspectForm(),
       deleteAspect: el => s.deleteAspect(el.dataset.id),
       mapHistory: () => { this.historyOpen = !this.historyOpen; s.changed("ui"); },
+      editListed: el => {
+        s.listEditor = el.dataset.id;
+        this.parts.left.querySelector(".art-ucol-right")?.scrollTo(0, 0);
+        s.changed("ui");
+      },
       toolTab: el => {
+        s.listEditor = null;
         this.mapTab = el.dataset.view === "list" ? el.dataset.kind : null;
         this.historyOpen = false;
         this.parts.left.querySelector(".art-ucol-right")?.scrollTo(0, 0);

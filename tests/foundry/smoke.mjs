@@ -420,7 +420,8 @@ await check("мастер принимает заявку", async () => {
   assert(api().getAtlas(scene).pages.size === 4, "заявка не применена");
   assert(p1.getFlag("artarius", "claims")[0].status === "applied", "статус не applied");
   const msg = F.created.messages.at(-1);
-  assert(msg && !msg.whisper?.length && msg.content.includes("Огонь берёт долину"), "принятая заявка не попала в чат");
+  assert(msg && !msg.whisper?.length && msg.getFlag("artarius", "mapChange")?.id, "утверждённый объект не попал в чат");
+  assert(!JSON.stringify(msg._source).includes("Огонь берёт долину"), "в публичной истории оказалось название заявки");
   // Прямые правки мастера уходят одним сообщением.
   const chat = await import("../../scripts/review/chat.mjs");
   const n = F.created.messages.length;
@@ -567,6 +568,7 @@ await check("1.3.0: вид «Бумага и стекло» грузит лис�
   await F.settle();
   layer.refresh?.(true);
   await F.settle();
+  await tick();
   assert(layer.renderer.glass === false && layer.renderer.atlas === true, "атлас не вернулся после стекла");
 });
 
@@ -949,4 +951,8 @@ if (!location.search.includes("shot")) await check("Готовые слои, з�
   assert(!seals().length, "кольцо мешает групповому выделению");
 });
 
+if (!location.search.includes("shot")) {
+  const { editors } = await import("./editors.mjs");
+  await editors({ api, F, check, assert, scene, gm, p1, win, tick, layer });
+}
 window.__done = true;

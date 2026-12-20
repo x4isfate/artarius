@@ -358,7 +358,7 @@ export default class FoundryBackend {
    * Записать правки. Пока сервер их пишет, карта уже показывает новое состояние:
    * кисть не ждёт ответа. Не получилось — карта возвращается как была.
    */
-  async commitOps(ops) {
+  async commitOps(ops, context) {
     const mine = new Map();
     for ( const op of ops ?? [] ) {
       if ( !op?.id ) continue;
@@ -368,7 +368,7 @@ export default class FoundryBackend {
     }
     if ( mine.size ) this.emit();
     try {
-      return await store.commitOps(ops, canvas.scene);
+      return await store.commitOps(ops, canvas.scene, context);
     } finally {
       for ( const [id, st] of mine ) if ( this._optimistic.get(id) === st ) this._optimistic.delete(id);
       if ( mine.size ) this.emit();
