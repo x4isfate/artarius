@@ -150,6 +150,37 @@
     }
   },
   "ART": {
+    "Obj": {
+      "quick": "Marker name",
+      "place": "Place",
+      "only": "This object only",
+      "noMarker": "Add the default marker type to the atlas.",
+      "unlinked": "No linked library entry.",
+      "double": "Double-click to open the shared library record",
+      "shared": "Shared library · changes affect all uses. Edit individual levels on the map object.",
+      "enable": "Show layer",
+      "hidden": "Hidden layer “{name}”",
+      "levels": "Statuses and aspects",
+      "page": {
+        "area": "Open area page",
+        "object": "Open marker page",
+        "line": "Open line page"
+      },
+      "created": "Created",
+      "updated": "Updated",
+      "gone": "Unavailable on this map.",
+      "changed": "Changed",
+      "old": "Before",
+      "current": "After",
+      "default": "From type",
+      "details": "Description",
+      "cells": "Hexes",
+      "points": "Points",
+      "fill": "Fill",
+      "hiddenFields": "Other settings",
+      "status": "Statuses",
+      "aspect": "Aspects"
+    },
     "Save": "Save",
     "Cancel": "Cancel",
     "Close": "Close",

@@ -16,7 +16,7 @@ import FeaturePageSheet from "./sheets/feature-page-sheet.mjs";
 import GuideApp from "./apps/guide-app.mjs";
 import AzgaarApp, { AzgaarGenerator, importAzgaar, importAzgaarText } from "./apps/azgaar-app.mjs";
 import { checkForUpdate } from "./update-check.mjs";
-import { onDirectCommit, postClaimsApplied } from "./review/chat.mjs";
+import { onDirectCommit, postClaimsApplied, bindChange } from "./review/chat.mjs";
 import { SOCKET, onSocket, onCheckMessage, onCheckUpdated, autoApplyTrusted, rollForClaim } from "./review/claims.mjs";
 import { markCell, cellsInShapes, cellKey } from "./data/world.mjs";
 import { esc } from "./ui/dom.mjs";
@@ -250,7 +250,7 @@ function scheduleThumb(delay = 1200) {
   thumbTimer = setTimeout(() => runtime.backend?.updateThumb(), delay);
 }
 Hooks.on("artarius.commit", onDirectCommit);
-Hooks.on("artarius.claimsApplied", (entries, bases) => postClaimsApplied(entries, bases));
+Hooks.on("artarius.claimsApplied", (entries, bases, applied) => postClaimsApplied(entries, bases, applied));
 Hooks.on("artarius.importAzgaar", () => scheduleThumb());
 Hooks.on("artarius.generate", () => scheduleThumb());
 
@@ -389,6 +389,7 @@ function announceDecisions(user) {
 /* ------------------------------------------------------------------ */
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
+  bindChange(message, html, runtime.studio);
   const flag = message.getFlag(MODULE_ID, "claimCheck");
   if ( !flag ) return;
   const btn = html.querySelector("[data-vmap-claim-roll]");

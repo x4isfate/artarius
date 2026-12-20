@@ -21,7 +21,7 @@ import { RECIPES } from "../gen/pieces.mjs";
 
 import { ICON_LIBRARY, allIcons, searchIcons, iconPath } from "../data/icons.mjs";
 import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
-import { LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
+import { resolveStyleOf, LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
 import { NamePicker } from "./name-picker.mjs";
 
@@ -192,6 +192,7 @@ export default class ArtariusUI {
   }
 
   destroy() {
+    this.readPage?.remove();
     this._unsub?.();
     this.root.remove();
     this.hud.remove();
@@ -223,7 +224,7 @@ export default class ArtariusUI {
   windowClosed(name) {
     const s = this.studio;
     // Крестик закрывает только окно: инструмент остаётся, Foundry не уходит к токенам.
-    if ( name === "left" && s.tool && this.host ) { this.leftClosed = { tool: s.tool, picks: s.toolPicks ?? 0 }; return; }
+    if ( name === "left" && s.tool && this.host ) { s.listEditor = null; this.leftClosed = { tool: s.tool, picks: s.toolPicks ?? 0 }; return; }
     if ( name === "left" && s.tool ) s.setTool(null, { toggle: false });
     else if ( name === "right" && s.rightOpen ) s.closeRight();
     else if ( name === "settings" && s.settings.open ) s.closeSettings();
@@ -280,6 +281,19 @@ export default class ArtariusUI {
   }
 
   _bind(target) {
+    const openBase = ev => {
+      const row = ev.target.closest("[data-entry]");
+      if (!row || ev.target.closest("button,input,select,textarea")) return;
+      ev.stopPropagation();
+      const s = this.studio;
+      if (!s.aspectById(row.dataset.entry)) return this.backend.notify("warn", this.t("ART.Obj.unlinked"));
+      s.aspectQ = "";
+      s.pickAspect(row.dataset.entry);
+      s.toggleAspects(true);
+      requestAnimationFrame(() => this.parts.aspects?.querySelector('[data-key="af-name"]')?.focus());
+    };
+    target.addEventListener("dblclick", openBase);
+    target.addEventListener("keydown", ev => { if (ev.key === "Enter") openBase(ev); });
     if (target.matches(".art-panel")) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
       let lightFrame = 0;
@@ -439,7 +453,7 @@ export default class ArtariusUI {
       hudZoneNew: () => s.zoneHere(),
       detach: () => s.detach(),
       clearSelection: () => s.clearSelection(),
-      zoneTarget: el => { this.mapTab = null; s.setZoneTarget(el.dataset.id); },
+      zoneTarget: el => { this.mapTab = null; s.setZoneTarget(el.dataset.id); if (el.dataset.id !== "new") s.setBrush("paint"); },
       pickZone: el => {
         // Кисть открывается в режиме слоя этой зоны: местность или владения.
         const z = s.states.get(el.dataset.id);
@@ -471,8 +485,8 @@ export default class ArtariusUI {
       layerUp: el => s.moveLayer(el.dataset.id, -1),
       layerDown: el => s.moveLayer(el.dataset.id, 1),
       deleteType: el => s.deleteType(el.dataset.id),
-      lineShape: el => { if ( s.typeForm ) { s.typeForm.lineShape = el.dataset.v; s.changed("ui"); } },
-      linePattern: el => { if ( s.typeForm ) { s.typeForm.linePattern = el.dataset.v; s.changed("ui"); } },
+      lineShape: el => { if (el.dataset.id) return s.setField(el.dataset.id, "shape", el.dataset.v); if ( s.typeForm ) { s.typeForm.lineShape = el.dataset.v; s.changed("ui"); } },
+      linePattern: el => { if (el.dataset.id) return s.setField(el.dataset.id, "pattern", el.dataset.v); if ( s.typeForm ) { s.typeForm.linePattern = el.dataset.v; s.changed("ui"); } },
       pickShape: el => { if ( s.typeForm ) { s.typeForm.shape = el.dataset.shape; s.changed("ui"); } },
       setShape: el => s.setField(el.dataset.id, "shape", el.dataset.shape),
       // Значок одной метки (1.2.1)
@@ -488,7 +502,7 @@ export default class ArtariusUI {
       },
       markIconPath: el => s.setMarkIcon(el.dataset.id, el.value),
       markIconTint: el => s.setMarkTint(el.dataset.id, el.checked),
-      pickPattern: el => { if ( s.typeForm ) { s.typeForm.pattern = el.dataset.pattern; s.changed("ui"); } },
+      pickPattern: el => { if (el.dataset.id) return s.setField(el.dataset.id, "pattern", el.dataset.pattern); if ( s.typeForm ) { s.typeForm.pattern = el.dataset.pattern; s.changed("ui"); } },
       pickIcon: el => s.pickIcon(el.dataset.icon),
       iconCat: el => { if ( s.typeForm ) { s.typeForm.iconCat = el.dataset.cat; s.changed("ui"); } },
       browseIcon: () => this.backend.pickFile?.(s.typeForm?.icon ?? "", path => {
@@ -532,6 +546,13 @@ export default class ArtariusUI {
         });
       },
       hudMark: () => s.toggleTypeMenu(),
+      namedMark: () => s.namedMark(),
+      revealLayer: () => s.revealLayer(),
+      entryEdit: el => {
+        this.entriesId = this.entriesId === el.dataset.id ? null : el.dataset.id;
+        s.changed("ui");
+      },
+      objectPage: el => this.objectPage(el.dataset.id),
       quickMark: el => s.quickMark(el.dataset.id),
       deleteMark: el => s.deleteMarks([el.dataset.id]),
       deleteSelected: () => s.deleteMarks(),
@@ -589,6 +610,7 @@ export default class ArtariusUI {
 
   render() {
     const s = this.studio;
+    if (this.readPage?.open && !s.states.has(this.readPage.dataset.id)) this.readPage.close();
     if ( this._renderFrame ) {
       (globalThis.cancelAnimationFrame ?? clearTimeout)(this._renderFrame);
       this._renderFrame = null;
@@ -811,26 +833,35 @@ export default class ArtariusUI {
   }
 
   /** Вид линии в форме типа: форма, излом, узор, толщина в начале и в конце. */
-  renderLineStyle(f) {
+  renderLineStyle(f, id = "") {
+    const bind = key => id ? `data-field="${key}" data-id="${esc(id)}"` : `data-model="typeForm.${key}"`;
+    const dest = id ? `data-id="${esc(id)}"` : "";
     const seg = (list, cur, key) => `<div class="art-seg">${list.map(v => key === "shape"
-      ? `<button type="button" class="art-btn${v === cur ? " active" : ""}" data-action="lineShape" data-v="${v}">${esc(this.t(`ART.LineStyle.${v}`))}</button>`
-      : `<button type="button" class="art-btn${v === cur ? " active" : ""}" data-action="linePattern" data-v="${v}">${esc(this.t(`ART.LineStyle.${v}`))}</button>`).join("")}</div>`;
+      ? `<button type="button" class="art-btn${v === cur ? " active" : ""}" data-action="lineShape" ${dest} data-v="${v}">${esc(this.t(`ART.LineStyle.${v}`))}</button>`
+      : `<button type="button" class="art-btn${v === cur ? " active" : ""}" data-action="linePattern" ${dest} data-v="${v}">${esc(this.t(`ART.LineStyle.${v}`))}</button>`).join("")}</div>`;
     return `<div class="art-field"><span>${esc(this.t("ART.LineStyle.shape"))}</span>${seg(LINE_SHAPES, f.lineShape, "shape")}</div>
       ${f.lineShape === "rounded" ? `<label class="art-field"><span>${esc(this.t("ART.LineStyle.bend"))} <b>${Math.round((f.bend ?? 0.5) * 100)}%</b></span>
-        <input type="range" min="0" max="1" step="0.05" value="${esc(f.bend ?? 0.5)}" data-model="typeForm.bend" data-key="tf-bend"></label>` : ""}
+        <input type="range" min="0" max="1" step="0.05" value="${esc(f.bend ?? 0.5)}" ${bind("bend")} data-key="tf-bend"></label>` : ""}
       <div class="art-field"><span>${esc(this.t("ART.LineStyle.pattern"))}</span>${seg(LINE_PATTERNS, f.linePattern, "pattern")}</div>
       <div class="art-grid2">
-        <label class="art-field"><span>${esc(this.t("ART.LineStyle.widthStart"))}</span><input type="number" min="1" max="40" step="1" value="${esc(f.widthStart)}" data-model="typeForm.widthStart" data-key="tf-w0"></label>
-        <label class="art-field"><span>${esc(this.t("ART.LineStyle.widthEnd"))}</span><input type="number" min="1" max="40" step="1" value="${esc(f.widthEnd)}" data-model="typeForm.widthEnd" data-key="tf-w1"></label>
+        <label class="art-field"><span>${esc(this.t("ART.LineStyle.widthStart"))}</span><input type="number" min="1" max="40" step="1" value="${esc(f.widthStart)}" ${bind("widthStart")} data-key="tf-w0"></label>
+        <label class="art-field"><span>${esc(this.t("ART.LineStyle.widthEnd"))}</span><input type="number" min="1" max="40" step="1" value="${esc(f.widthEnd)}" ${bind("widthEnd")} data-key="tf-w1"></label>
       </div>
       <div class="art-line-preview">${this.linePreview(f)}</div>`;
   }
 
   /** Образец линии в форме типа (SVG). */
   /** Кнопки штриховки зон для формы типа. */
-  patternButtons(current) {
+  renderAreaPattern(f, id = "") {
+    const attrs = id ? `data-id="${esc(id)}" data-field="patternColor"` : 'data-model="typeForm.patternColor"';
+    return `<div class="art-field"><span>${esc(this.t("ART.Pattern.title"))}</span>
+      <div class="art-patterns">${this.patternButtons(f.pattern, id)}</div></div>
+      ${f.pattern && f.pattern !== "none" ? `<label class="art-field art-inline"><span>${esc(this.t("ART.Pattern.color"))}</span>${colorField(attrs, f.patternColor || "#1a1a1a", (id || "tf") + "-pcolor")}</label>` : ""}`;
+  }
+
+  patternButtons(current, id = "") {
     const cur = current || "none";
-    return PATTERNS.map(p => `<button type="button" class="art-pattern-pick${p === cur ? " active" : ""}" data-action="pickPattern" data-pattern="${p}" title="${esc(this.t(`ART.Pattern.${p}`))}">${patternSwatch(p)}</button>`).join("");
+    return PATTERNS.map(p => `<button type="button" class="art-pattern-pick${p === cur ? " active" : ""}" data-action="pickPattern" data-id="${esc(id)}" data-pattern="${p}" title="${esc(this.t(`ART.Pattern.${p}`))}">${patternSwatch(p)}</button>`).join("");
   }
 
   linePreview(f) {
@@ -923,6 +954,50 @@ export default class ArtariusUI {
   }
 
   /** Статусы и аспекты как значки с уровнем: точки, если уровней до пяти, иначе «3/7». */
+  objectText(st) {
+    const html = st.text ?? "";
+    if (!html.includes("<")) return htmlToText(html).trim();
+    const doc = document.createElement("template");
+    doc.innerHTML = html;
+    for (const node of doc.content.querySelectorAll(".secret, [data-secret], script, style")) node.remove();
+    return htmlToText(doc.innerHTML).trim();
+  }
+
+  objectPage(id) {
+    const s = this.studio, st = s.states.get(id);
+    if (!st) return;
+    this.readPage?.remove();
+    const page = document.createElement("dialog");
+    page.className = "artarius art-read-page";
+    page.dataset.id = id;
+    page.setAttribute("aria-labelledby", "art-page-name");
+    page.addEventListener("close", () => page.remove(), { once: true });
+    page.addEventListener("keydown", e => e.stopPropagation());
+    const sys = st.system, type = s.typeById(sys.typeId);
+    const layer = sys.layerId || s.layerTypes.find(t => t.id === sys.typeId)?.layerId;
+    const g = sys.geometry ?? {};
+    const size = sys.kind === "area" ? this.t("ART.Obj.cells") + " · " + zoneCells(st).length
+      : sys.kind === "line" ? this.t("ART.Obj.points") + " · " + (g.points?.length ?? 0) : g.cell?.join(":");
+    const facts = [type?.name, s.layers.find(l => l.id === layer)?.name, size, this.demiurgeNames(st)].filter(Boolean);
+    const description = this.objectText(st);
+    page.innerHTML = `<form method="dialog"><button class="art-icon-btn" aria-label="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></form>
+      ${this.uFeatureIcon(st)}<h2 id="art-page-name">${esc(st.name)}</h2>
+      <p class="art-muted">${facts.map(esc).join(" · ")}</p>
+      ${description ? `<p class="art-prose">${esc(description)}</p>` : ""}
+      <div class="art-chiprow">${this.statusChips(st, { limit: 99, nested: true })}</div>`;
+    this.readPage = page;
+    document.body.appendChild(page);
+    page.showModal();
+  }
+
+  entryLink(x, aspect) {
+    // Только точная ссылка. Старую запись без id связываем лишь по уникальному системному ключу.
+    const candidates = !x.itemId && x.key ? this.studio.aspects().filter(i =>
+      i.system.kind === (aspect ? "aspect" : "status") && i.system.key === x.key) : [];
+    const id = x.itemId || (candidates.length === 1 ? candidates[0].id : "");
+    return `data-entry="${esc(id)}" tabindex="0" aria-description="${esc(this.t("ART.Obj.double"))}"`;
+  }
+
   statusChips(st, { limit = 8, nested = false } = {}) {
     const chip = (x, aspect) => {
       const has = x.value !== null && x.value !== undefined && x.value !== "";
@@ -933,7 +1008,7 @@ export default class ArtariusUI {
       // 1.0: значок из предмета (эмодзи, картинка или Font Awesome), цветом предмета.
       const g = this.uEntryGlyph(x, aspect);
       const tip = [formatStatus(x), aspect && x.statuses?.length ? x.statuses.map(formatStatus).join(", ") : ""].filter(Boolean).join(": ");
-      return `<span class="art-chip${aspect ? " art-chip-aspect" : ""}" title="${esc(tip)}"><span class="art-chip-ic"${g.color ? ` style="color:${esc(g.color)}"` : ""}>${g.html}</span><span>${esc(x.name)}</span>${level}</span>`;
+      return `<span class="art-chip${aspect ? " art-chip-aspect" : ""}" ${this.entryLink(x, aspect)} title="${esc(tip)}"><span class="art-chip-ic"${g.color ? ` style="color:${esc(g.color)}"` : ""}>${g.html}</span><span>${esc(x.name)}</span>${level}</span>`;
     };
     // nested — статусы аспекта идут сразу за ним (строка под плашкой осмотра, карточка).
     const list = [...(st.system.statuses ?? []).filter(x => x.name).map(x => chip(x, false)),
@@ -1135,7 +1210,7 @@ export default class ArtariusUI {
   /** Кисть зон внизу экрана: зона, «Красить сразу», ластик, «Готово». Видна у кисти зон. */
   renderBrushbar() {
     const s = this.studio;
-    const on = s.tool === "zone" && !this._hidden && (!this.backend.isWorld || this.backend.isWorld());
+    const on = s.tool === "zone" && !(s.listEditor && s.states.has(s.listEditor)) && !this._hidden && (!this.backend.isWorld || this.backend.isWorld());
     this.brushbar.hidden = !on;
     if ( !on ) return;
     const z = s.zone;
@@ -1162,6 +1237,7 @@ export default class ArtariusUI {
     this.toastEl.hidden = !on;
     if ( !on ) return;
     patch(this.toastEl, `<span>${esc(t.text)}</span>
+      ${t.layer ? `<button type="button" class="art-btn" data-action="revealLayer">${esc(this.t("ART.Obj.enable"))}</button>` : ""}
       ${t.undo ? `<button type="button" class="art-btn" data-action="undo">${icon("rotate-left")} ${esc(this.t("ART.Toast.undo"))} <kbd>Ctrl+Z</kbd></button>` : ""}
       <button type="button" class="art-icon-btn" data-action="hideToast" aria-label="${esc(this.t("ART.Close"))}">${icon("xmark")}</button>`);
     if ( this._toastId !== t.id ) {
@@ -1537,22 +1613,25 @@ export default class ArtariusUI {
     return `${head}${this.uCardSection("zones", zones, note)}${this.uCardSection("marks", marks, note)}${this.uCardSection("lines", lines, note)}`;
   }
 
-  renderEditor(st, type) {
+  renderEditor(st, type, whole = false) {
     const id = st.id;
     const s = this.studio;
     const kind = st.system.kind;
     const f = (field, extra = "") => `data-id="${esc(id)}" data-field="${esc(field)}" data-key="${esc(`${id}:${field}`)}"${extra}`;
     const typeOpts = s.typesOf(kind).map(t => `<option value="${esc(t.id)}"${t.id === st.system.typeId ? " selected" : ""}>${esc(t.name)}</option>`).join("");
     const color = st.system.style?.color ?? type?.style?.color ?? "#cccccc";
-    const terrain = kind === "area" && type?.layerId === "terrain";
+    const style = resolveStyleOf(st, s.types);
+    const line = kind === "line" ? this.renderLineStyle({ ...style, lineShape: style.shape || "curved",
+      linePattern: style.dash > 0 && style.gap > 0 ? "dash" : style.pattern || "solid" }, id) : "";
     return `<div class="art-editor">
       ${this.namePicker.field(this.t("ART.Field.name"),
         `<input type="text" aria-label="${esc(this.t("ART.Field.name"))}" value="${esc(st.name)}" ${f("name")}>`, kind, st.system.typeId, id)}
       <div class="art-grid2">
-        <label class="art-field"><span>${esc(this.t("ART.Field.type"))}</span><select ${f("typeId")}>${typeOpts}</select></label>
-        ${terrain || kind === "object" ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
+        <label class="art-field"><span>${esc(this.t("ART.Field.type"))}</span><select ${f(whole && kind === "area" ? "wholeType" : "typeId")}>${typeOpts}</select></label>
+        ${kind === "object" ? "" : `<label class="art-field"><span>${esc(this.t("ART.Field.color"))}</span>${colorField(`data-id="${esc(id)}" data-field="color"`, color, `${id}:color`)}</label>`}
       </div>
-      ${kind === "line" && s.inspected ? `${this.namePicker.field(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"),
+      ${kind === "area" ? this.renderAreaPattern(style, id) : line}
+      ${kind === "line" && !whole && s.inspected ? `${this.namePicker.field(this.t(s.multi ? "ART.Line.segmentMany" : "ART.Line.segment"),
         `<input type="text" aria-label="${esc(this.t("ART.Line.segment"))}" value="${esc(s.segmentNameHere(id))}" placeholder="${esc(st.name || "")}" ${f("segment")}>`,
         kind, st.system.typeId, id, s.lineRangeHere(id) ?? s.inspected)}
         <p class="art-hint">${esc(this.t("ART.Line.segmentHint"))}</p>` : ""}
@@ -1561,16 +1640,14 @@ export default class ArtariusUI {
       ${kind === "object" ? this.uMarkColors({ ...type?.style, ...st.system.style }, id) : ""}
       ${kind === "object" ? this.renderMarkSize(st, type, id) : ""}
       ${this.renderVisibility(st)}
-      ${kind === "area" && !terrain ? this.renderLabelControls(st.system.style?.labelMode ?? "", st.system.style?.labelScale ?? type?.style?.labelScale ?? 1,
-        { id, inherit: type?.style?.labelMode ?? ((type?.layerId ?? st.system.layerId) === "politics" ? "curved" : "straight") }) : ""}
-      ${/* Порядок меток на гексе с 1.1 — ручка и стрелки в строке метки (uCardSection). */ ""}
-      ${kind === "area" && zoneCells(st).length > 1 ? `<p class="art-hint">${esc(this.t(s.multi ? "ART.Field.typeHereMany" : "ART.Field.typeHere"))}</p>` : ""}
+      ${this.uLabelBlock(kind, { labelScale: style.labelScale, ...st.system.style }, { id, slot: id })}
+      ${kind === "area" && !whole && zoneCells(st).length > 1 ? `<p class="art-hint">${esc(this.t(s.multi ? "ART.Field.typeHereMany" : "ART.Field.typeHere"))}</p>` : ""}
       ${this.renderDemiurges(st)}
       <label class="art-field"><span>${esc(this.t("ART.Field.text"))}</span><textarea rows="3" ${f("text")}>${esc(htmlToText(st.text))}</textarea></label>
       ${this.renderEntries(st)}
       <div class="art-row-btns">
         <button type="button" class="art-btn" data-action="pan" data-id="${esc(id)}">${icon("crosshairs")} ${esc(this.t("ART.Card.pan"))}</button>
-        ${kind === "area" ? `<button type="button" class="art-btn" data-action="removeCell" data-id="${esc(id)}">${icon("eraser")} ${esc(this.t(s.multi ? "ART.Card.removeCells" : "ART.Card.removeCell"))}</button>` : ""}
+        ${kind === "area" && !whole ? `<button type="button" class="art-btn" data-action="removeCell" data-id="${esc(id)}">${icon("eraser")} ${esc(this.t(s.multi ? "ART.Card.removeCells" : "ART.Card.removeCell"))}</button>` : ""}
         <button type="button" class="art-btn art-danger" data-action="deleteFeature" data-id="${esc(id)}" title="${esc(this.t("ART.Card.delete"))}">${icon("trash")}</button>
       </div>
     </div>`;

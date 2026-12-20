@@ -56,6 +56,11 @@ export function resetOverrideOps(list, { layerTo = null } = {}) {
     const next = clone(state);
     const style = { ...(next.system.style ?? {}) };
     for ( const k of keys ) delete style[k];
+    if (keys.includes("color")) delete style.terrainFill;
+    if (keys.includes("pattern") && next.system.kind === "line") {
+      delete style.dash;
+      delete style.gap;
+    }
     next.system.style = style;
     if ( vis ) next.system.visibility = { mode: "all", users: [] };
     // Зона без своего слоя берёт слой типа; layerTo — куда её перевести сразу (1.2).

@@ -24,6 +24,9 @@ const color = c => {
 
 const flatV = vs => vs.flatMap(v => [v.x, v.y]);
 
+// Half the enter/leave thresholds of level 4, independent of other labels.
+export function capitalLabels(width, visible = false) { return width >= (visible ? 32.5 : 36); }
+
 function makeLabel(text, size, fill, font = null) {
   const PreciseText = foundry.canvas.containers.PreciseText;
   const opts = { fontSize: size, fill: color(fill), strokeThickness: Math.max(3, size / 5), stroke: 0x111111, fontWeight: "bold" };
@@ -205,7 +208,9 @@ export default class HexRenderer {
     if ( !this.glass ) return;
     const width = this.grid.radius * Math.sqrt(3) * scale;
     const level = zoomLevel(width, this.detail);
-    if ( level === this.detail ) return;
+    const capitals = capitalLabels(width, this.capitals);
+    if (level === this.detail && capitals === this.capitals) return;
+    this.capitals = capitals;
     this.detail = level;
     this._applyDetail();
   }
@@ -215,8 +220,17 @@ export default class HexRenderer {
     const level = this.glass ? this.detail : 5;
     this.gridLines.visible = this.show.grid && level >= 3;
     this.gridLines.alpha = level === 3 ? 0.55 : 1;
-    this.markLabels.visible = this.lineLabels.visible = level >= 4;
-    for ( const label of this.markLabels.children ) label.visible = level >= label.minDetail;
+    this.lineLabels.visible = level >= 4;
+    this.markLabels.visible = level >= 4 || !!this.capitals;
+    const occupied = [];
+    for (const label of this.markLabels.children) {
+      label.visible = level >= label.minDetail;
+      if (level >= 4 || !this.capitals || !label.capital) continue;
+      // Only the extra distant labels compete, never hide the entire layer.
+      const box = { x: label.position.x, y: label.position.y, w: label.width / 2 + 3, h: label.height / 2 + 2 };
+      label.visible = !occupied.some(b => Math.abs(b.x - box.x) < b.w + box.w && Math.abs(b.y - box.y) < b.h + box.h);
+      if (label.visible) occupied.push(box);
+    }
     for ( const label of this.lineLabels.children ) label.visible = level >= (label.minDetail ?? 4);
     for ( const label of this.zoneLabels.children ) {
       if ( !this.glass ) label.visible = true;
@@ -234,7 +248,11 @@ export default class HexRenderer {
   drawData(states, types, layers, world = {}, view = {}, fields = null) {
     this.glass = world.style === "glass";
     this.rough = !!world.rough;
-    if ( this.glass ) this.detail = zoomLevel(this.grid.radius * Math.sqrt(3) * (globalThis.canvas?.stage?.scale?.x ?? 1), this.detail);
+    if (this.glass) {
+      const width = this.grid.radius * Math.sqrt(3) * (globalThis.canvas?.stage?.scale?.x ?? 1);
+      this.detail = zoomLevel(width, this.detail);
+      this.capitals = capitalLabels(width, this.capitals);
+    }
     // Видимость типа (1.1): скрытое типом мастер тоже видит полупрозрачным.
     this._types = types;
     const show = { marks: true, resources: true, lines: true, rivers: true, labels: true, borders: true, grid: true, ...view };
@@ -273,7 +291,7 @@ export default class HexRenderer {
       const joins = this.glass && world.edgeMotifs ? this.sheets.get("joins") : false;
       const hearts = this.glass && !world.edgeMotifs ? this.sheets.get("hearts") : false;
       const key = [this.glass, !!frames, frames === false, !!world.edgeMotifs, joins !== null, hearts !== null, world.glass, this.rough, this.grid.radius, JSON.stringify(world.coast ?? null),
-        ...land.map(z => `${z.system.typeId}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}|${sig(z.system.geometry?.centers ?? [])}`)].join("#");
+        ...land.map(z => `${z.system.typeId}|${!!z.system.style?.terrainFill}|${resolveStyleOf(z, types).color}|${sig(vis.get(z.id) ?? [])}|${sig(z.system.geometry?.centers ?? [])}`)].join("#");
       if ( this._terrain?.key !== key ) {
         const coastStyle = { ...COAST_DEFAULTS, ...(world.coast ?? {}) };
         let objs;
@@ -282,7 +300,7 @@ export default class HexRenderer {
             this._drop(this._terrain?.objs);
             this._glassTerrain = new GlassTerrain();
           }
-          const colors = new Map(land.map(z => [z.system.typeId, resolveStyleOf(z, types).color]));
+          const colors = new Map(land.map(z => [z.system.typeId, z.system.style?.terrainFill ? types.find(t => t.id === z.system.typeId)?.style?.color : resolveStyleOf(z, types).color]));
           objs = this._glassTerrain.update(this.grid, land, vis, colors, frames, world,
             (...args) => this._drawCoast(...args, coastStyle, this.grid.radius * 0.3), joins, hearts);
         } else {
@@ -298,6 +316,14 @@ export default class HexRenderer {
       for ( const z of land ) {
         const style = resolveStyleOf(z, types);
         const cells = (vis.get(z.id) ?? []).filter(inside);
+        if (cells.length && style.pattern && style.pattern !== "none") {
+          const key = JSON.stringify([cells, style.pattern, style.patternColor, style.patternAlpha]);
+          this._reuse(this._zoneCache, "pattern:" + z.id, key, () => {
+            const g = new PIXI.Graphics();
+            this._drawPattern(g, cells, style);
+            return [[g, tbox]];
+          }, usedZones);
+        }
         if ( !cells.length || !(style.labelSize > 0) || !z.name ) continue;
         const k = `${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
         this._reuse(this._zoneCache, `t:${z.id}`, k, () => [[this._zoneLabel(z, style, cells, "terrain"), this.zoneLabels]], usedZones);
@@ -510,11 +536,14 @@ export default class HexRenderer {
   _drawAtlasTerrain(zones, vis, types, coastStyle = COAST_DEFAULTS) {
     const grid = this.grid, r = grid.radius;
     const key = c => `${c[0]},${c[1]}`;
-    const typeOf = new Map(), ownColor = new Map();
+    const typeOf = new Map(), ownColor = new Map(), overrides = new Map();
     for ( const z of zones ) {
       const t = z.system.typeId;
-      ownColor.set(t, resolveStyleOf(z, types).color);
-      for ( const c of vis.get(z.id) ?? [] ) typeOf.set(key(c), t);
+      ownColor.set(t, z.system.style?.terrainFill ? types.find(x => x.id === t)?.style?.color : resolveStyleOf(z, types).color);
+      for (const c of vis.get(z.id) ?? []) {
+        typeOf.set(key(c), t);
+        if (z.system.style?.terrainFill) overrides.set(key(c), z.system.style.color);
+      }
     }
     const terrainOf = k => typeOf.get(k);
     const inBounds = c => grid.inBounds(c);
@@ -530,7 +559,7 @@ export default class HexRenderer {
       const k = key(c), t = typeOf.get(k), p = grid.center(c);
       const tone = paperTone(p.x, p.y, r);
       const wet = isWater(t);
-      const col = wet ? shadeColor(waterColor(dist.get(k) ?? 9), 0.97 + ((tone - 0.96) * 0.5))
+      const col = overrides.has(k) ? shadeColor(overrides.get(k), tone) : wet ? shadeColor(waterColor(dist.get(k) ?? 9), 0.97 + ((tone - 0.96) * 0.5))
         : shadeColor(paperColor(t, ownColor.get(t)), tone);
       const bucket = wet ? water : land;
       if ( !bucket.has(col) ) bucket.set(col, []);
@@ -967,13 +996,17 @@ export default class HexRenderer {
     const styles = new Map(marks.map(m => [m.id, resolveStyleOf(m, types)]));
     const byId = new Map(marks.map(m => [m.id, m]));
     const { slots, cells } = layoutMarks(marks, this.grid, m => styles.get(m.id).size, m => styles.get(m.id).cells ?? 1);
+    const capitals = new Set(slots.filter(slot => {
+      const m = byId.get(slot.id), style = styles.get(slot.id);
+      return this.glass && m?.name && markDetail(m) === 1 && style.labelSize > 0 && style.labelMode !== "none";
+    }).map(slot => slot.key));
     const labelled = new Set();
     const used = new Set();
     for ( const slot of slots ) {
       if ( slot.more ) { this._drawMore(slot); continue; }
       const m = byId.get(slot.id);
       const style = styles.get(slot.id);
-      const label = !labelled.has(slot.key) && !!m.name && style.labelSize > 0 && style.labelMode !== "none";
+      const label = (!capitals.has(slot.key) || markDetail(m) === 1) && !labelled.has(slot.key) && !!m.name && style.labelSize > 0 && style.labelMode !== "none";
       if ( label ) labelled.add(slot.key);
       // Подпись группы — под гексом, чтобы не лезть на соседние значки.
       const g = cells.get(slot.key);
@@ -1025,6 +1058,7 @@ export default class HexRenderer {
       out.push([o, this.marks]);
     }
     for ( const o of labels ) {
+      o.capital = priority === 1;
       o.minDetail = priority <= 2 ? 4 : 5;
       out.push([o, this.markLabels]);
     }

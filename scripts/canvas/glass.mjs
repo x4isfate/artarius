@@ -224,12 +224,13 @@ export class GlassTerrain {
 
   update(grid, zones, visible, colors, frames, world, drawCoast, joins = false, hearts = false) {
     const terrain = new Map();
-    const pins = new Set();
+    const pins = new Set(), overrides = new Map();
     for (const z of zones) {
       const points = new Set(z.system.geometry?.centers?.map(c => c.join(",")));
       for (const c of visible.get(z.id) ?? []) {
         const key = c.join(",");
         terrain.set(key, z.system.typeId);
+        if (z.system.style?.terrainFill) overrides.set(key, z.system.style.color);
         if (points.has(key)) pins.add(key);
       }
     }
@@ -272,7 +273,7 @@ export class GlassTerrain {
       const type = typeOf(key);
       const fill = type === "water" ? (this.depths.has(key) ? "#2c6c84" : deep)
         : rows.has(type) ? palette[type] : paperColor(type, colors.get(type));
-      groups.get(id).push({ cell, type, fill, field: this.fields?.get(key) });
+      groups.get(id).push({ cell, type, fill: overrides.get(key) ?? fill, field: this.fields?.get(key) });
     }
     const strength = Math.min(1, Math.max(0, Number(world.glass ?? 74) / 100));
     for (const [id, chunk] of this.chunks) {

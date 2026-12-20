@@ -286,6 +286,7 @@ export default class Studio {
     const prev = this.tool;
     this.tool = toggle && tool === prev ? null : tool;
     if ( this.tool === prev && fromCanvas ) return;
+    this.listEditor = null;
     // Счётчик выборов инструмента: закрытое крестиком окно снова открывается, когда инструмент выбирают заново.
     if ( !fromCanvas || this.tool !== prev ) this.toolPicks = (this.toolPicks ?? 0) + 1;
     if ( this.tool !== "line" ) { this.line.points = []; this.line.cells = []; }
@@ -324,6 +325,7 @@ export default class Studio {
    * точку линии второй раз не ставим, гекс осмотра не открываем.
    */
   pointerDown(point, { shift = false, alt = false, ctrl = false, dragStart = false } = {}) {
+    if (this.listEditor && this.states.has(this.listEditor)) return;
     const cell = this.grid.cellAt(point);
     const inside = this.grid.inBounds(cell);
     // Осмотр с Shift: протяжка добавляет гексы в осмотр.
@@ -546,6 +548,7 @@ export default class Studio {
     if ( this.hudMenu ) { this.hudMenu = null; this.changed("ui"); return true; }
     if ( this.folderMenu || this.aspectPick ) { this.folderMenu = null; this.aspectPick = null; this.changed("ui"); return true; }
     if ( this.markSel.size ) { this.markSel.clear(); this.changed("ui"); this.changed("overlay"); return true; }
+    if (this.listEditor) { this.listEditor = null; this.changed("ui"); return true; }
     if ( this.typeForm ) { this.typeForm = null; this.changed("ui"); return true; }
     if ( this.hudOpen ) { this.closeHud(); return true; }
     if ( this.line.points.length ) { this.clearLine(); return true; }
@@ -663,6 +666,7 @@ export default class Studio {
   }
 
   setZoneTarget(target) {
+    this.listEditor = null;
     this.zone.target = target || "new";
     const z = this.states.get(this.zone.target);
     if ( z ) this.zone.typeId = z.system.typeId;
@@ -819,6 +823,16 @@ export default class Studio {
     return list.map((t, n) => ({ t, n })).sort((a, b) => (rank(a.t) - rank(b.t)) || (a.n - b.n)).map(x => x.t);
   }
 
+  async namedMark() {
+    const name = this.hudMenu?.name?.trim();
+    if (!name || !this.inspected) return this.backend.notify("warn", this.t("ART.Obj.quick"));
+    const type = this.typesOf("object").find(t => t.id === "marker" && !t.personal);
+    if (!type) return this.backend.notify("warn", this.t("ART.Obj.noMarker"));
+    const ops = markOps({ cells: this.inspectCells(), typeId: type.id, name, types: this.types,
+      center: this.grid.center, newId: () => this.backend.newId() });
+    if (await this._commit(ops)) { this.hudMenu = null; this.changed("ui"); }
+  }
+
   async quickMark(typeId) {
     if ( !this.typeById(typeId) ) return;
     this.mark.typeId = typeId;
@@ -935,6 +949,7 @@ export default class Studio {
 
   /** Открыть форму нового типа для текущего инструмента или правки существующего. */
   openTypeForm(kind, id = null, { folder = null } = {}) {
+    this.listEditor = null;
     const existing = id ? this.typeById(id) : null;
     if ( existing ) {
       const vis = existing.visibility && ["gm", "some"].includes(existing.visibility.mode) ? existing.visibility : { mode: "all", users: [] };
@@ -1269,6 +1284,7 @@ export default class Studio {
   }
 
   pickType(kind, id) {
+    this.listEditor = null;
     const slot = { area: "zone", object: "mark", line: "line" }[kind];
     this[slot].typeId = id;
     this.noteRecentType(kind, id);
@@ -1731,7 +1747,24 @@ export default class Studio {
   }
 
   /** Поле элемента из карточки. field — "name", "text", "demiurge", "color", "typeId" или путь статуса. */
+  async changeZoneType(id, type) {
+    await this.flush();
+    const st = this.states.get(id);
+    if (!st || type?.kind !== "area" || st.system.typeId === type.id) return;
+    const zone = plainClone(st);
+    Object.assign(zone.system, { typeId: type.id, layerId: type.layerId });
+    const states = new Map(this.states).set(id, zone);
+    const others = attachOps({ states, types: this.types, layers: this.layers, target: id, cells: zoneCells(zone) });
+    await this._commit([{ action: "update", id, state: zone }, ...others]);
+    this.changed("ui");
+  }
+
   setField(id, field, value) {
+    if (field === "wholeType") {
+      const current = this.stateOf(id), type = this.typeById(value);
+      if (!current || type?.kind !== "area" || current.system.typeId === value) return;
+      return this.changeZoneType(id, type);
+    }
     if ( field === "segment" ) return this.nameSegmentHere(id, value);
     // Тип зоны в окне гекса меняется у этого гекса, а не у всей зоны: «Пустыни» → «Лес» уводит в лес одну клетку.
     if ( field === "typeId" ) {
@@ -1740,6 +1773,7 @@ export default class Studio {
         const own = new Set(zoneCells(zone).map(cellKey));
         const here = this.inspectCells().filter(c => own.has(cellKey(c)));
         if ( here.length && here.length < own.size ) return this.retypeCells(id, here, value);
+        return this.changeZoneType(id, this.typeById(value));
       }
     }
     this.edit(id, s => {
@@ -1749,14 +1783,26 @@ export default class Studio {
       else if ( field === "typeId" ) {
         s.system.typeId = value;
         if ( s.system.kind === "area" ) s.system.layerId = this.typeById(value)?.layerId ?? s.system.layerId;
-      } else if ( ["color", "bgColor", "iconColor", "shape"].includes(field) ) {
+      } else if (["bend", "widthStart", "widthEnd"].includes(field)) {
+        const n = Number(value);
+        if (value === "" || !Number.isFinite(n)) return;
+        s.system.style ??= {};
+        s.system.style[field] = field === "bend" ? Math.max(0, Math.min(1, n)) : Math.max(1, Math.min(40, Math.round(n)));
+      } else if ( ["color", "bgColor", "iconColor", "shape", "pattern", "patternColor"].includes(field) ) {
         s.system.style = { ...(s.system.style ?? {}), [field]: value };
         if (field === "iconColor") s.system.style.tint = true;
+        if (field === "color" && s.system.kind === "area" && layerIdOf(s, this.types) === "terrain") s.system.style.terrainFill = true;
+        // An explicit choice replaces a legacy dash/gap pair inherited from the type.
+        if (field === "pattern" && s.system.kind === "line") Object.assign(s.system.style, { dash: 0, gap: 0 });
       }
       else if ( field === "labelMode" || field === "labelScale" || field === "labelFont" ) {
         const style = { ...(s.system.style ?? {}) };
         if ( value === "" || value === null ) delete style[field];
         else style[field] = field === "labelScale" ? Math.max(0.4, Math.min(3, Number(value) || 1)) : value;
+        if (field === "labelMode" && (this.typeById(s.system.typeId)?.style?.labelSize ?? DEFAULT_STYLES[s.system.kind].labelSize) === 0) {
+          if (!value) delete style.labelSize;
+          else if (value !== "none" && !style.labelSize) style.labelSize = 16;
+        }
         s.system.style = style;
       }
       else if ( field === "size" || field === "cells" ) {
@@ -1778,7 +1824,7 @@ export default class Studio {
           obj[key] = Number.isFinite(num) ? num : null;
         } else obj[key] = value;
       }
-    }, { now: ["demiurge", "typeId", "color", "iconColor", "bgColor", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
+    }, { now: ["pattern", "patternColor", "bend", "demiurge", "typeId", "color", "iconColor", "bgColor", "shape", "size", "cells", "labelMode", "labelScale", "labelFont"].includes(field) });
   }
 
   /**
@@ -1922,12 +1968,35 @@ export default class Studio {
 
   /* ---------------------------------------------------------------- */
 
-  /**
-   * Плашка внизу на несколько секунд: что сделано и кнопка «Отменить» (0.9.3, вместо всплывающих уведомлений).
-   * Без панелей (тесты, API) текст уходит обычным уведомлением.
-   */
-  showToast(text, { undo = false } = {}) {
-    this.toast = { text, undo, id: (this.toast?.id ?? 0) + 1, at: Date.now() };
+  /** Учитываем и слой папки, и общий переключатель. */
+  hintHidden(ops) {
+    const hidden = this.hidden();
+    if (!hidden.size) return;
+    const types = this.layerTypes;
+    for (const op of ops) {
+      if (op.action !== "create") continue;
+      const st = this.states.get(op.id);
+      if (!st) continue;
+      const { kind, typeId } = st.system;
+      const layer = kind === "area" ? layerIdOf(st, types) : markLayerOf(st, types);
+      const part = kind === "object" ? (isResourceType(typeId) ? "@resources" : "@marks")
+        : kind === "line" ? (typeId === "river" || this.typeById(typeId)?.water ? "@rivers" : "@lines") : "";
+      const ids = [layer, part].filter(i => i && !isShown(i, hidden));
+      if (!ids.length) continue;
+      const name = ids.map(i => i.startsWith("@") ? this.t("ART.View." + i.slice(1)) : this.layers.find(l => l.id === i)?.name || i).join(" · ");
+      this.showToast(this.t("ART.Obj.hidden", { name }), { layer: ids });
+      break;
+    }
+  }
+
+  async revealLayer() {
+    const ids = this.toast?.layer ?? [];
+    this.hideToast();
+    for (const id of ids) if (!isShown(id, this.hidden())) await this.backend.toggleLayer(id);
+  }
+
+  showToast(text, { undo = false, layer = null } = {}) {
+    this.toast = { text, undo, layer, id: (this.toast?.id ?? 0) + 1, at: Date.now() };
     if ( !this._hasToastUI ) this.backend.notify("info", text);
     this.changed("ui");
   }
@@ -1992,6 +2061,7 @@ export default class Studio {
   async _commit(ops, { record = true, label = "", extra = null } = {}) {
     ops = (ops ?? []).filter(Boolean);
     if ( !ops.length ) return;
+    const source = extra || label === "type" ? "template" : "object";
     // Новый элемент помнит автора: от этого зависят «чужое» в правах и кто видит скрытую метку.
     const me = this.backend.userId;
     // Созданное игроком получает демиургом его персонажа (нет персонажа — демиургов нет).
@@ -2026,12 +2096,18 @@ export default class Studio {
       this._remember({
         label: label || ops[0].action,
         subject: ops.length > 1 ? String(ops.length) : ops[0].state?.name || this.states.get(ops[0].id)?.name,
-        undo: async () => { await this._commit(inverse.map(plainClone), { record: false }); await extra?.undo(); },
-        redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false }); }
+        undo: async () => { await this._commit(inverse.map(plainClone), { record: false, extra, label }); await extra?.undo(); },
+        redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false, extra, label }); }
       });
     }
     try {
-      await this.backend.commitOps(ops);
+      const saved = await this.backend.commitOps(ops, { source });
+      if (saved === false || saved?.skipped?.length === ops.length) {
+        if (record) this._history.pop();
+        return false;
+      }
+      if (record && ops.some(op => op.action === "create")) this.hintHidden(ops);
+      return true;
     } catch(err) {
       // Запись не прошла: и отменять нечего.
       if ( record ) this._history.pop();

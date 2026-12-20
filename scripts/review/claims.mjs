@@ -141,7 +141,7 @@ export function planFor(entries, atlas, { force = false } = {}) {
  */
 export async function applyClaims(entries, { ask = true } = {}) {
   if ( !game.user.isGM || !entries.length ) return;
-  const bases = new Map();
+  const bases = new Map(), applied = new Map();
   const bySceneId = Map.groupBy?.(entries, e => e.claim.sceneId) ?? groupBy(entries, e => e.claim.sceneId);
   for ( const [sceneId, list] of bySceneId ) {
     const scene = game.scenes.get(sceneId);
@@ -168,12 +168,13 @@ export async function applyClaims(entries, { ask = true } = {}) {
     if ( used.length ) await setTypes(atlas, [...getAtlasTypes(atlas), ...used]);
     bases.set(sceneId, atlasStates(atlas));
     await applyPlan(atlas, plan);
+    applied.set(sceneId, [...plan.create, ...plan.update]);
   }
   for ( const { user, claim } of entries ) {
     await patchClaim(user, claim.id, { status: CLAIM_STATUS.applied, decidedAt: Date.now() });
   }
   ui.notifications.info(game.i18n.format("VMAP.Claims.appliedN", { n: entries.length }));
-  Hooks.callAll("artarius.claimsApplied", entries, bases);
+  Hooks.callAll("artarius.claimsApplied", entries, bases, applied);
 }
 
 /** Отклонить заявки с пояснением. */
