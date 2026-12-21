@@ -1,3 +1,4 @@
+import { publicFeature as publicState, eventOf, credited, recordEvents } from "../data/chronicle.mjs";
 import { MODULE_ID } from "../constants.mjs";
 import { changedFields } from "./ops.mjs";
 import { resolveStyleOf } from "../canvas/style.mjs";
@@ -121,18 +122,18 @@ function publicRows(before, after, types) {
   return rows;
 }
 
-function publicState(st, types) {
-  return st && !isHidden(st, types) && types.some(t => t.id === st.system.typeId && !["gm", "some"].includes(t.visibility?.mode));
-}
-
-async function publish(scene, changes) {
-  if (!scene || !game.user.isGM || !enabled()) return;
+async function publish(scene, changes, entries=[]) {
+  if (!scene || !game.user.isGM) return;
+  const log=[];
   const atlas = getAtlas(scene), types = getTypes(atlas);
-  for (const { id, before } of changes) {
+  for (const { id, before, chat = true } of changes) {
     const page = atlas?.pages.get(id);
     if (!page) continue;
     const after = pageToState(page);
     if (!publicState(after, types) || (before && !publicState(before, types))) continue;
+    const event=eventOf(before,after,types);
+    if(event)log.push({...event,actor:credited(entries,scene.id,id)});
+    if(!chat || !enabled())continue;
     const rows = publicRows(before, after, types);
     if (!rows.length) continue;
     const title = L(before ? "ART.Obj.updated" : "ART.Obj.created");
@@ -141,8 +142,9 @@ async function publish(scene, changes) {
       content: `<div class="artarius-chat" data-art-change>${esc(title)}</div>`,
       speaker: { alias: "Artarius" },
       flags: { [MODULE_ID]: { mapChange: { id, sceneId: scene.id, rows, title, name: after.name } } }
-    });
+    }).catch(err=>console.warn("Artarius | chat",err));
   }
+  await recordEvents(atlas,log);
 }
 
 export function bindChange(message, html, studio) {
@@ -189,31 +191,30 @@ export function bindChange(message, html, studio) {
 /** Only the merged, actually applied plan, never the unfiltered submissions. */
 export async function postClaimsApplied(entries, bases, applied = new Map()) {
   for (const [sceneId, states] of applied) {
-    await publish(game.scenes.get(sceneId), states.map(({ id }) => ({ id, before: bases.get(sceneId)?.get(id) })));
+    await publish(game.scenes.get(sceneId), states.map(({ id }) => ({ id, before: bases.get(sceneId)?.get(id) })),entries);
   }
 }
 
 const pending = new Map();
+let batchTimer;
 export function onDirectCommit(op, { scene, direct, before, source } = {}) {
   if (!direct || !game.user.isGM || !scene || source === "template") return;
   const key = scene.id + "/" + op.id;
   const prev = pending.get(key);
-  clearTimeout(prev?.timer);
+
   pending.delete(key);
-  if (!enabled() || op.action === "delete" ||
+  if (op.action === "delete" ||
       isHidden(op.state) || (before && isHidden(before))) return;
-  const item = { id: op.id, scene, before: prev ? prev.before : before };
-  item.timer = setTimeout(() => {
-    pending.delete(key);
-    publish(scene, [item]).catch(console.error);
-  }, BATCH_MS);
+  const item = { id: op.id, scene, chat:enabled(), before: prev ? prev.before : before };
+  clearTimeout(batchTimer);
+  batchTimer=setTimeout(()=>flushDirect().catch(console.error),BATCH_MS);
   pending.set(key, item);
 }
 
 export async function flushDirect() {
   const batch = [...pending.values()];
   pending.clear();
-  for (const item of batch) clearTimeout(item.timer);
+  clearTimeout(batchTimer);
   const groups = new Map();
   for (const item of batch) {
     if (!groups.has(item.scene)) groups.set(item.scene, []);

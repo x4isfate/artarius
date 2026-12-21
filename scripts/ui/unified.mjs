@@ -1054,7 +1054,7 @@ export const UnifiedUI = {
       ${btn("hudLine", "route", this.t("ART.Hud.line"))}
       ${center}
       <span class="art-qi-sep"></span>
-      <button type="button" class="art-qbtn art-qbtn-flat" data-action="hudDetails" title="${esc(this.t("ART.Hud.detailsN", { n }))}" aria-label="${esc(this.t("ART.Hud.details"))}">${icon("circle-info")}${n ? `<small>${n}</small>` : ""}</button></div>${asp}</div>`;
+      <button type="button" class="art-qbtn art-qbtn-flat" data-action="hudDetails" title="${esc(this.t("ART.Hud.detailsN", { n }))}" aria-label="${esc(this.t("ART.Hud.details"))}">${icon("circle-info")}${n ? `<small>${n}</small>` : ""}</button></div>${asp}${this.life?.hud(sum)??""}</div>`;
     let menu = "";
     if ( m?.kind === "type" ) {
       const q = m.q ?? "";

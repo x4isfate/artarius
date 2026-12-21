@@ -1,3 +1,4 @@
+import { publicFeature, recordEvents } from "../data/chronicle.mjs";
 import { MODULE_ID, CLAIM_STATUS } from "../constants.mjs";
 import {
   getAtlas, ensureAtlas, getDraft, setDraft, getClaims, setClaims, revOf, applyPlan, atlasStates,
@@ -60,7 +61,7 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
   const claim = {
     id: randomId(), sceneId: scene.id,
     title: title.trim() || L("VMAP.Claims.untitled"),
-    note: note.trim(), ops,
+    note: note.trim(), ops, actorId:game.user.character?.id??null,
     status: CLAIM_STATUS.pending, createdAt: Date.now()
   };
   // Сначала заявка, потом пустой черновик: так правки не пропадут при сбое между вызовами.
@@ -73,11 +74,23 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
   return claim;
 }
 
-/** Вернуть заявку в черновик: правки снова можно менять. Заявка исчезает. */
+/** Отдельное вмешательство не захватывает несвязанные правки черновика. */
+export async function intervene(scene,st,note,actorId) {
+  const atlas=getAtlas(scene);
+  if(!note.trim()||game.user.isGM||!publicFeature(atlasStates(atlas).get(st.id),getTypes(atlas)))throw Error("Объект недоступен");
+  if(actorId&&!ownedActorIds(game.user).includes(actorId))throw Error("Демиург недоступен");
+  const claim={id:randomId(),sceneId:scene.id,objectId:st.id,actorId,title:"Вмешательство · "+st.name,note:note.trim(),ops:[],status:CLAIM_STATUS.pending,createdAt:Date.now()};
+  await setClaims([...getClaims(game.user),claim],game.user);
+  notifyGM("submitted",{userId:game.user.id,claimId:claim.id});
+  await postClaimSubmitted(claim,scene).catch(console.warn);
+  return claim;
+}
+
+/** Вернуть обычную заявку в черновик. */
 export async function returnToDraft(claimId, user = game.user) {
   const claims = getClaims(user);
   const claim = claims.find(c => c.id === claimId);
-  if ( !claim ) return;
+  if ( !claim || claim.objectId ) return;
   let draft = getDraft(user, claim.sceneId);
   for ( const op of claim.ops ) draft = addToDraft(draft, op);
   await user.update({
@@ -103,7 +116,10 @@ export async function rollForClaim(message) {
   if ( flag.userId !== game.user.id && !game.user.isGM ) return ui.notifications.warn(L("VMAP.Check.notYours"));
   const owner = game.users.get(flag.userId);
   const token = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner);
-  const actor = token?.actor ?? owner?.character ?? game.user.character;
+  if (!owner) return;
+  const claim=getClaims(owner).find(c=>c.id===flag.claimId);
+  const chosen=claim?.actorId&&ownedActorIds(owner).includes(claim.actorId)?game.actors.get(claim.actorId):null;
+  const actor = chosen ?? token?.actor ?? owner?.character ?? game.user.character;
   if ( !actor ) return ui.notifications.warn(L("VMAP.Check.noActor"));
   if ( !game.vitruvium?.check ) return ui.notifications.error(L("VMAP.Check.noSystem"));
   return game.vitruvium.check(actor, { difficulty: flag.difficulty, lockDifficulty: true, requestId: message.id });
@@ -141,6 +157,15 @@ export function planFor(entries, atlas, { force = false } = {}) {
  */
 export async function applyClaims(entries, { ask = true } = {}) {
   if ( !game.user.isGM || !entries.length ) return;
+  for(const entry of entries){
+    const c=entry.claim;
+    if(!c.objectId)continue;
+    if(!ask||entries.length!==1||!entry.resolution){
+      ui.notifications.warn("Разберите вмешательство отдельно через кнопку «Итог»");return;
+    }
+    const scene=game.scenes.get(c.sceneId),atlas=getAtlas(scene);
+    if(!scene||!atlas||!publicFeature(atlasStates(atlas).get(c.objectId),getTypes(atlas)))throw Error("Объект недоступен");
+  }
   const bases = new Map(), applied = new Map();
   const bySceneId = Map.groupBy?.(entries, e => e.claim.sceneId) ?? groupBy(entries, e => e.claim.sceneId);
   for ( const [sceneId, list] of bySceneId ) {
@@ -171,7 +196,12 @@ export async function applyClaims(entries, { ask = true } = {}) {
     applied.set(sceneId, [...plan.create, ...plan.update]);
   }
   for ( const { user, claim } of entries ) {
-    await patchClaim(user, claim.id, { status: CLAIM_STATUS.applied, decidedAt: Date.now() });
+    const result=entries.find(x=>x.claim===claim)?.resolution;
+    await patchClaim(user, claim.id, { status: CLAIM_STATUS.applied, decidedAt: Date.now(),...(result?{comment:result}:{}) });
+    if(result&&claim.objectId){
+      const atlas=getAtlas(game.scenes.get(claim.sceneId)),st=atlasStates(atlas).get(claim.objectId);
+      await recordEvents(atlas,[{id:claim.objectId,kind:st.system.kind,what:result,key:claim.id,actor:null,verdict:true}]);
+    }
   }
   ui.notifications.info(game.i18n.format("VMAP.Claims.appliedN", { n: entries.length }));
   Hooks.callAll("artarius.claimsApplied", entries, bases, applied);
@@ -223,7 +253,7 @@ export async function onCheckMessage(message) {
     status: CLAIM_STATUS.rolled, outcome: check.outcome, successes: check.successes,
     partial: !!check.partial, rollId: message.id
   });
-  if ( claim && check.outcome === "success" && setting("autoApplyOnSuccess") ) {
+  if ( claim && !claim.objectId && check.outcome === "success" && setting("autoApplyOnSuccess") ) {
     await applyClaims([{ user, claim }], { ask: false });
   }
 }
@@ -246,6 +276,7 @@ export async function autoApplyTrusted(user) {
   // Смену демиургов подтверждает мастер сам: такая заявка остаётся в очереди.
   const actorIds = ownedActorIds(user);
   const held = claim => {
+    if(claim.objectId)return true;
     const scene = game.scenes.get(claim.sceneId);
     const atlas = scene ? getAtlas(scene) : null;
     const base = atlas ? atlasStates(atlas) : new Map();

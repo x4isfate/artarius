@@ -1,3 +1,4 @@
+import { activity, showBoard } from "./life.mjs";
 import { esc, icon } from "./dom.mjs";
 import { zoneCells, layerIdOf } from "../data/world.mjs";
 import { articlesOf, articleLinks, compileLinks, contentOf, enrichArticle, readableContent, saveArticle, suggestArticle } from "../data/articles.mjs";
@@ -86,7 +87,7 @@ export function openArticle(ui, start) {
         <strong>${esc(t("title"))}</strong><button type="button" class="art-icon-btn" data-cmd="close" aria-label="${esc(ui.t("ART.Close"))}">${icon("xmark")}</button></header>
       <div class="art-page-body"><article><div class="art-page-type">${ui.uFeatureIcon(st)} ${facts.map(esc).join(" · ")}</div>
         ${summary}${article}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
-      <aside>${section(ui.t("ART.Obj.levels"), `<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
+      <aside>${ready&&ui.life?'<div class="al-row">'+button("activity","Дела и хроника")+(page||b.isGM?button("board","Доска"):"")+'</div>':""}${section(ui.t("ART.Obj.levels"), `<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
         ${section(t("links"), [...out].map(([to, role]) => related(to, role)).join(""))}
         ${section(t("backlinks"), [...incoming].map(from => related(from)).join(""))}
         ${edit ? `<p>${esc(t("hint"))}</p>` : ""}
@@ -170,6 +171,8 @@ export function openArticle(ui, start) {
     }
     try {
       switch (el.dataset.cmd) {
+        case "activity": activity(ui,id);break;
+        case "board": await showBoard(ui,id);break;
         case "close": if (leave()) dialog.close(); break;
         case "back": id = history.pop(); render(); break;
         case "native": await last.page.parent.sheet.render({force:true, pageId:last.page.id}); break;
