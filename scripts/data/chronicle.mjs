@@ -1,4 +1,5 @@
 import { getAtlas, getTypes, atlasStates, ownedActorIds } from "./store.mjs";
+import { isCell } from "./world.mjs";
 import { isHidden } from "./access.mjs";
 import { randomId, formatStatus } from "../review/ops.mjs";
 import { esc } from "../ui/dom.mjs";
@@ -19,7 +20,7 @@ function levels(st){
   const read=x=>[formatStatus(x),...(x.statuses??[]).flatMap(read)];
   return [...(st.system.statuses??[]),...(st.system.aspects??[])].flatMap(read).filter(Boolean).sort();
 }
-export function eventOf(before,after,types){
+export function eventOf(before,after,types,cell=null){
   if(!publicFeature(after,types)||(before&&!publicFeature(before,types)))return null;
   const kind=after.system.kind,now=footprint(after),old=before?footprint(before):[];
   const what=[],from=old[Math.floor(old.length/2)],to=now[Math.floor(now.length/2)];
@@ -29,7 +30,7 @@ export function eventOf(before,after,types){
   }
   const was=before?levels(before):[],is=levels(after);
   if(JSON.stringify(was)!==JSON.stringify(is))what.push((was.join(", ")||"—")+" → "+(is.join(", ")||"—"));
-  return what.length?{id:after.id,kind,from:from??null,to:to??null,what:what.join(" · "),created:!before}:null;
+  return what.length?{id:after.id,kind,...(isCell(cell)?{cell:[...cell]}:{from:from??null,to:to??null}),what:what.join(" · "),created:!before}:null;
 }
 export function credited(entries,sceneId,id){
   const matches=entries.filter(e=>e.claim.sceneId===sceneId&&e.claim.ops?.some(o=>o.id===id)).sort((a,b)=>a.claim.createdAt-b.claim.createdAt);
@@ -86,7 +87,7 @@ export function endRound(scene,title){
     const items=pendingEvents(atlas).filter(x=>publicFeature(live.get(x.id),types));
     const name="Раунд "+n+(title?" · "+title:"");
     const plain=x=>esc(x).replaceAll("@","＠").replaceAll("[[","［［");
-    const text=items.map(x=>"<p><b>"+plain(live.get(x.id).name)+"</b> · "+plain(x.what)+"</p>").join("");
+    const text=items.map(x=>"<p><b>"+plain(live.get(x.id).name)+"</b>"+(isCell(x.cell)?" · гекс "+x.cell.join(":"):"")+" · "+plain(x.what)+"</p>").join("");
     const page={name,type:"text",text:{content:"<h2>"+plain(name)+"</h2>"+text,format:CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML},
       flags:{artarius:{chapter:n,events:items,frame:snapshot(atlas)}}};
     const old=chapters(atlas).find(p=>p.getFlag("artarius","chapter")===n);

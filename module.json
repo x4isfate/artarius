@@ -20,7 +20,6 @@
   "styles": [
     "styles/artarius.css",
     "styles/ruby.css",
-    "styles/board.css",
     "styles/life.css"
   ],
   "languages": [

@@ -11,7 +11,7 @@
  */
 import { TOOL_KIND, DEFAULT_STYLES } from "./constants.mjs";
 import {
-  cellKey, parseKey, attachOps, detachOps, markOps, lineOp, tileContents, cellsAlong,
+  cellKey, parseKey, activityCell, attachOps, detachOps, markOps, lineOp, tileContents, cellsAlong,
   makeType, nextZoneColor, layerIdOf, zoneCells, markCell, blankState, markLayerOf
 } from "./data/world.mjs";
 import { randomId, statusToAspect } from "./review/ops.mjs";
@@ -1907,11 +1907,21 @@ export default class Studio {
     return cells.length ? this.grid.center(cells[Math.floor(cells.length / 2)]) : null;
   }
 
-  /** Перейти к правкам заявки: камера в середину, заявка подсвечена. */
+  /** Для вмешательства открываем выбранный гекс, для правок подсвечиваем изменения. */
   goToClaim(claimId) {
     const [entry] = this._entries([claimId]);
     if ( !entry ) return false;
     const base = this.backend.atlasStates();
+    if ( entry.claim.objectId ) {
+      if ( this.backend.sceneId && entry.claim.sceneId !== this.backend.sceneId ) return false;
+      const target = base.get(entry.claim.objectId);
+      if ( !target ) return false;
+      const cell = activityCell(target, entry.claim.cell, this.grid);
+      if ( cell ) return this.goTo(cell.join(":"));
+      if ( entry.claim.cell ) return false;
+      this.panTo(target.id);
+      return true;
+    }
     const pts = (entry.claim.ops ?? []).map(op => this.pointOf(op.state ?? base.get(op.id))).filter(Boolean);
     if ( !pts.length ) return false;
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);

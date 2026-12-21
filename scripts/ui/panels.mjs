@@ -9,7 +9,7 @@
  * tools/check-buttons.mjs проверяет, что у каждого data-action есть обработчик.
  */
 import { esc, data, patch, icon, htmlToText, keepSizes } from "./dom.mjs";
-import { cellKey, zoneCells, layerIdOf } from "../data/world.mjs";
+import { cellKey, zoneCells, layerIdOf, isCell, parseKey } from "../data/world.mjs";
 import { formatStatus } from "../review/ops.mjs";
 import { demiurgesOf, typeVisibility } from "../data/access.mjs";
 import { describeOp, diffOf } from "../review/describe.mjs";
@@ -125,7 +125,10 @@ export default class ArtariusUI {
     // Панель кнопок на гексе живёт поверх холста отдельно от окон, как Token HUD у Foundry.
     this.project = project;
     this.hud = document.createElement("div");
-    this.hud.addEventListener("click",ev=>{const el=ev.target.closest("[data-life-id]");if(el)activity(this,el.dataset.lifeId)});
+    this.hud.addEventListener("click",ev=>{
+      const el=ev.target.closest("[data-life-id]");
+      if(el)activity(this,el.dataset.lifeId,parseKey(el.dataset.lifeCell));
+    });
     this.hud.id = "artarius-hud";
     this.hud.className = "artarius art-hud";
     this.hud.hidden = true;
@@ -560,7 +563,7 @@ export default class ArtariusUI {
         this.entriesId = this.entriesId === el.dataset.id ? null : el.dataset.id;
         s.changed("ui");
       },
-      objectPage: el => this.objectPage(el.dataset.id),
+      objectPage: el => this.objectPage(el.dataset.id,el.dataset.cell ? parseKey(el.dataset.cell) : null),
       quickMark: el => s.quickMark(el.dataset.id),
       deleteMark: el => s.deleteMarks([el.dataset.id]),
       deleteSelected: () => s.deleteMarks(),
@@ -971,9 +974,9 @@ export default class ArtariusUI {
     return htmlToText(doc.innerHTML).trim();
   }
 
-  async objectPage(id) {
+  async objectPage(id, cell = null) {
     await this.studio.flush();
-    openArticle(this, id);
+    openArticle(this, id, cell);
   }
 
   entryLink(x, aspect, featureId) {
@@ -1762,7 +1765,7 @@ export default class ArtariusUI {
           <span class="art-muted">${esc(user.name)}</span>
           <span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${claim.status}`))}</span>${outcome}
         </header>
-        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}">Открыть объект</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
+        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}" data-cell="${isCell(claim.cell)?cellKey(claim.cell):""}">Открыть объект${isCell(claim.cell)?" · "+claim.cell.join(":"):""}</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
         <ul class="art-ops">${(claim.ops ?? []).map(op => this.renderClaimOp(op, base, conflicts[op.id])).join("")}</ul>
         <div class="art-row-btns">
           <button type="button" class="art-btn${s.previewIds.has(id) ? " active" : ""}" data-action="preview" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.preview"))}">${icon("eye")} ${esc(this.t("ART.Queue.highlight"))}</button>

@@ -4,7 +4,7 @@ import {
   getAtlas, ensureAtlas, getDraft, setDraft, getClaims, setClaims, revOf, applyPlan, atlasStates,
   getTypes, getAtlasTypes, setTypes, ownedActorIds
 } from "../data/store.mjs";
-import { personalTypesUsed } from "../data/world.mjs";
+import { isCell, personalTypesUsed } from "../data/world.mjs";
 import { addToDraft, draftOps, buildApplyPlan, conflictOf, randomId } from "./ops.mjs";
 import { postClaimSubmitted } from "./chat.mjs";
 import { needsGMApproval } from "../data/access.mjs";
@@ -75,11 +75,11 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
 }
 
 /** Отдельное вмешательство не захватывает несвязанные правки черновика. */
-export async function intervene(scene,st,note,actorId) {
+export async function intervene(scene,st,note,actorId,cell=null) {
   const atlas=getAtlas(scene);
   if(!note.trim()||game.user.isGM||!publicFeature(atlasStates(atlas).get(st.id),getTypes(atlas)))throw Error("Объект недоступен");
   if(actorId&&!ownedActorIds(game.user).includes(actorId))throw Error("Демиург недоступен");
-  const claim={id:randomId(),sceneId:scene.id,objectId:st.id,actorId,title:"Вмешательство · "+st.name,note:note.trim(),ops:[],status:CLAIM_STATUS.pending,createdAt:Date.now()};
+  const claim={id:randomId(),sceneId:scene.id,objectId:st.id,actorId,...(isCell(cell)?{cell:[...cell]}:{}),title:"Вмешательство · "+st.name,note:note.trim(),ops:[],status:CLAIM_STATUS.pending,createdAt:Date.now()};
   await setClaims([...getClaims(game.user),claim],game.user);
   notifyGM("submitted",{userId:game.user.id,claimId:claim.id});
   await postClaimSubmitted(claim,scene).catch(console.warn);
@@ -200,7 +200,7 @@ export async function applyClaims(entries, { ask = true } = {}) {
     await patchClaim(user, claim.id, { status: CLAIM_STATUS.applied, decidedAt: Date.now(),...(result?{comment:result}:{}) });
     if(result&&claim.objectId){
       const atlas=getAtlas(game.scenes.get(claim.sceneId)),st=atlasStates(atlas).get(claim.objectId);
-      await recordEvents(atlas,[{id:claim.objectId,kind:st.system.kind,what:result,key:claim.id,actor:null,verdict:true}]);
+      await recordEvents(atlas,[{id:claim.objectId,kind:st.system.kind,what:result,key:claim.id,actor:null,verdict:true,...(isCell(claim.cell)?{cell:claim.cell}:{})}]);
     }
   }
   ui.notifications.info(game.i18n.format("VMAP.Claims.appliedN", { n: entries.length }));

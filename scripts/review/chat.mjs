@@ -131,7 +131,8 @@ async function publish(scene, changes, entries=[]) {
     if (!page) continue;
     const after = pageToState(page);
     if (!publicState(after, types) || (before && !publicState(before, types))) continue;
-    const event=eventOf(before,after,types);
+    const source=entries.find(e=>e.resolution&&e.claim.sceneId===scene.id&&e.claim.objectId===id);
+    const event=eventOf(before,after,types,source?.claim.cell);
     if(event)log.push({...event,actor:credited(entries,scene.id,id)});
     if(!chat || !enabled())continue;
     const rows = publicRows(before, after, types);

@@ -186,6 +186,7 @@ export default class FoundryBackend {
 
   /* Данные ------------------------------------------------------------ */
 
+  get sceneId() { return canvas?.scene?.id; }
   get atlas() { return store.getAtlas(canvas?.scene); }
 
   /**

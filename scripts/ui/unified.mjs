@@ -1115,7 +1115,7 @@ export const UnifiedUI = {
         ${this.entriesId === st.id ? "" : `<div class="art-chiprow">${chips}<button type="button" class="art-chip art-chip-add${picking ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(st.id)}"
           title="${esc(this.t("ART.Aspect.addTo"))}">${icon("plus")}<span>${esc(this.t("ART.Aspect.add"))}</span></button></div>
         ${picking ? this.uAspectPicker() : ""}`}
-        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
+        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}" data-cell="${esc(s.inspected?.join(","))}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
         <button type="button" class="art-btn" data-action="entryEdit" data-id="${esc(st.id)}" aria-pressed="${this.entriesId === st.id}">${icon("pen")} ${esc(this.t("ART.Obj.levels"))}</button></div>
         ${this.entriesId === st.id ? this.renderEntries(st) : ""}</div>`;
     }
