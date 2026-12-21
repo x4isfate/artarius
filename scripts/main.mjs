@@ -311,6 +311,12 @@ const isCurrentAtlas = journal => !!journal && journal === getAtlas(canvas?.scen
 for ( const hook of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"] ) {
   Hooks.on(hook, page => { if ( page.type === FEATURE_TYPE ) emit(); });
 }
+// An article update should refresh the open card, not invalidate the map.
+for (const hook of ["createJournalEntryPage","updateJournalEntryPage","deleteJournalEntryPage","updateJournalEntry","deleteJournalEntry"]) {
+  Hooks.on(hook, doc => {
+    if ((doc.parent ?? doc).getFlag?.(MODULE_ID, "articlesFor")) runtime.ui?.readPage?.refreshArticle?.();
+  });
+}
 Hooks.on("updateJournalEntry", journal => { if ( isCurrentAtlas(journal) ) emit(); });
 Hooks.on("createJournalEntry", () => emit());
 Hooks.on("updateActor", () => emit());

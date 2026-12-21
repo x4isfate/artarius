@@ -638,12 +638,14 @@ export const StudioKit = {
   },
 
   async detachAspect(featureId, itemId) {
-    const st = this.stateOf(featureId);
-    const next = detachItem(st, itemId);
-    if ( !next ) return;
     await this.flush();
-    await this._commit([{ action: "update", id: featureId, state: next }]);
+    const st = this.states.get(featureId);
+    const next = st && detachItem(st, itemId);
+    if ( !next ) return false;
+    const saved = await this._commit([{ action: "update", id: featureId, state: next }]);
+    if ( saved ) this.showToast(this.t("ART.Obj.removed"), { undo: true });
     this.changed("ui");
+    return !!saved;
   },
 
   /**

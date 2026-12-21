@@ -24,6 +24,8 @@ import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
 import { resolveStyleOf, LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
 import { NamePicker } from "./name-picker.mjs";
+import { openArticle } from "./article-card.mjs";
+import { bindItemReturn } from "./item-return.mjs";
 
 /** Раздел библиотеки, где лежит значок: с него открывается выбор. Свой файл — «Поселения». */
 const iconCategoryOf = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -159,6 +161,7 @@ export default class ArtariusUI {
     };
     document.addEventListener("keydown", this._onKey);
     this._bind(this.hud);
+    this._stopItemReturn = bindItemReturn(this);
     for (const event of ["pointerover", "focusin", "pointerout", "focusout"]) {
       this.hud.addEventListener(event, e => {
         const seal = e.target.closest(".art-seal-btn");
@@ -186,12 +189,14 @@ export default class ArtariusUI {
     // Окна перерисовываются не чаще раза в кадр и не во время мазка кистью (он трогает только карту).
     this._unsub = studio.subscribe(what => {
       if ( what === "hover" ) return this.renderTip();
+      if (what === "data") this.readPage?.refreshArticle?.();
       if ( what === "data" || what === "ui" ) this.scheduleRender();
     });
     this.render();
   }
 
   destroy() {
+    this._stopItemReturn?.();
     this.readPage?.remove();
     this._unsub?.();
     this.root.remove();
@@ -211,6 +216,7 @@ export default class ArtariusUI {
 
   set hidden(v) {
     this._hidden = !!v;
+    if (this._hidden) this.readPage?.close();
     if ( this.host ) {
       this.host.setHidden(this._hidden);
       if ( !this._hidden ) this.render();
@@ -963,39 +969,18 @@ export default class ArtariusUI {
     return htmlToText(doc.innerHTML).trim();
   }
 
-  objectPage(id) {
-    const s = this.studio, st = s.states.get(id);
-    if (!st) return;
-    this.readPage?.remove();
-    const page = document.createElement("dialog");
-    page.className = "artarius art-read-page";
-    page.dataset.id = id;
-    page.setAttribute("aria-labelledby", "art-page-name");
-    page.addEventListener("close", () => page.remove(), { once: true });
-    page.addEventListener("keydown", e => e.stopPropagation());
-    const sys = st.system, type = s.typeById(sys.typeId);
-    const layer = sys.layerId || s.layerTypes.find(t => t.id === sys.typeId)?.layerId;
-    const g = sys.geometry ?? {};
-    const size = sys.kind === "area" ? this.t("ART.Obj.cells") + " · " + zoneCells(st).length
-      : sys.kind === "line" ? this.t("ART.Obj.points") + " · " + (g.points?.length ?? 0) : g.cell?.join(":");
-    const facts = [type?.name, s.layers.find(l => l.id === layer)?.name, size, this.demiurgeNames(st)].filter(Boolean);
-    const description = this.objectText(st);
-    page.innerHTML = `<form method="dialog"><button class="art-icon-btn" aria-label="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></form>
-      ${this.uFeatureIcon(st)}<h2 id="art-page-name">${esc(st.name)}</h2>
-      <p class="art-muted">${facts.map(esc).join(" · ")}</p>
-      ${description ? `<p class="art-prose">${esc(description)}</p>` : ""}
-      <div class="art-chiprow">${this.statusChips(st, { limit: 99, nested: true })}</div>`;
-    this.readPage = page;
-    document.body.appendChild(page);
-    page.showModal();
+  async objectPage(id) {
+    await this.studio.flush();
+    openArticle(this, id);
   }
 
-  entryLink(x, aspect) {
+  entryLink(x, aspect, featureId) {
     // Только точная ссылка. Старую запись без id связываем лишь по уникальному системному ключу.
     const candidates = !x.itemId && x.key ? this.studio.aspects().filter(i =>
       i.system.kind === (aspect ? "aspect" : "status") && i.system.key === x.key) : [];
     const id = x.itemId || (candidates.length === 1 ? candidates[0].id : "");
-    return `data-entry="${esc(id)}" tabindex="0" aria-description="${esc(this.t("ART.Obj.double"))}"`;
+    const drag = x.itemId && featureId ? `draggable="true" data-return-feature="${esc(featureId)}"` : "";
+    return `data-entry="${esc(id)}" ${drag} tabindex="0" aria-description="${esc(this.t("ART.Obj.double"))}"`;
   }
 
   statusChips(st, { limit = 8, nested = false } = {}) {
@@ -1008,7 +993,7 @@ export default class ArtariusUI {
       // 1.0: значок из предмета (эмодзи, картинка или Font Awesome), цветом предмета.
       const g = this.uEntryGlyph(x, aspect);
       const tip = [formatStatus(x), aspect && x.statuses?.length ? x.statuses.map(formatStatus).join(", ") : ""].filter(Boolean).join(": ");
-      return `<span class="art-chip${aspect ? " art-chip-aspect" : ""}" ${this.entryLink(x, aspect)} title="${esc(tip)}"><span class="art-chip-ic"${g.color ? ` style="color:${esc(g.color)}"` : ""}>${g.html}</span><span>${esc(x.name)}</span>${level}</span>`;
+      return `<span class="art-chip${aspect ? " art-chip-aspect" : ""}" ${this.entryLink(x, aspect, st.id)} title="${esc(tip)}"><span class="art-chip-ic"${g.color ? ` style="color:${esc(g.color)}"` : ""}>${g.html}</span><span>${esc(x.name)}</span>${level}</span>`;
     };
     // nested — статусы аспекта идут сразу за ним (строка под плашкой осмотра, карточка).
     const list = [...(st.system.statuses ?? []).filter(x => x.name).map(x => chip(x, false)),

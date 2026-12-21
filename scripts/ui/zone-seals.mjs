@@ -44,20 +44,23 @@ export function inspectSeals(s, sum) {
   const items = [];
   for (const zone of sum.zones) {
     const layer = layerIdOf(zone, types);
-    if (layer === "terrain" || !isShown(layer, hidden)) continue;
+    // Terrain already has its own icon in the toolbar. Permissions have
+    // been applied by backend.states(); layer switches only affect paint.
+    if (layer === "terrain") continue;
+    const shown = isShown(layer, hidden);
     const type = s.typeById(zone.system.typeId);
     const name = zone.name || type?.name || s.t("ART.Card.unnamed");
     const label = name === type?.name || !type?.name ? name : name + " · " + type.name;
     const color = zone.system.style?.color ?? type?.style?.color;
-    items.push({ id: zone.id, label, layer, art: zoneSeal(type, color, layer) });
+    items.push({ id: zone.id, label: label + " · " + s.t(shown ? "ART.Obj.layerOn" : "ART.Obj.layerOff"), layer, shown, art: zoneSeal(type, color, layer) });
   }
   if (!items.length) return "";
   // Start with the realm at twelve o'clock, then follow the GM's layer order.
   items.sort((a, b) => Number(b.layer === "politics") - Number(a.layer === "politics"));
-  const buttons = items.map(({ id, label, art }, i) => {
+  const buttons = items.map(({ id, label, art, shown }, i) => {
     const angle = 2 * Math.PI * i / items.length;
     return `<button type="button" class="art-seal-btn" data-action="hudDetails" data-id="${esc(id)}"
-      aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${s.rightOpen && s.openId === id}"
+      data-layer-on="${shown}" aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${s.rightOpen && s.openId === id}"
       style="--dx:${Math.sin(angle).toFixed(5)};--dy:${(-Math.cos(angle)).toFixed(5)}">${art}</button>`;
   }).join("");
   return `<div class="art-seals" data-count="${items.length}"><span class="art-seal-count">${items.length}</span>${buttons}</div>`;
