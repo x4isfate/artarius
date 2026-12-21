@@ -1054,7 +1054,7 @@ export const UnifiedUI = {
       ${btn("hudLine", "route", this.t("ART.Hud.line"))}
       ${center}
       <span class="art-qi-sep"></span>
-      <button type="button" class="art-qbtn art-qbtn-flat" data-action="hudDetails" title="${esc(this.t("ART.Hud.detailsN", { n }))}" aria-label="${esc(this.t("ART.Hud.details"))}">${icon("circle-info")}${n ? `<small>${n}</small>` : ""}</button></div>${asp}</div>`;
+      <button type="button" class="art-qbtn art-qbtn-flat" data-action="hudDetails" title="${esc(this.t("ART.Hud.detailsN", { n }))}" aria-label="${esc(this.t("ART.Hud.details"))}">${icon("circle-info")}${n ? `<small>${n}</small>` : ""}</button></div>${asp}${this.life?.hud(sum)??""}</div>`;
     let menu = "";
     if ( m?.kind === "type" ) {
       const q = m.q ?? "";
@@ -1096,9 +1096,13 @@ export const UnifiedUI = {
     const arrows = order ? `<span class="art-order">
         <button type="button" class="art-icon-btn" data-action="markEarlier" data-id="${esc(st.id)}" ${order.n ? "" : "disabled"} title="${esc(this.t("ART.Card.earlier"))}" aria-label="${esc(this.t("ART.Card.earlier"))}">${icon("arrow-up")}</button>
         <button type="button" class="art-icon-btn" data-action="markLater" data-id="${esc(st.id)}" ${order.last ? "disabled" : ""} title="${esc(this.t("ART.Card.later"))}" aria-label="${esc(this.t("ART.Card.later"))}">${icon("arrow-down")}</button></span>` : "";
+    const layer = st.system.kind === "area" ? layerIdOf(st, s.layerTypes) : "";
+    const on = isShown(layer, s.hidden());
+    const layerHint = layer ? [s.layers.find(l => l.id === layer)?.name, this.t(on ? "ART.Obj.layerOn" : "ART.Obj.layerOff")].filter(Boolean).join(" · ") : "";
+    const badge = layer ? `<span class="art-layer-eye" data-layer-on="${on}" title="${esc(layerHint)}" aria-label="${esc(layerHint)}">${icon(on ? "eye" : "eye-slash")}</span>` : "";
     const head = `<div class="art-citem-head">${grip}
       <button type="button" class="art-citem-main" data-action="openItem" data-id="${esc(st.id)}" aria-expanded="${open}">
-        ${this.uFeatureIcon(st)}<b>${esc(st.name || this.t("ART.Card.unnamed"))}</b><span class="art-muted">${sub}</span></button>
+        ${this.uFeatureIcon(st)}<b>${esc(st.name || this.t("ART.Card.unnamed"))}</b><span class="art-muted">${sub}</span>${badge}</button>
       <button type="button" class="art-icon-btn${edit ? " active" : ""}" data-action="editItem" data-id="${esc(st.id)}" aria-pressed="${edit}"
         title="${esc(this.t(edit ? "ART.Card.editDone" : "ART.Card.edit"))}" aria-label="${esc(this.t("ART.Card.edit"))}">${icon(edit ? "check" : "pen")}</button>${arrows}</div>`;
     let body = "";
@@ -1136,7 +1140,7 @@ export const UnifiedUI = {
       const remove = aspect
         ? `data-action="removeAspect" data-id="${esc(id)}" data-n="${n}"`
         : `data-action="removeStatus" data-id="${esc(id)}" data-path="${esc(path)}" data-n="${n}"`;
-      return `<div class="art-erow${aspect ? " art-erow-aspect" : ""}" ${this.entryLink(x, aspect)}>
+      return `<div class="art-erow${aspect ? " art-erow-aspect" : ""}" ${this.entryLink(x, aspect, id)}>
         <span class="art-plate art-plate-sm" style="--c:${esc(g.color || (aspect ? "#8f7bb5" : "#c9a45c"))}">${g.html}</span>
         <span class="art-erow-name${loose ? " art-loose" : ""}" title="${esc(loose ? this.t("ART.Aspect.looseOne") : (x.description || x.name))}">${esc(x.name || this.t("ART.Card.unnamed"))}</span>
         <span class="art-steps art-steps-sm${x.max ? "" : " art-steps-none"}">

@@ -56,7 +56,7 @@ test("zone templates are usable and presets retain terrain and hide unrelated zo
   assert.ok(ZONE_LAYERS.every(l => !isShown(l.id, s.hidden())));
 });
 
-test("a player sees neither private nor switched-off zone seals and terrain is counted separately", async () => {
+test("inspection shows inactive layers but excludes private zones and counts terrain separately", async () => {
   const b = new MemoryBackend(), s = new Studio(b);
   const cell = [3, 5];
   s.setTool("select", { toggle: false });
@@ -72,9 +72,11 @@ test("a player sees neither private nor switched-off zone seals and terrain is c
   b.switchUser("fire");
   b.setHidden(["art-war"]);
   const html = inspectSeals(s, s.summary());
-  assert.match(html, /data-count="1"/);
+  assert.match(html, /data-count="2"/);
+  assert.match(html, /data-layer-on="false" aria-label="Зона боёв/);
+  assert.match(html, /data-layer-on="true" aria-label="Рудный бассейн/);
   assert.match(html, /Рудный бассейн/);
-  assert.doesNotMatch(html, /Магическая жила|Зона боёв/);
+  assert.doesNotMatch(html, /Магическая жила/);
 });
 
 test("a large selection or a clipped orbit switches to a strip", () => {

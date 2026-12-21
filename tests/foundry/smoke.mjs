@@ -945,7 +945,8 @@ if (!location.search.includes("shot")) await check("Готовые слои, з�
   assert(s.openId === id && s.rightOpen && !s.sealPreview, "герб не открыл свою зону");
   await b.toggleLayer(s.states.get(id).system.layerId);
   await F.settle(); await tick();
-  assert(seals().length === 9 && seals().every(el => el.dataset.id !== id), "скрытый слой остался в кольце");
+  assert(seals().length === 10 && seals().find(el => el.dataset.id === id)?.dataset.layerOn === "false", "выключенный слой пропал из кольца");
+  assert(win("right").querySelector(`[data-drop-feature="${id}"] .art-layer-eye[data-layer-on=false]`), "нет отметки выключенного слоя");
   s.inspectToggle([4, 7]);
   await F.settle(); await tick();
   assert(!seals().length, "кольцо мешает групповому выделению");

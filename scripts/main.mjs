@@ -1,4 +1,5 @@
 import { MODULE_ID, FEATURE_TYPE, ASPECT_TYPE, CLAIM_STATUS, WORLD_DEFAULTS } from "./constants.mjs";
+import { mountLife, addTrace } from "./ui/life.mjs";
 import FeatureModel from "./data/feature-model.mjs";
 import AspectModel from "./data/aspect-model.mjs";
 import NewsApp from "./apps/news-app.mjs";
@@ -165,6 +166,10 @@ Hooks.once("ready", () => {
   rememberClaimStatuses();
   const host = new FoundryHost({ onClose: name => runtime.ui?.windowClosed(name) });
   runtime.ui = new ArtariusUI(studio, backend, { host, project: screenPoint });
+  runtime.ui.life=mountLife(runtime.ui);
+  Hooks.on("renderActorSheetV2",(sheet,html)=>addTrace(runtime.ui,sheet,html));
+  Hooks.on("renderActorSheet",(sheet,html)=>addTrace(runtime.ui,sheet,html));
+  Hooks.on("renderApplicationV2",(sheet,html)=>{if(sheet.document?.documentName==="Actor")addTrace(runtime.ui,sheet,html)});
   host.onDockChange = () => runtime.ui?.render();
   // Свёрнутая или развёрнутая боковая панель Foundry меняет край, к которому прижата правая панель.
   Hooks.on("collapseSidebar", () => setTimeout(() => host._onResize(), 250));
@@ -192,12 +197,15 @@ function syncUI() {
   const ui2 = runtime.ui;
   if ( !ui2 ) return;
   ui2.hidden = !(canvas?.ready && isWorldScene());
+  ui2.life?.refresh();
 }
 
 Hooks.on("canvasPan", (board, position) => {
+  runtime.ui?.life?.refresh(false);
   board?.[LAYER_NAME]?.renderer?.setScale(position?.scale ?? board.stage?.scale?.x ?? 1);
 });
 
+Hooks.on("canvasTearDown",()=>{for(const d of document.querySelectorAll("dialog.art-life"))d.close()});
 Hooks.on("canvasReady", async () => {
   const { backend, studio } = runtime;
   if ( !backend ) return;
@@ -311,6 +319,12 @@ const isCurrentAtlas = journal => !!journal && journal === getAtlas(canvas?.scen
 for ( const hook of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"] ) {
   Hooks.on(hook, page => { if ( page.type === FEATURE_TYPE ) emit(); });
 }
+// An article update should refresh the open card, not invalidate the map.
+for (const hook of ["createJournalEntryPage","updateJournalEntryPage","deleteJournalEntryPage","updateJournalEntry","deleteJournalEntry"]) {
+  Hooks.on(hook, doc => {
+    if ((doc.parent ?? doc).getFlag?.(MODULE_ID, "articlesFor")) runtime.ui?.readPage?.refreshArticle?.();
+  });
+}
 Hooks.on("updateJournalEntry", journal => { if ( isCurrentAtlas(journal) ) emit(); });
 Hooks.on("createJournalEntry", () => emit());
 Hooks.on("updateActor", () => emit());
@@ -351,6 +365,7 @@ Hooks.on("updateScene", (scene, changes) => {
 });
 
 Hooks.on("updateUser", (user, changes) => {
+  runtime.ui?.life?.refresh();
   // Закреплённый персонаж решает, демиург ли игрок, и кто видит скрытое.
   if ( "character" in changes ) emit();
   if ( !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`) ) return;
