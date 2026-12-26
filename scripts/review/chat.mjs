@@ -1,4 +1,4 @@
-import { publicFeature as publicState, eventOf, credited, recordEvents } from "../data/chronicle.mjs";
+import { publicFeature as publicState, historyOf, credited, recordEvents } from "../data/chronicle.mjs";
 import { MODULE_ID } from "../constants.mjs";
 import { changedFields } from "./ops.mjs";
 import { resolveStyleOf } from "../canvas/style.mjs";
@@ -44,6 +44,7 @@ const card = (title, sub, list) => `<div class="artarius-chat"><h3>${esc(title)}
 
 /** Игрок отправил заявку: сообщение только мастерам, со звуком. */
 export async function postClaimSubmitted(claim, scene) {
+  if(!gmIds().length)return;
   const base = atlasStates(getAtlas(scene));
   const { html } = lines(claim.ops ?? [], base, scene, { hideHidden: false });
   const sub = F("ART.Chat.claimFrom", { name: game.user.name, title: claim.title, n: claim.ops.length });
@@ -128,11 +129,12 @@ async function publish(scene, changes, entries=[]) {
   const atlas = getAtlas(scene), types = getTypes(atlas);
   for (const { id, before, chat = true } of changes) {
     const page = atlas?.pages.get(id);
-    if (!page) continue;
-    const after = pageToState(page);
+    const after = page ? pageToState(page) : null;
+    const source=entries.find(e=>e.claim.sceneId===scene.id && (e.claim.objectId===id||e.claim.ops?.some(o=>o.id===id)));
+    const event=historyOf(before,after,types,source?.claim.cell);
+    if(event && entries.length) log.push({...event,by:source?.user.id??game.user.id,actor:event.impact?credited(entries,scene.id,id):null});
+    if(!after)continue;
     if (!publicState(after, types) || (before && !publicState(before, types))) continue;
-    const event=eventOf(before,after,types);
-    if(event)log.push({...event,actor:credited(entries,scene.id,id)});
     if(!chat || !enabled())continue;
     const rows = publicRows(before, after, types);
     if (!rows.length) continue;
@@ -197,8 +199,25 @@ export async function postClaimsApplied(entries, bases, applied = new Map()) {
 
 const pending = new Map();
 let batchTimer;
+// One journal write per synchronous batch, even when a brush touches many zones.
+// Queue the write immediately so closing a round cannot overtake the batch.
+const directEvents=new Map();
+function logDirect(atlas,before,page){
+  let group=directEvents.get(atlas);
+  if(!group){
+    group={events:[],types:getTypes(atlas)};directEvents.set(atlas,group);
+    queueMicrotask(()=>directEvents.delete(atlas));
+  }
+  const event=historyOf(before,page?pageToState(page):null,group.types);
+  if(!event)return;
+  group.events.push(event);
+  if(group.events.length===1)recordEvents(atlas,group.events).catch(console.warn);
+}
 export function onDirectCommit(op, { scene, direct, before, source } = {}) {
   if (!direct || !game.user.isGM || !scene || source === "template") return;
+  const atlas=getAtlas(scene);
+  const page=atlas?.pages.get(op.id);
+  if(atlas)logDirect(atlas,before,page);
   const key = scene.id + "/" + op.id;
   const prev = pending.get(key);
 

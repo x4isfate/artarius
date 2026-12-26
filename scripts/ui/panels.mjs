@@ -9,7 +9,7 @@
  * tools/check-buttons.mjs проверяет, что у каждого data-action есть обработчик.
  */
 import { esc, data, patch, icon, htmlToText, keepSizes } from "./dom.mjs";
-import { cellKey, zoneCells, layerIdOf } from "../data/world.mjs";
+import { cellKey, zoneCells, layerIdOf, isCell, parseKey } from "../data/world.mjs";
 import { formatStatus } from "../review/ops.mjs";
 import { demiurgesOf, typeVisibility } from "../data/access.mjs";
 import { describeOp, diffOf } from "../review/describe.mjs";
@@ -24,6 +24,7 @@ import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
 import { resolveStyleOf, LINE_SHAPES, LINE_PATTERNS, lineCurve, lineDash } from "../canvas/style.mjs";
 import { UnifiedUI } from "./unified.mjs";
 import { NamePicker } from "./name-picker.mjs";
+import { visibleEdge } from "../data/discovery.mjs";
 import { activity, resolveIntervention } from "./life.mjs";
 import { openArticle } from "./article-card.mjs";
 import { bindItemReturn } from "./item-return.mjs";
@@ -125,7 +126,10 @@ export default class ArtariusUI {
     // Панель кнопок на гексе живёт поверх холста отдельно от окон, как Token HUD у Foundry.
     this.project = project;
     this.hud = document.createElement("div");
-    this.hud.addEventListener("click",ev=>{const el=ev.target.closest("[data-life-id]");if(el)activity(this,el.dataset.lifeId)});
+    this.hud.addEventListener("click",ev=>{
+      const el=ev.target.closest("[data-life-id]");
+      if(el)activity(this,el.dataset.lifeId,parseKey(el.dataset.lifeCell));
+    });
     this.hud.id = "artarius-hud";
     this.hud.className = "artarius art-hud";
     this.hud.hidden = true;
@@ -553,6 +557,10 @@ export default class ArtariusUI {
           item?.scrollIntoView({ block: "nearest" });
         });
       },
+      exploreToggle: el=>this.life.toggle(el.dataset.key),
+      quickCreate: ()=>this.life.quick(),
+      cancelSelection: ()=>{s.clearSelection();s.hudOpen=false;s.changed("ui")},
+      reviseClaim: el=>this.life.editClaim(el.dataset.id),
       hudMark: () => s.toggleTypeMenu(),
       namedMark: () => s.namedMark(),
       revealLayer: () => s.revealLayer(),
@@ -560,7 +568,7 @@ export default class ArtariusUI {
         this.entriesId = this.entriesId === el.dataset.id ? null : el.dataset.id;
         s.changed("ui");
       },
-      objectPage: el => this.objectPage(el.dataset.id),
+      objectPage: el => this.objectPage(el.dataset.id,el.dataset.cell ? parseKey(el.dataset.cell) : null),
       quickMark: el => s.quickMark(el.dataset.id),
       deleteMark: el => s.deleteMarks([el.dataset.id]),
       deleteSelected: () => s.deleteMarks(),
@@ -588,7 +596,8 @@ export default class ArtariusUI {
       claimGoTo: el => s.goToClaim(el.dataset.id),
       check: el => s.toggleChecked(el.dataset.id),
       checkAll: () => s.checkAll(),
-      apply: el => this.backend.claims().find(e=>e.claim.id===el.dataset.id)?.claim.objectId ? resolveIntervention(this,el.dataset.id) : s.applyClaims([el.dataset.id]),
+      reviewRevision: el=>{s.reviewVersions.set(el.dataset.id,Number(el.dataset.version));s.changed("ui")},
+      apply: el => s.reviewEntries([el.dataset.id])[0]?.claim.objectId ? resolveIntervention(this,el.dataset.id) : s.applyClaims([el.dataset.id]),
       reject: el => s.rejectClaims([el.dataset.id]),
       applyChecked: () => s.applyClaims([...s.checkedIds]),
       rejectChecked: () => s.rejectClaims([...s.checkedIds]),
@@ -721,7 +730,7 @@ export default class ArtariusUI {
   }
 
   _queueBadge() {
-    if ( this.backend.isGM ) return this.backend.claims().filter(e => ["pending", "rolled"].includes(e.claim.status)).length || "";
+    if ( this.backend.isGM ) return this.backend.claims().filter(e => ["pending", "check", "rolled"].includes(e.claim.status)).length || "";
     return this.backend.draftOps().length || "";
   }
 
@@ -971,9 +980,9 @@ export default class ArtariusUI {
     return htmlToText(doc.innerHTML).trim();
   }
 
-  async objectPage(id) {
+  async objectPage(id, cell = null) {
     await this.studio.flush();
-    openArticle(this, id);
+    openArticle(this, id, cell);
   }
 
   entryLink(x, aspect, featureId) {
@@ -1012,13 +1021,27 @@ export default class ArtariusUI {
     let box;
     try {
       // Несколько гексов: панель обнимает их все, а не последний, чтобы кнопки не закрывали выбор.
+      // A stationary selection must not project thousands of vertices on every frame.
+      if(s.multi){
+        const p=this.project({x:0,y:0}),q=this.project({x:100,y:100});
+        const camera=[p.x,p.y,q.x,q.y,innerWidth,innerHeight,s.selection.size].join();
+        if(this._hudAt&&this._selectionCamera===camera)return;
+        this._selectionCamera=camera;
+      }else this._selectionCamera=null;
       const cells = s.multi ? s.inspectCells() : [s.inspected];
-      const pts = cells.flatMap(c => s.grid.vertices(c)).map(v => this.project(v));
-      const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      box = [Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2), Math.round((x1 - x0) / 2), Math.round((y1 - y0) / 2)];
+      let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+      const pts=[];
+      for(const cell of cells)for(const vertex of s.grid.vertices(cell)){
+        const p=this.project(vertex);
+        x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);
+        pts.push(p);
+      }
+      const big=s.multi&&(x1-x0>innerWidth*.45||y1-y0>innerHeight*.45);
+      const edge=big?visibleEdge(pts,innerWidth,innerHeight):null;
+      box = edge?[edge.x,edge.y,0,0]:[Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2), Math.round((x1 - x0) / 2), Math.round((y1 - y0) / 2)];
     } catch { return; }
-    const key = [...box, window.innerWidth, window.innerHeight].join();
+    const cursor=!s.multi&&s.inspectPoint&&s.grid.cellAt(s.inspectPoint).join()===s.inspected.join()?this.project(s.inspectPoint):null;
+    const key = [...box,cursor?.x,cursor?.y,window.innerWidth,window.innerHeight].join();
     if ( key === this._hudAt ) return;
     this._hudAt = key;
     const [x, y, hw, hh] = box;
@@ -1048,7 +1071,7 @@ export default class ArtariusUI {
       seals.style.left = seals.style.top = "0px";
     }
     bar.style.top = `${top - y}px`;
-    bar.style.left = `${fit(x - bw / 2, right - bw) - x}px`;
+    bar.style.left = `${fit((cursor?.x??x) - bw / 2, right - bw) - x}px`;
     if (!menu) return;
     const mw = menu.offsetWidth;
     const mx = x + hw + 10 + mw <= right ? x + hw + 10 : x - hw - 10 - mw;
@@ -1737,7 +1760,8 @@ export default class ArtariusUI {
         <header><b>${esc(c.title)}</b><span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${c.status}`))}</span></header>
         ${c.comment ? `<p class="art-muted">${esc(c.comment)}</p>` : ""}
         <div class="art-row-btns">
-          ${!c.objectId && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${esc(this.t("ART.Queue.toDraft"))}</button>` : ""}
+          ${this.life&&["pending","rejected","check","rolled"].includes(c.status)?`<button type="button" class="art-btn" data-action="reviseClaim" data-id="${esc(c.id)}">${c.status==="rejected"?"Новая версия":"Изменить"}</button>`:""}
+          ${!c.objectId && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${c.status==="rejected"?"Доработать":esc(this.t("ART.Queue.toDraft"))}</button>` : ""}
           ${["applied", "rejected", "pending"].includes(c.status) ? `<button type="button" class="art-btn" data-action="dropClaim" data-id="${esc(c.id)}">${icon("trash")}</button>` : ""}
         </div></article>`).join("") : `<p class="art-empty">${esc(this.t("ART.Queue.noClaims"))}</p>`;
     return `<section class="art-block"><h4>${esc(this.t("ART.Queue.draft"))}</h4>${draft}</section>
@@ -1753,21 +1777,26 @@ export default class ArtariusUI {
     const n = [...s.checkedIds].filter(id => entries.some(e => e.claim.id === id)).length;
     const list = entries.map(({ user, claim }) => {
       const id = claim.id;
+      s.reviewVersions??=new Map();
+      const version=claim.revision??0;
+      if(!s.reviewVersions.has(id))s.reviewVersions.set(id,version);
+      const stale=s.reviewVersions.get(id)!==version;
       const conflicts = this.backend.conflicts?.(claim) ?? {};
       const outcome = claim.status === "rolled" ? `<span class="art-pill art-out-${esc(claim.outcome)}">${esc(this.t(`VMAP.Outcome.${claim.outcome}`))}${claim.partial ? ` · ${esc(this.t("ART.Queue.partial"))}` : ""}</span>` : "";
-      return `<article class="art-claim art-st-${esc(claim.status)}${s.previewIds.has(id) ? " previewing" : ""}">
+      return `<article data-claim-row="${esc(id)}" class="art-claim art-st-${esc(claim.status)}${s.previewIds.has(id) ? " previewing" : ""}">
         <header>
           <input type="checkbox" data-action="check" data-id="${esc(id)}" ${s.checkedIds.has(id) ? "checked" : ""}>
           <i class="art-dot" style="--c:${esc(user.color)}"></i><b>${esc(claim.title)}</b>
           <span class="art-muted">${esc(user.name)}</span>
           <span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${claim.status}`))}</span>${outcome}
         </header>
-        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}">Открыть объект</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
+        ${stale?`<p role="alert">Автор обновил заявку. Ниже новая версия.</p><button class="art-btn" type="button" data-action="reviewRevision" data-id="${esc(id)}" data-version="${esc(version)}">Проверил новую версию</button>`:""}
+        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}" data-cell="${isCell(claim.cell)?cellKey(claim.cell):""}">Открыть объект${isCell(claim.cell)?" · "+claim.cell.join(":"):""}</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
         <ul class="art-ops">${(claim.ops ?? []).map(op => this.renderClaimOp(op, base, conflicts[op.id])).join("")}</ul>
         <div class="art-row-btns">
           <button type="button" class="art-btn${s.previewIds.has(id) ? " active" : ""}" data-action="preview" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.preview"))}">${icon("eye")} ${esc(this.t("ART.Queue.highlight"))}</button>
           <button type="button" class="art-btn" data-action="claimGoTo" data-id="${esc(id)}">${icon("location-crosshairs")} ${esc(this.t("ART.Queue.goTo"))}</button>
-          <button type="button" class="art-btn art-accent" data-action="apply" data-id="${esc(id)}">${icon("check")} ${claim.objectId?"Итог":esc(this.t("ART.Queue.apply"))}</button>
+          <button type="button" class="art-btn art-accent" data-action="apply" ${stale?"disabled":""} data-id="${esc(id)}">${icon("check")} ${claim.objectId?"Итог":esc(this.t("ART.Queue.apply"))}</button>
           <button type="button" class="art-btn" data-action="reject" data-id="${esc(id)}">${icon("xmark")} ${esc(this.t("ART.Queue.reject"))}</button>
           ${claim.status === "pending" ? `<button type="button" class="art-btn" data-action="requestCheck" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.checkHint"))}">${icon("dice-six")}</button>` : ""}
         </div>

@@ -1,5 +1,13 @@
 {
   "VMAP": {
+    "CharacterHint": {
+      "physique": "Strength, stability and endurance",
+      "movement": "Agility, speed and precision of movement",
+      "attention": "Senses, reflexes and perception",
+      "thinking": "Memory, intellect, logic and imagination",
+      "influence": "Influence on others, empathy and charm",
+      "will": "Inner strength, composure and self-control"
+    },
     "Atlas": {
       "name": "Atlas: {scene}"
     },

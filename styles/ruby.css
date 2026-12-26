@@ -10,7 +10,7 @@
   clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
 }
 .artarius .art-work-terrain.art-plate-lg { width:39px; height:44px; }
-.artarius, .artarius-part .artarius, .application:is(.artarius-part, .artarius-window, .artarius-azgaar-frame, .artarius-dialog, .vmap-sheet, .vmap-page), .art-ruby-tools {
+.artarius-actor, .artarius, .artarius-part .artarius, .application:is(.artarius-part, .artarius-window, .artarius-azgaar-frame, .artarius-dialog, .vmap-sheet, .vmap-page), .art-ruby-tools {
   --art-bg: #28181c;
   --art-bg-2: #361f23;
   --art-bg-3: #412326;
@@ -27,6 +27,8 @@
   --art-facets: linear-gradient(145deg,#ffffff13 15%,transparent 15% 73%,#11061229 73%), linear-gradient(90deg,#0002,transparent 46%,#0002);
   --art-glass: linear-gradient(125deg,#b035391a,transparent 40%),linear-gradient(305deg,#8a1b2f3b,transparent 41%);
   --art-light: .05;
+}
+.artarius, .artarius-part .artarius, .application:is(.artarius-part, .artarius-window, .artarius-azgaar-frame, .artarius-dialog, .vmap-sheet, .vmap-page), .art-ruby-tools {
   --vm-bg: var(--art-bg);
   --vm-panel: var(--art-bg-2);
   --vm-panel-2: var(--art-bg-3);

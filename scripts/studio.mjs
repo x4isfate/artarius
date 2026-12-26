@@ -11,7 +11,7 @@
  */
 import { TOOL_KIND, DEFAULT_STYLES } from "./constants.mjs";
 import {
-  cellKey, parseKey, attachOps, detachOps, markOps, lineOp, tileContents, cellsAlong,
+  cellKey, parseKey, activityCell, attachOps, detachOps, markOps, lineOp, tileContents, cellsAlong,
   makeType, nextZoneColor, layerIdOf, zoneCells, markCell, blankState, markLayerOf
 } from "./data/world.mjs";
 import { randomId, statusToAspect } from "./review/ops.mjs";
@@ -328,6 +328,7 @@ export default class Studio {
     if (this.listEditor && this.states.has(this.listEditor)) return;
     const cell = this.grid.cellAt(point);
     const inside = this.grid.inBounds(cell);
+    if(!dragStart)this.inspectPoint=inside&&this.tool==="select"?{x:point.x,y:point.y}:null;
     // Осмотр с Shift: протяжка добавляет гексы в осмотр.
     if ( dragStart && shift && this.tool === "select" && inside ) {
       this._drag = { last: cell, erase: false, added: new Map(), inspect: true };
@@ -474,6 +475,7 @@ export default class Studio {
         // Щелчок по метке: гекс в осмотр и сама метка выбрана (корзина и Delete удалят её).
         this.markSel = new Set([d.id]);
         this.inspect(d.from, { toggle: false });
+        if(d.id&&!this.multi)this.onInspectMark?.(d.id,d.from);
         this.changed("overlay");
         return;
       }
@@ -1907,11 +1909,21 @@ export default class Studio {
     return cells.length ? this.grid.center(cells[Math.floor(cells.length / 2)]) : null;
   }
 
-  /** Перейти к правкам заявки: камера в середину, заявка подсвечена. */
+  /** Для вмешательства открываем выбранный гекс, для правок подсвечиваем изменения. */
   goToClaim(claimId) {
     const [entry] = this._entries([claimId]);
     if ( !entry ) return false;
     const base = this.backend.atlasStates();
+    if ( entry.claim.objectId ) {
+      if ( this.backend.sceneId && entry.claim.sceneId !== this.backend.sceneId ) return false;
+      const target = base.get(entry.claim.objectId);
+      if ( !target ) return false;
+      const cell = activityCell(target, entry.claim.cell, this.grid);
+      if ( cell ) return this.goTo(cell.join(":"));
+      if ( entry.claim.cell ) return false;
+      this.panTo(target.id);
+      return true;
+    }
     const pts = (entry.claim.ops ?? []).map(op => this.pointOf(op.state ?? base.get(op.id))).filter(Boolean);
     if ( !pts.length ) return false;
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
@@ -1937,15 +1949,24 @@ export default class Studio {
     return this.backend.claims().filter(e => ids.includes(e.claim.id));
   }
 
+  reviewEntries(ids) {
+    const rows=this._entries(ids);
+    if(rows.length!==ids.length || rows.some(({claim})=>this.reviewVersions?.has(claim.id)&&this.reviewVersions.get(claim.id)!==(claim.revision??0))){
+      this.changed("ui");
+      throw Error("Заявка обновлена. Сверьте изменения и подтвердите просмотр.");
+    }
+    return rows;
+  }
+
   async applyClaims(ids) {
-    await this.backend.applyClaims(this._entries(ids));
+    await this.backend.applyClaims(this.reviewEntries(ids));
     for ( const id of ids ) { this.checkedIds.delete(id); this.previewIds.delete(id); }
     this.changed("ui");
     this.changed("overlay");
   }
 
   async rejectClaims(ids) {
-    const entries = this._entries(ids);
+    const entries = this.reviewEntries(ids);
     if ( !entries.length ) return;
     const comment = await this.backend.promptText?.(this.t("ART.Queue.rejectReason"));
     if ( comment === null ) return;
@@ -1956,7 +1977,7 @@ export default class Studio {
   }
 
   async requestCheck(id) {
-    const [entry] = this._entries([id]);
+    const [entry] = this.reviewEntries([id]);
     if ( entry ) await this.backend.requestCheck(entry);
     this.changed("ui");
   }

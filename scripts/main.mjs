@@ -1,10 +1,13 @@
 import { MODULE_ID, FEATURE_TYPE, ASPECT_TYPE, CLAIM_STATUS, WORLD_DEFAULTS } from "./constants.mjs";
+import { publicFeature, recordEvents } from "./data/chronicle.mjs";
+import { prepareMail } from "./review/mailbox.mjs";
 import { mountLife, addTrace } from "./ui/life.mjs";
+import { decorateCharacterSheet } from "./ui/actor-sheet.mjs";
 import FeatureModel from "./data/feature-model.mjs";
 import AspectModel from "./data/aspect-model.mjs";
 import NewsApp from "./apps/news-app.mjs";
 import * as store from "./data/store.mjs";
-import { getAtlas, ensureAtlas, upgradeAtlas, getClaims } from "./data/store.mjs";
+import { getAtlas, ensureAtlas, upgradeAtlas, getClaims, getTypes, pageToState } from "./data/store.mjs";
 import HexLayer, { LAYER_NAME, runtime, inputDebug, boardElement } from "./canvas/hex-layer.mjs";
 import FoundryBackend, { isWorldScene, worldOf } from "./foundry-backend.mjs";
 import Studio from "./studio.mjs";
@@ -17,7 +20,7 @@ import FeaturePageSheet from "./sheets/feature-page-sheet.mjs";
 import GuideApp from "./apps/guide-app.mjs";
 import AzgaarApp, { AzgaarGenerator, importAzgaar, importAzgaarText } from "./apps/azgaar-app.mjs";
 import { checkForUpdate } from "./update-check.mjs";
-import { onDirectCommit, postClaimsApplied, bindChange } from "./review/chat.mjs";
+import { onDirectCommit, bindChange } from "./review/chat.mjs";
 import { SOCKET, onSocket, onCheckMessage, onCheckUpdated, autoApplyTrusted, rollForClaim } from "./review/claims.mjs";
 import { markCell, cellsInShapes, cellKey } from "./data/world.mjs";
 import { esc } from "./ui/dom.mjs";
@@ -46,6 +49,7 @@ Hooks.once("init", () => {
     name: "VMAP.Settings.autoApplyOnSuccess.name", hint: "VMAP.Settings.autoApplyOnSuccess.hint",
     scope: "world", config: true, type: Boolean, default: true, onChange: () => runtime.backend?.emit()
   });
+  S("mailboxes", {scope:"world",config:false,type:Object,default:{},onChange:()=>runtime.backend?.emit()});
   S("trustedUsers", { scope: "world", config: false, type: Array, default: [] });
   S("guideSeen", { scope: "client", config: false, type: Boolean, default: false });
   // «Что нового»: версия, до которой окно не показывать (галочка «Не показывать до следующей версии»).
@@ -159,10 +163,12 @@ window.addEventListener("error", ev => showModuleError(ev.error));
 window.addEventListener("unhandledrejection", ev => showModuleError(ev.reason));
 // Ошибки внутри хуков Foundry ловит сам и пишет в консоль; хук "error" отдаёт их сюда.
 Hooks.on("error", (location, err) => showModuleError(err));
+Hooks.on("renderApplicationV2", decorateCharacterSheet);
 
 Hooks.once("ready", () => {
   const { backend, studio } = runtime;
   game.socket.on(SOCKET, onSocket);
+  prepareMail();
   rememberClaimStatuses();
   const host = new FoundryHost({ onClose: name => runtime.ui?.windowClosed(name) });
   runtime.ui = new ArtariusUI(studio, backend, { host, project: screenPoint });
@@ -210,6 +216,7 @@ Hooks.on("canvasReady", async () => {
   const { backend, studio } = runtime;
   if ( !backend ) return;
   backend.grid.reset();
+  const scene=canvas.scene;
   studio.tool = null;
   studio.selection.clear();
   studio.inspected = null;
@@ -229,16 +236,55 @@ Hooks.on("canvasReady", async () => {
     // Превью в списке сцен: снимаем один раз, если его ещё нет. Дальше его обновляют импорт, генератор и кнопка.
     if ( !canvas.scene.thumb ) scheduleThumb(1500);
   }
-  // Группа «Артарий» слева видна только на сцене Артария.
+  if(canvas.scene!==scene)return;
   try { ui.controls?.render({ reset: true }); } catch { /* панель ещё не готова */ }
+  if(isWorldScene()&&studio.tool==null)studio.setTool("select",{toggle:false});
   backend.emit();
 });
 
+// Retain native Foundry controls, handlers and access checks. Only collapse
+// the list while our layer is active. On ordinary scenes offer accessible maps.
+function sceneSwitcher(root) {
+  const list=root?.querySelector("#scene-controls-layers");
+  if(!list)return;
+  list.querySelectorAll(".ax-switch").forEach(n=>n.remove());
+  list.classList.remove("ax-fold");
+  const world=isWorldScene();
+  const maps=world?[]:[...game.scenes].filter(s=>isWorldScene(s)&&s.visible&&s.view);
+  if(!world&&!maps.length)return;
+  const on=world&&ui.controls?.control?.name===LAYER_NAME;
+  const item=document.createElement("li"),toggle=document.createElement("button");
+  item.className="ax-switch";toggle.type="button";item.append(toggle);
+  toggle.className="control ui-control fa-solid "+(world?"fa-dice-d20":"fa-map");
+  toggle.title=world?"Инструменты Foundry":"Карты Артария";
+  toggle.setAttribute("aria-label",toggle.title);
+  if(world){
+    list.prepend(item);
+    list.classList.toggle("ax-fold",on);
+    const our=list.querySelector(`[data-control="${LAYER_NAME}"]`)?.closest("li");
+    if(our)list.insertBefore(our,item);
+  }else{
+    list.append(item);
+    for(const map of maps){
+      const btn=document.createElement("button");
+      btn.type="button";btn.textContent=map.name;btn.hidden=true;
+      btn.onclick=()=>map.view();item.append(btn);
+    }
+  }
+  toggle.setAttribute("aria-expanded",String(world&&!on));
+  toggle.onclick=()=>{
+    const open=toggle.getAttribute("aria-expanded")!=="true";
+    toggle.setAttribute("aria-expanded",String(open));
+    if(world)list.classList.toggle("ax-fold",!open);
+    else for(const btn of item.querySelectorAll("button:not(:first-child)"))btn.hidden=!open;
+  };
+}
 
 // Окно инструмента закрыли крестиком, а потом снова нажали тот же инструмент в колонке Foundry.
 // Foundry повторный щелчок по активному инструменту не сообщает, поэтому слушаем кнопку сами.
 Hooks.on("renderSceneControls", (app, html) => {
   const root = html instanceof HTMLElement ? html : html?.[0];
+  sceneSwitcher(root);
   root?.querySelector("#scene-controls-tools")?.classList.toggle("art-ruby-tools", ui.controls?.control?.name === LAYER_NAME);
   if ( !root || root.dataset.artBound ) return;
   root.dataset.artBound = "1";
@@ -258,7 +304,7 @@ function scheduleThumb(delay = 1200) {
   thumbTimer = setTimeout(() => runtime.backend?.updateThumb(), delay);
 }
 Hooks.on("artarius.commit", onDirectCommit);
-Hooks.on("artarius.claimsApplied", (entries, bases, applied) => postClaimsApplied(entries, bases, applied));
+
 Hooks.on("artarius.importAzgaar", () => scheduleThumb());
 Hooks.on("artarius.generate", () => scheduleThumb());
 
@@ -325,6 +371,19 @@ for (const hook of ["createJournalEntryPage","updateJournalEntryPage","deleteJou
     if ((doc.parent ?? doc).getFlag?.(MODULE_ID, "articlesFor")) runtime.ui?.readPage?.refreshArticle?.();
   });
 }
+// Changes in public journal text, including edits in Foundry's native editor.
+// The journal body and private page titles never enter the map history.
+Hooks.on("updateJournalEntryPage",(page,change,options,userId)=>{
+  if(!game.user.isGM||game.users.activeGM?.isSelf===false||change.text?.content===undefined)return;
+  const atlasId=page.parent?.getFlag(MODULE_ID,"articlesFor");
+  const id=page.getFlag(MODULE_ID,"feature");
+  if(!atlasId||!id||page.ownership?.default<2||!page.ownership?.default||
+    Object.values(page.ownership).some(v=>v<2))return;
+  const atlas=game.journal.get(atlasId),row=atlas?.pages.get(id);
+  if(!row)return;
+  const st=pageToState(row);
+  if(publicFeature(st,getTypes(atlas)))recordEvents(atlas,[{id,kind:st.system.kind,what:"Обновлена статья",by:userId??game.user.id}]).catch(console.warn);
+});
 Hooks.on("updateJournalEntry", journal => { if ( isCurrentAtlas(journal) ) emit(); });
 Hooks.on("createJournalEntry", () => emit());
 Hooks.on("updateActor", () => emit());
@@ -364,6 +423,16 @@ Hooks.on("updateScene", (scene, changes) => {
   } else if ( foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`) ) emit();
 });
 
+Hooks.on("createUser", prepareMail);
+Hooks.on("updateJournalEntry", (doc, change) => {
+  const id = doc.getFlag(MODULE_ID, "privateFor");
+  if (!id || (!game.user.isGM && game.user.id !== id) || game.settings.get(MODULE_ID,"mailboxes")?.[id] !== doc.id) return;
+  const user = game.users.get(id);
+  if (!user || !Object.keys(change.flags?.artarius ?? {}).some(k=>k !== "busy")) return;
+  emit();
+  if (user.id === game.user.id) announceDecisions(user);
+  if (game.user.isGM && change.flags.artarius.claims) autoApplyTrusted(user).catch(console.error);
+});
 Hooks.on("updateUser", (user, changes) => {
   runtime.ui?.life?.refresh();
   // Закреплённый персонаж решает, демиург ли игрок, и кто видит скрытое.

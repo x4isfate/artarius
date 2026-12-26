@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="6144" height="96" viewBox="-3072 -48 6144 96">
+  <!-- A long horizontal lancet. The sheet reveals more glass on either side as it widens. -->
+  <defs>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#66132e"/><stop offset=".48" stop-color="#d33641"/><stop offset="1" stop-color="#80142d"/>
+    </linearGradient>
+    <linearGradient id="honey">
+      <stop stop-color="#fff5aa"/><stop offset=".36" stop-color="#ffad40"/><stop offset="1" stop-color="#b73524"/>
+    </linearGradient>
+    <linearGradient id="copper">
+      <stop stop-color="#f8b457"/><stop offset=".5" stop-color="#be472e"/><stop offset="1" stop-color="#64223a"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffd873" stop-opacity=".85"/><stop offset=".43" stop-color="#fc7927" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#da2323" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="panes" width="192" height="96" y="-48" patternUnits="userSpaceOnUse">
+      <g stroke="#270f20" stroke-width="2" stroke-linejoin="round">
+        <path fill="#55152a" d="M0 0H192V96H0Z"/>
+        <path fill="#82203b" d="M0 0H63L35 48ZM96 0H148L123 30ZM123 68L148 96H96Z"/>
+        <path fill="#971c37" d="M0 96L35 48L63 96ZM148 0H192L161 48Z"/>
+        <path fill="#371528" d="M0 0L35 48L0 96ZM192 0L161 48L192 96Z"/>
+        <path fill="#371f2b" d="M35 48L63 0L96 48L63 96ZM123 30L148 0L161 48L148 96L123 68Z"/>
+        <path fill="#b13a38" d="M63 0L96 0L123 30L96 48ZM63 96L96 48L123 68L96 96Z"/>
+        <path fill="#6a182b" d="M96 48L123 30L161 48L123 68Z"/>
+        <path fill="#b86e42" d="M35 48L63 38L96 48L63 58Z"/>
+        <path fill="#1e454c" d="M48 48L63 25L78 48L63 71Z"/>
+        <path fill="#468280" d="M63 25L78 48H63Z" stroke="none"/>
+      </g>
+    </pattern>
+    <g id="upper" stroke="#321222" stroke-width="2" stroke-linejoin="round">
+      <path fill="#481226" d="M0 0V-49H477L377 0Z"/>
+      <path fill="#7e1d33" d="M34-48H111L24-22ZM111-48H195L81-13ZM195-48H272L161-11Z"/>
+      <path fill="#ac2236" d="M112-48L81-13L26-22ZM195-48L161-11L81-13Z"/>
+      <path fill="#771431" d="M272-48H366L266-10ZM366-48H466L375-7Z"/>
+      <path fill="#2a3d45" d="M272-48L266-10L221-25ZM366-48L375-7L310-24Z"/>
+      <!-- Long pointed panes, each with a lit edge and a folded return. -->
+      <path fill="url(#copper)" d="M23-20Q69-54 157-45Q93-15 45-6Z"/>
+      <path fill="#ed7331" d="M29-20Q73-43 157-45Q82-33 45-8Z"/>
+      <path fill="url(#red)" d="M51-9Q142-49 256-37Q158-4 68-1Z"/>
+      <path fill="#661229" d="M92-8L256-37Q171-11 138-6Z"/>
+      <path fill="url(#copper)" d="M122-4Q279-40 354-39L235-4Z"/>
+      <path fill="#962039" d="M188-5Q298-31 354-39L277-5Z"/>
+      <path fill="#501a30" d="M259 0Q376-29 458-32L387 0Z"/>
+      <path fill="#ce5536" d="M263 0L458-32L370-8Z"/>
+      <path fill="#491427" d="M21 0Q63-27 188-24L96 0Z"/>
+      <path fill="url(#honey)" d="M32-2Q70-22 158-22L81-5Z"/>
+      <path fill="#ffd47a" d="M37-3L97-15L68-6Z" stroke="none"/>
+      <path fill="none" stroke="#ffa756" stroke-width="1.25" d="M37-24Q81-53 157-45M53-10Q151-48 256-37M176-13Q298-39 354-39"/>
+      <path fill="#ac2c36" d="M44 0L183-16L273 0Z"/>
+      <path fill="#fb9745" d="M41 0L166-9L197 0Z"/>
+      <path fill="#54192a" d="M74 0L151-4L280 0Z"/>
+    </g>
+    <g id="wing">
+      <use href="#upper"/><use href="#upper" transform="scale(1 -1)"/>
+      <path d="M144 0H455" stroke="#d98944" stroke-width="1.5"/>
+      <path d="M155 0L218-15L281 0L218 15Z" fill="#331223" stroke="#f4ad5f" stroke-width="1.5"/>
+      <path d="M166 0L218-11L270 0L218 11Z" fill="#912235"/>
+      <path d="M166 0L218-11L205 0Z" fill="#f68342"/>
+      <path d="M205 0L218-20L231 0L218 20Z" fill="#236069" stroke="#f4ad5f" stroke-width="2"/>
+      <path d="M218-18L229 0H218Z" fill="#9ad1ae"/>
+      <path d="M218 18L207 0H218Z" fill="#15354b"/>
+      <path d="M305 0L319-5L333 0L319 5ZM390 0L398-4L406 0L398 4Z" fill="#ffc264"/>
+    </g>
+  </defs>
+  <rect x="-3072" y="-48" width="6144" height="96" fill="url(#panes)"/>
+  <use href="#wing"/><use href="#wing" transform="scale(-1 1)"/>
+  <ellipse rx="159" ry="58" fill="url(#light)"/>
+  <circle r="44" fill="#30101c" stroke="#391522" stroke-width="2"/>
+  <circle r="42.5" stroke="#ffa44d" stroke-width="1.8" fill="#541226"/>
+  <circle r="39" stroke="#fbbc66" stroke-width="2.8" stroke-dasharray="1 4.105" fill="#351222"/>
+  <path d="M-3072-46H3072M-3072 46H3072" stroke="#ef9a59" stroke-opacity=".68" stroke-width="1.5"/>
+</svg>

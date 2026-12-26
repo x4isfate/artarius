@@ -190,14 +190,14 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     assert(page && page.parent !== b.atlas && page.ownership.default === 0, "не изолирована статья");
     assert(s.states.get(mark).text === "Осмотр моста" && card().querySelector(".art-article-text img"), "потеряны описание или рисунок");
     const al=async key=>{document.querySelector('[data-life="'+key+'"]').click();await settle()};
-    const board=async key=>{document.querySelector('[data-b="'+key+'"]').click();await settle()};
-    await cmd("board");
-    await board("note");document.querySelector(".aw-entry input").value="Стеклянный мост";await board("ok");
-    await board("undo");await board("redo");await al("save");await al("close");
-    assert(page.getFlag("artarius","board").nodes.some(o=>o.name==="Стеклянный мост"),"не записана доска");
-    await cmd("activity");await al("post");
-    document.querySelector(".art-life textarea").value="Ищем строителей";await al("ok");await al("close");
-    assert(document.querySelector(".al-gem"),"на карте нет осколка");
+    assert(!card().querySelector('[data-cmd="board"]'), "лишняя кнопка доски");
+    const oldBoard={nodes:[{name:"До обновления"}]};
+    await page.setFlag("artarius","board",oldBoard); await settle();
+    await gm.setFlag("artarius","signals."+b.atlas.id,[{id:mark,text:"Ищем строителей"}]);await settle();
+    await cmd("activity");
+    assert(!document.querySelector('[data-life="post"],.al-gem')&&!document.querySelector(".art-life").textContent.includes("Ищем строителей"),"старое намерение показано");
+    await al("close");await cmd("star");
+    assert(card().querySelector("[data-cmd=star]").getAttribute("aria-pressed")==="true","закладка не установлена");
     card().querySelector(".art-article-text a").click(); await settle();
     assert(card().dataset.id === realm && card().querySelector("aside [data-article-id]"), "нет перехода и обратной ссылки");
     await cmd("back"); await cmd("close");
@@ -219,26 +219,26 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       await cmd("suggest");
       card().querySelector(".art-proposal").value = "Уточнить место";
       await cmd("save");
-      const m = F.created.messages.at(-1);
-      assert(m.whisper.includes(gm.id) && !m.whisper.includes(p1.id) && m.content.includes("Уточнить место"), "неверный получатель");
+      const proposal=b.myClaims().find(c=>c.ops.some(o=>o.id===mark&&o.state?.text==="Уточнить место"));
+      assert(proposal&&JSON.stringify(b.atlasStates().get(mark))===before,"текст вне очереди или без согласования");
+      assert(card().querySelector(".ax-compare"),"нет сравнения версий");
       level = 2;
       await cmd("close"); await show();
       assert(card().textContent.includes("Следы") && !card().textContent.includes("Секрет"), "доступ читателя");
-      await cmd("board");assert(!document.querySelector("[data-b=note]"),"читатель правит доску");await al("close");
+      assert(!card().querySelector("[data-cmd=board]"),"доска у читателя");
       const actor={id:"deva",name:"Древада",testUserPermission:()=>true};
       game.actors.set(actor.id,actor);p1.character=actor;b.emit();await settle();
-      await cmd("activity");assert(document.querySelector(".art-life").textContent.includes("Ищем строителей"),"не видно дело");
+      await cmd("activity");
       await al("act");document.querySelector(".art-life textarea").value="Помогу мосту";await al("ok");
       assert(b.myClaims().some(c=>c.objectId===mark&&!c.ops.length),"нет вмешательства");
       level = 3;
-      await cmd("close"); await show(); await cmd("edit");
-      assert(!card().querySelector(".art-page-name"), "соавтор меняет карту");
-      card().querySelector(".art-page-editor textarea").value = "<p>Новые следы</p>";
-      await cmd("save");
-      assert(card().textContent.includes("Новые следы") && snapshot(mark) === before, "ошибка правки соавтора");
+      await cmd("close"); await show();
+      assert(!card().querySelector("[data-cmd=edit]")&&card().querySelector("[data-cmd=suggest]"),"обход заявки");
+      assert(page.getFlag("artarius","board").nodes[0].name===oldBoard.nodes[0].name,"утрачены старые данные");
+      assert(gm.getFlag("artarius","signals."+b.atlas.id)[0].text==="Ищем строителей","потерян архив");
     } finally { card()?.close(); game.user = gm; b.emit(); await settle(); }
   });
-  await check("Дела • решение мастера, событие, глава и сравнение раундов",async()=>{
+  await check("Летопись • решение мастера, событие, глава и сравнение раундов",async()=>{
     const entry=b.claims().find(e=>e.claim.objectId===mark);
     assert(entry,"нет заявки на объект");
     s.openQueue();await settle();
@@ -258,13 +258,62 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     assert(document.querySelector(".art-life").textContent.includes(choice.name),"не показано влияние на листе");
     document.querySelector(".art-life").close();await settle();p1.character=null;game.actors.delete("deva");b.emit();
     s.setTool("select",{toggle:false});await settle();
-    document.querySelector('[data-life=all]').click();await settle();
+    document.querySelector('[data-life=feed]').click();await settle();
     document.querySelector('[data-life=time]').click();await settle();
     const oldConfirm=window.confirm;window.confirm=()=>true;
     try{document.querySelector('[data-life=end]').click();await settle();await settle()}finally{window.confirm=oldConfirm}
     assert(b.atlas.getFlag("artarius","round")===2,"не закрыт раунд");
     assert(document.querySelectorAll(".al-map canvas").length===2,"нет сравнения");
     document.querySelector(".art-life").close();
+  });
+  await check("Гербы • две точки в зоне, точка реки и заявка с координатами", async () => {
+    const area=await add("Пойма","area-vow",{cells:[[6,2],[6,3],[6,4],[6,5],[6,6]]});
+    const river=await add("Река у переправы","river",{points:[[2,1],[2,5],[2,9]].map(c=>{
+      const {x,y}=s.grid.center(c);return [x,y];
+    })});
+    const al=async key=>{
+      const el=document.querySelector('[data-life="'+key+'"]');
+      assert(el,"нет действия "+key);el.click();await settle();
+    };
+    const cmd=async key=>{document.querySelector('.art-read-page[open] [data-cmd="'+key+'"]').click();await settle()};
+    const show=async(id,c,action="activity")=>{
+      await info(c);
+      if(s.openId!==id)await click("right",'[data-action="openItem"][data-id="'+id+'"]');
+      await click("right",'[data-action="objectPage"][data-id="'+id+'"]');
+      s.inspect([4,4]);await settle();
+      await cmd(action);
+      assert(document.querySelector(".art-life[open] header").textContent.includes(c.join(":")),"потерян выбранный гекс");
+    };
+    for(const [id,c,cmdKey] of [[area,[6,2],"move"],[area,[6,6],"extra"],[river,[2,3],"move"]]){
+      await show(id,c,"pin");await al(cmdKey);await cmd("close");
+    }
+    assert(b.atlas.getFlag("artarius","crest."+area).length===2,"нет двух гербов");
+    assert(b.atlas.getFlag("artarius","crest."+river)[0].join()==="2,3","река потеряла точку");
+    try {
+      game.user=p1;b.emit();await settle();
+      await show(river,[2,3]);
+      await al("act");document.querySelector(".art-life[open] textarea").value="Обустроить брод";await al("ok");
+      assert(b.myClaims().some(c=>c.objectId===river&&c.cell?.join()==="2,3"),"заявка потеряла место");await cmd("close");
+    } finally { game.user=gm;b.emit();await settle(); }
+    const {claim}=b.claims().find(e=>e.claim.objectId===river);
+    s.openQueue();await settle();
+    s.inspect([4,4]);
+    document.querySelector('[data-action="claimGoTo"][data-id="'+claim.id+'"]').click();await settle();
+    assert(s.inspected.join()==="2,3","мастер не попал к переправе");
+    document.querySelector('[data-action="apply"][data-id="'+claim.id+'"]').click();await settle();
+    const form=document.querySelector(".art-life[open]");
+    form.querySelector("textarea").value="Брод готов";
+    form.querySelector("select").selectedIndex=1;
+    await al("yes");await settle();
+    const log=b.atlas.getFlag("artarius","events").filter(e=>e.id===river&&!e.created);
+    assert(log.length===2&&log.every(e=>e.cell?.join()==="2,3"&&!e.to),"хроника потеряла гекс");
+    await show(river,[2,7]);
+    await al("story:"+log[0].key);
+    document.querySelector(".art-life[open] textarea").value="Вниз по течению";await al("ok");
+    await al("storyCell:2,7");assert(s.inspected.join()==="2,7","свидетельство потеряло гекс");
+    await cmd("close");
+    await show(river,[2,7]);await al("event:"+log[0].key);
+    assert(s.inspected.join()==="2,3","переход к событию ведёт в середину реки");await cmd("close");
   });
   await check("Метки и линии • выключенные переключатели, отказ и повторное включение", async () => {
     await b.setHidden(["@marks","@lines"]);
@@ -353,5 +402,47 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     await settle(); await flushDirect();
     assert(count() === n, "сообщение об отменённом создании");
     await game.settings.set("artarius", "chatChanges", false);
+  });
+
+  await check("Осмотр • быстрое создание, поиск, статусы и личное прочтение",async()=>{
+    s.closeRight();s.setTool("select",{toggle:false});s.clearSelection();
+    const modal=()=>document.querySelector("dialog.art-life[open]");
+    const choose=async action=>{
+      const btn=modal()?.querySelector('[data-life="'+action+'"]');
+      assert(btn,"нет кнопки "+action);btn.click();await settle();
+    };
+    const made=[];
+    for(const [kind,name,type] of [["object","Переправа демиурга","marker"],["area","Земли демиурга","area-vow"],["line","Тропы демиурга","road"]]){
+      s.inspect([4,3]);if(kind==="line")s.inspectToggle([4,4]);
+      await settle();await click("hud","[data-action=quickCreate]");
+      await choose(kind);
+      modal().querySelector("select").value=type;modal().querySelector("[name=name]").value=name;
+      await choose("create");
+      const st=[...s.states.values()].find(x=>x.name===name);
+      assert(st?.system.kind===kind,"не создано "+name);made.push(st);
+    }
+    s.clearSelection();s.closeHud();await settle();
+    const id=made[0].id,indicator=()=>document.querySelector('.ax-node[data-id="'+id+'"].ax-new');
+    assert(indicator(),"нет нового объекта");
+    const search=async()=>{
+      document.querySelector(".ax-tools [data-life=search]").click();await settle();
+      const input=modal().querySelector("input");
+      assert(!modal().textContent.includes("Тайное святилище")||game.user.isGM,"секрет в поиске");
+      input.value="Переправа демиурга";input.dispatchEvent(new Event("input",{bubbles:true}));
+      modal().querySelector(".ax-results button").click();await settle();
+    };
+    await search();
+    const card=()=>document.querySelector(".art-read-page[open]");
+    assert(card().dataset.id===id&&!indicator(),"объект остался непрочитанным");
+    card().querySelector("[data-cmd=add]").click();await settle();
+    modal().querySelector("input").value="Защита переправы";await choose("status");
+    await settle();assert(s.states.get(id).system.statuses.some(o=>o.name==="Защита переправы"),"не добавлен статус");
+    card().close();await settle();
+    try{
+      game.user=game.users.get("p2");b.emit();await settle();
+      assert(indicator(),"прочтение одного пользователя скрыло объект от другого");
+      await search();card().close();await settle();
+    }finally{game.user=gm;b.emit();await settle()}
+    assert(document.querySelector('.ax-node.ax-changed[data-id="'+id+'"]'),"нет индикатора изменения");
   });
 }

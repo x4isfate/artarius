@@ -1,18 +1,18 @@
 .art-life{position:fixed;inset:0;margin:auto;padding:0;width:min(510px,94vw);height:fit-content;max-height:91vh;background:#25191f;color:#f9e6c6;border:1px solid #c89759;border-radius:9px;box-shadow:0 12px 52px #100911a6;font:15px/1.42 "Segoe UI",sans-serif;overflow:auto;color-scheme:dark}
 .art-life::backdrop{background:#140e1838}
-.art-life>header,.art-life footer,.al-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.art-life>header,.art-life footer{justify-content:space-between;padding:9px 16px}
+.art-life>header,.al-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.art-life>header{justify-content:space-between;padding:9px 16px}
 .art-life>header{font:bold 20px Georgia;background:linear-gradient(90deg,#341923,#36172595),center/cover url(../assets/ruby/sun.svg);border-bottom:1px solid #b07a4d;color:#ffe1a2;position:sticky;top:0;z-index:7}
 .art-life>header strong{flex:1;overflow-wrap:anywhere}
 .art-life .al-body{display:flex;flex-direction:column;gap:12px;padding:18px}
-.art-life button:where(:not([data-b])),.al-overlay button,.art-qi-bar button.al-hud,.al-trace{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #97664e;background:#39252b;color:#ffedc8;cursor:pointer;font:600 14px/1.3 "Segoe UI";padding:8px 11px;width:auto;height:auto;border-radius:5px;text-shadow:none;margin:0;white-space:normal;overflow-wrap:anywhere}
-.art-life :is(button:hover,button.al-main):where(:not([data-b])),.al-overlay button:hover{background:#872b3e;color:#ffe6bb;border-color:#ffc06d}
+.art-life button,.al-overlay button,.art-qi-bar button.al-hud,.al-trace{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #97664e;background:#39252b;color:#ffedc8;cursor:pointer;font:600 14px/1.3 "Segoe UI";padding:8px 11px;width:auto;height:auto;border-radius:5px;text-shadow:none;margin:0;white-space:normal;overflow-wrap:anywhere}
+.art-life :is(button:hover,button.al-main),.al-overlay button:hover{background:#872b3e;color:#ffe6bb;border-color:#ffc06d}
 .art-life .al-body>:is(label,section,blockquote,p,h3){margin:0;color:#ffe4b9;overflow-wrap:anywhere}
 .art-life :is(p,blockquote){white-space:pre-wrap}
 .art-life section{padding:14px;background:#160f155e;border:1px solid #694343;border-radius:6px}
 .art-life section b{display:flex;align-items:center;gap:6px;color:#ffda8f}
-.art-life small,.art-life footer span{color:#dabf9f;font-size:13px}
-.art-life :is(textarea,select,input):where(:not(.aw-entry *)){background:#170f14;color:#fae3c3;padding:8px;width:100%;height:auto;border:1px solid #886046;border-radius:5px;font:15px "Segoe UI"}
+.art-life small{color:#dabf9f;font-size:13px}
+.art-life :is(textarea,select,input){background:#170f14;color:#fae3c3;padding:8px;width:100%;height:auto;border:1px solid #886046;border-radius:5px;font:15px "Segoe UI"}
 .art-life textarea{min-height:110px;resize:vertical}.art-life .al-row>*{flex:1}
 .al-overlay{position:fixed;inset:0;pointer-events:none;z-index:63}
 .al-overlay button{position:absolute;pointer-events:auto;box-shadow:0 2px 6px #170f1580}
@@ -20,17 +20,56 @@
 .al-overlay button.al-gem{transform:translate(-50%,-50%) rotate(45deg);width:29px;height:29px;min-height:0;border:2px solid currentColor;padding:2px;box-shadow:0 0 0 2px #27101a,0 4px 9px #1e0f1880;background:#381d24;color:#ffda90}
 .al-overlay button.al-gem:hover{scale:1.12}
 .al-overlay .al-gem svg{transform:rotate(-45deg)}
+.al-overlay button.al-k3{color:#ffdc94;background:#642136}
 .al-overlay button.al-k1{color:#8ce4c6;background:#163639}.al-overlay button.al-k2{color:#ffb6a2;background:#55222e}
 .al-overlay .al-gem i,.al-overlay .al-gem b{position:absolute;transform:rotate(-45deg);border-radius:24px;min-width:12px;height:12px;background:#d11e44;top:-15px;left:6px;border:1px solid #ffe7c0}
 .al-overlay .al-gem b{background:#321623;color:#ffecbe;left:22px;top:-5px;height:17px;min-width:18px;font:700 11px/15px "Segoe UI"}
 .art-qi-bar button.al-hud{display:flex;max-width:390px;padding:6px 12px;font-size:13px}
-dialog.art-life.al-full{width:96vw;height:92vh;max-height:96vh;overflow:hidden}
-dialog.al-full[open],.al-full .al-body{display:flex;flex-direction:column}
-.al-full .al-body{padding:0;min-height:0;flex:1;gap:0}
-.al-board{flex:1}
 .art-life.al-time{width:min(1120px,96vw)}
 .al-map{position:relative;aspect-ratio:1500/840;overflow:hidden}
 .al-map canvas,.art-life .al-map input{position:absolute;inset:0;width:100%;height:100%}
 .al-map i{position:absolute;height:100%;width:3px;background:#ffdd97;top:0}
 .art-life .al-map input{opacity:0;cursor:ew-resize}
 .art-life button.al-trace,.al-trace{font-size:12px;padding:4px 7px}
+
+/* Exploration: screen-size glyphs stay independent of map zoom. */
+.ax-map .ax-tools{position:absolute;top:68px;left:96px;display:flex;gap:4px}
+.ax-map .ax-tools button{position:static;background:#301c22f5;color:#ffdd9e;padding:6px 10px}
+.ax-map button.ax-node{transform:translate(-50%,-50%);min-height:0;min-width:0;padding:0;width:19px;height:19px;gap:3px;border-radius:50%;font:700 15px/1 "Segoe UI";background:#291821;border:1px solid currentColor}
+.ax-map button.ax-node:hover{box-shadow:0 0 0 2px #ffe2a8;z-index:3}
+.ax-map button.ax-crest{width:24px;height:27px;border:none;background:none;box-shadow:none;filter:drop-shadow(0 1px 2px #180f18)}
+.ax-crest svg{width:100%;height:100%;pointer-events:none}
+.ax-map button.ax-knot{width:11px;height:11px;background:#1f2937;border:2px solid #ffe3ac}
+.ax-map button.ax-new{color:#8edfff}
+.ax-map button.ax-changed{color:#ffc469}
+.ax-map button.ax-pending{color:#ffb39d}
+.ax-map button.ax-count{width:auto;min-width:36px;border-radius:12px;padding:2px 6px;height:23px;font-size:13px}
+.ax-shards{width:15px;height:15px;background:linear-gradient(130deg,#ffdf94,#ff765b 55%,#e0adff);clip-path:polygon(0 20%,49% 1%,30% 43%,0 20%,0 0,68% 0,100% 70%,62% 51%,68% 0,0 0,0 37%,60% 83%,8% 100%,0 37%);pointer-events:none}
+@keyframes artarius-orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.ax-shards{animation:artarius-orbit 14s linear infinite}}
+.art-life input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
+.art-life .ax-results section{margin:6px 0;padding:9px}
+.ax-results p{margin:3px 0 7px}
+.ax-results .al-row button:first-child{flex:3;justify-content:start}
+.art-life>header,.artarius.art-read-page>header,.ax-confirm{background:linear-gradient(90deg,#2c1722e8,transparent 58%,#23141dc9),center/auto 100% no-repeat url(../assets/ruby/actor-sun.svg),center/auto 100% url(../assets/ruby/actor-header.svg),#522330;color:#ffe4ad;text-shadow:0 1px 4px #160912,0 1px 2px #160912}
+.ax-confirm{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:5px}
+.ax-confirm button{width:auto;background:#291921;color:#ffe2b6;border:1px solid #b78456}
+.art-read-page .ax-compare{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;white-space:nowrap}
+.ax-compare input{flex:1;accent-color:#ffc06d}
+.art-read-page .ax-diff{background:linear-gradient(115deg,#c989232b,transparent 68%),linear-gradient(45deg,transparent 48%,#ffb54117 49%);box-shadow:inset 3px 0 #e8ab57;padding:6px}
+.art-read-page>header .art-btn{width:auto;min-width:28px;padding:4px 7px;background:#27161ddd}
+.art-read-page>header .art-btn i{margin:0}
+.art-read-page .ax-star{clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);background:linear-gradient(45deg,#672331 50%,#a73740);color:#ffd37d;font-size:17px}
+
+
+#scene-controls-layers.ax-fold>li:not(.ax-switch):not(:has([data-control="artarius"])):not([data-control="artarius"]){display:none}
+#scene-controls-layers .ax-switch button:not(:first-child){width:max-content;max-width:210px;background:#301c22;color:#ffe4ad;border:1px solid #aa774d}
+#scene-controls-layers .ax-switch button[hidden]{display:none}
+
+
+.artarius .art-claim.ax-related{outline:2px solid #ffbc76;outline-offset:-2px}
+.art-read-page aside>.al-row{margin-bottom:14px}
+dialog.art-read-page>footer:empty{display:none}
+dialog.art-read-page>footer:has(.ax-compare){flex-wrap:wrap}
+.art-read-page .ax-compare{color:#ffe1b3}
+.art-read-page .ax-diff{color:#ffdc91;overflow-wrap:anywhere}

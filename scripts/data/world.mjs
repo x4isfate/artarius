@@ -190,16 +190,34 @@ export function tileContents({ states, types, layers, cell, center, radius, cell
   for ( const s of states.values() ) {
     const kind = s.system?.kind;
     if ( kind === "area" ) {
-      if ( zoneCells(s).some(c => cellKey(c) === k) ) zones.push(s);
+      if ( zoneHasCell(s, cell) ) zones.push(s);
     } else if ( kind === "object" ) {
       if ( cellKey(markCell(s, cellAt)) === k ) marks.push(s);
     } else if ( kind === "line" ) {
-      const pts = s.system.geometry?.points ?? [];
-      if ( pts.length >= 2 && distToPolyline([center.x, center.y], pts) <= radius * 0.8 ) lines.push(s);
+      if ( lineHasCell(s, center, radius) ) lines.push(s);
     }
   }
   zones.sort((a, b) => (order.get(layerIdOf(a, types)) ?? 99) - (order.get(layerIdOf(b, types)) ?? 99));
   return { zones, marks, lines };
+}
+
+function zoneHasCell(state, [i,j]) {
+  return (state.system.geometry?.cells ?? []).some(c => Number(c[0]) === i && Number(c[1]) === j);
+}
+
+function lineHasCell(state, center, radius) {
+  const pts = state.system.geometry?.points ?? [];
+  return pts.length >= 2 && distToPolyline([center.x, center.y], pts) <= radius * 0.8;
+}
+
+export const isCell = cell => Array.isArray(cell) && cell.length === 2 && cell.every(Number.isSafeInteger);
+
+/** Та же проверка, что в «Осмотре». Метка движется вместе с объектом. */
+export function activityCell(state, cell, grid) {
+  const kind = state?.system?.kind;
+  if (!["area", "line"].includes(kind) || !isCell(cell) || !grid.inBounds(cell)) return null;
+  const onFeature = kind === "area" ? zoneHasCell(state,cell) : lineHasCell(state,grid.center(cell),grid.radius);
+  return onFeature ? [...cell] : null;
 }
 
 /**

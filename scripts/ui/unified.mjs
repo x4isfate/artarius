@@ -754,7 +754,7 @@ export const UnifiedUI = {
     const left = `${gm ? this.uNewbar("layer", { action: "newLayer", label: "ART.Layer.new" }) : ""}${library}${zoneRows}${viewGroups}`;
     const head = this.host ? "" : `<header class="art-head">${icon("layer-group")}<h3>${esc(this.t("ART.Layer.title"))}</h3>
       <button type="button" class="art-icon-btn" data-action="toggleLayerPanel" title="${esc(this.t("ART.Close"))}">${icon("xmark")}</button></header>`;
-    return `${head}<div class="art-body art-uw" data-scroll="layers">${this.introHint("ART.Layer.barHint")}${strip}${this.uCols(left, this.renderLayerRight(), "layers")}</div>`;
+    return `${head}<div class="art-body art-uw" data-scroll="layers">${this.introHint("ART.Layer.barHint")}<div class="art-row-btns">${this.life?.settings()??""}</div>${strip}${this.uCols(left, this.renderLayerRight(), "layers")}</div>`;
   },
 
   /** Правая колонка окна слоёв: слой зон, берег, вид карты или новый слой. */
@@ -1049,6 +1049,7 @@ export const UnifiedUI = {
     const bar = `<div class="art-qi-bar${asp ? " art-qi-has-asp" : ""}"><div class="art-qi-row">
       ${terrain && sum.cells === 1 ? this.uTypeIcon(terrain) : ""}
       <span class="art-qi-what" title="${esc(facts.join(" · "))}">${what}</span><span class="art-qi-sep"></span>
+      ${this.life?`<button class="art-qbtn" data-action="quickCreate" title="Быстрое создание" type="button">+</button>`:""}
       ${btn("hudMark", "location-dot", this.t("ART.Hud.markPick"), m?.kind === "type")}
       ${btn("hudZone", "draw-polygon", this.t("ART.Hud.zoneAdd"), m?.kind === "zone")}
       ${btn("hudLine", "route", this.t("ART.Hud.line"))}
@@ -1115,7 +1116,7 @@ export const UnifiedUI = {
         ${this.entriesId === st.id ? "" : `<div class="art-chiprow">${chips}<button type="button" class="art-chip art-chip-add${picking ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(st.id)}"
           title="${esc(this.t("ART.Aspect.addTo"))}">${icon("plus")}<span>${esc(this.t("ART.Aspect.add"))}</span></button></div>
         ${picking ? this.uAspectPicker() : ""}`}
-        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
+        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}" data-cell="${esc(s.inspected?.join(","))}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
         <button type="button" class="art-btn" data-action="entryEdit" data-id="${esc(st.id)}" aria-pressed="${this.entriesId === st.id}">${icon("pen")} ${esc(this.t("ART.Obj.levels"))}</button></div>
         ${this.entriesId === st.id ? this.renderEntries(st) : ""}</div>`;
     }
