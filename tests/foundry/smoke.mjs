@@ -2,6 +2,7 @@
  * Дымовой тест связки с Foundry: main.mjs, слой холста, backend поверх документов.
  * Каждый шаг пишет в window.__steps: [название, ok, ошибка?].
  */
+import { mailbox, prepareMail } from "../../scripts/review/mailbox.mjs";
 import * as F from "./stub.mjs";
 
 const steps = window.__steps = [];
@@ -72,6 +73,18 @@ await check("canvasReady: атлас создан, панели видны", asy
   assert(atlas, "атлас не создан");
   assert(atlas.getFlag("artarius", "version") === 4, "версия атласа не 4");
   assert(!win("left") && !win("right"), "окна открыты без инструмента");
+});
+
+await check("Сцена Артария • осмотр по умолчанию, инструменты Foundry доступны",async()=>{
+  assert(api().studio.tool==="select","нет осмотра");
+  const controls=document.createElement("div");
+  controls.innerHTML='<ol id="scene-controls-layers"><li><button data-control="tokens"></button></li><li><button data-control="artarius"></button></li></ol>';
+  const list=controls.firstElementChild;
+  for(let i=0;i<2;i++)Hooks.callAll("renderSceneControls",{},controls);
+  assert(list.querySelectorAll(".ax-switch").length===1,"нет переключателя или есть дубликат");
+  const toggle=list.querySelector(".ax-switch button"),before=list.classList.contains("ax-fold");
+  toggle.click();
+  assert(list.classList.contains("ax-fold")!==before&&list.querySelector("[data-control=tokens]"),"переключатель не работает");
 });
 
 await check("слой рисует пустой мир", async () => {
@@ -384,7 +397,8 @@ await check("скрытый слой сохраняется в настройк�
   await api().backend.toggleLayer("terrain");
 });
 
-await check("игрок: правка уходит в черновик, заявка в флаги", async () => {
+await check("игрок: правка и заявка в закрытом журнале", async () => {
+  await prepareMail();
   game.user = p1;
   const s = api().studio;
   s.setTool("zone", { toggle: false });
@@ -395,12 +409,12 @@ await check("игрок: правка уходит в черновик, заяв
   await s.attach();
   await F.settle();
   assert(api().getAtlas(scene).pages.size === 3, "игрок записал прямо в атлас");
-  const drafts = p1.getFlag("artarius", `drafts.${scene.id}`);
+  const drafts = mailbox(p1).getFlag("artarius", `drafts.${scene.id}`);
   assert(drafts?.length === 1, `черновик ${JSON.stringify(drafts)}`);
   s.claimForm.title = "Огонь берёт долину";
   await s.submit();
   await F.settle();
-  const claims = p1.getFlag("artarius", "claims");
+  const claims = mailbox(p1).getFlag("artarius", "claims");
   assert(claims?.length === 1 && claims[0].status === "pending", "заявка не подана");
   const notice = F.created.messages.at(-1);
   assert(notice?.flags?.artarius?.claimNotice, "нет сообщения о заявке");
@@ -409,16 +423,40 @@ await check("игрок: правка уходит в черновик, заяв
   game.user = gm;
 });
 
+await check("Заявки • личная очередь, изменение после открытия и повторная проверка",async()=>{
+  const { getClaims }=await import("../../scripts/data/store.mjs");
+  const { reviseClaim, applyClaims }=await import("../../scripts/review/claims.mjs");
+  const {studio:s,backend:b}=api();
+  const entry=b.claims().find(e=>e.user.id===p1.id);
+  const c=entry.claim;
+  s.openQueue();await F.settle();await tick();
+  assert(document.querySelector('[data-claim-row="'+c.id+'"]'),"нет открытой заявки");
+  try{
+    game.user=game.users.get("p2");b.emit();await F.settle();await tick();
+    assert(!mailbox(p1)&&!getClaims(p1).length&&!b.claims().length,"утечка в очередь второго игрока");
+    assert(!document.body.textContent.includes(c.title),"виден чужой черновик");
+    game.user=p1;b.emit();await F.settle();
+    await reviseClaim(c,c.title,"Оставить переправу");await F.settle();
+  }finally{game.user=gm;b.emit();await F.settle();await tick()}
+  let blocked=false;
+  try{await applyClaims([entry])}catch(e){blocked=e.message.includes("изменились")}
+  assert(blocked&&api().getAtlas(scene).pages.size===3,"принята устаревшая заявка");
+  const ack=document.querySelector('[data-action="reviewRevision"][data-id="'+c.id+'"]');
+  assert(ack&&document.querySelector('[data-action="apply"][data-id="'+c.id+'"]').disabled,"нет защиты на кнопке");
+  ack.click();await F.settle();await tick();
+  assert(!document.querySelector('[data-action="reviewRevision"]'),"не снята блокировка");
+});
+
 await check("мастер принимает заявку", async () => {
   const s = api().studio;
   // С 0.9.1 изменения карты в чате выключены по умолчанию.
   assert(game.settings.get("artarius", "chatChanges") === false, "сообщения об изменениях включены по умолчанию");
   await game.settings.set("artarius", "chatChanges", true);
-  const id = p1.getFlag("artarius", "claims")[0].id;
+  const id = mailbox(p1).getFlag("artarius", "claims")[0].id;
   await s.applyClaims([id]);
   await F.settle();
   assert(api().getAtlas(scene).pages.size === 4, "заявка не применена");
-  assert(p1.getFlag("artarius", "claims")[0].status === "applied", "статус не applied");
+  assert(mailbox(p1).getFlag("artarius", "claims")[0].status === "applied", "статус не applied");
   const msg = F.created.messages.at(-1);
   assert(msg && !msg.whisper?.length && msg.getFlag("artarius", "mapChange")?.id, "утверждённый объект не попал в чат");
   assert(!JSON.stringify(msg._source).includes("Огонь берёт долину"), "в публичной истории оказалось название заявки");
@@ -880,6 +918,9 @@ if ( location.search.includes("shot") ) {
       s.changed("overlay");
     }
     await new Promise(r => setTimeout(r, 1500));
+    if(location.search.includes("glass-card")){
+      document.querySelector(".ax-crest")?.click();await tick();
+    }
   } else {
     // Окно метки с открытым выбором значка поверх карты.
     api().studio.setTool("mark", { toggle: false });
@@ -956,4 +997,67 @@ if (!location.search.includes("shot")) {
   const { editors } = await import("./editors.mjs");
   await editors({ api, F, check, assert, scene, gm, p1, win, tick, layer });
 }
+await check("Витрувий: оба листа, смена темы, подсказки, повторная отрисовка и старое окно", () => {
+  const system = game.system, config = CONFIG.VITRUVIUM;
+  const root = document.createElement("form");
+  const actor = { type: "character" };
+  const render = () => Hooks.callAll("renderApplicationV2", { actor, element: root }, root);
+  const hints = lang.VMAP.CharacterHint;
+  const keys = ["physique", "movement", "attention", "thinking", "influence", "will"];
+  const card = key => `<div class="v-char" data-characteristic="${key}"><button type="button" class="v-char-roll"></button></div>
+    <button class="v-brief-card" data-characteristic="${key}" disabled></button>`;
+  root.className = "application vitruvium vitruvium-sheet actor";
+  root.innerHTML = keys.map(card).join("") + '<span class="v-radar-axis" data-tooltip="VITRUVIUM.Char.thinking"></span>';
+  root.insertAdjacentHTML("afterbegin", '<header class="window-header"></header><header class="v-header"></header>');
+  document.body.append(root);
+  try {
+    CONFIG.VITRUVIUM = { themes: { artarius: {} } };
+    game.system = { id: "other" };
+    render();
+    assert(!root.classList.contains("artarius-actor"), "чужая система");
+    game.system.id = "vitruvium";
+    actor.type = "npc";
+    render();
+    assert(!root.classList.contains("artarius-actor"), "лист NPC");
+    actor.type = "character";
+    const button = root.querySelector("button");
+    let clicks = 0;
+    button.onclick = () => clicks++;
+    render();
+    render();
+    button.click();
+    assert(clicks === 1 && button === root.querySelector("button"), "заменён обработчик");
+    for (const key of keys) {
+      const pair = root.querySelectorAll(`[data-characteristic="${key}"] button, button[data-characteristic="${key}"]`);
+      assert(pair.length === 2 && [...pair].every(b => b.dataset.tooltip === hints[key]), key);
+      assert(pair[1].disabled, "изменены права на бросок");
+    }
+    const hint = "Память, интеллект, логика и воображение";
+    assert(root.querySelector(".v-radar-axis").dataset.tooltip === "VITRUVIUM.Char.thinking — " + hint, "ось");
+    const styled = () => getComputedStyle(root.querySelector(".v-char")).backgroundImage !== "none";
+    assert(!styled(), "оформление при стандартной теме");
+    document.body.classList.add("vitruvium-theme-artarius");
+    assert(styled(), "тема Артария");
+    const header = root.querySelector(".window-header");
+    assert(getComputedStyle(header).backgroundImage.includes("actor-header.svg"), "витраж шапки");
+    const sun = getComputedStyle(header, "::before");
+    assert(sun.backgroundImage.includes("actor-sun.svg") && sun.width === sun.height, "круглый знак");
+    assert((sun.animationName === "none") === matchMedia("(prefers-reduced-motion: reduce)").matches, "вращение");
+    assert(!getComputedStyle(root.querySelector(".v-header")).backgroundImage.includes("url("), "второй витраж у портрета");
+    document.body.classList.remove("vitruvium-theme-artarius");
+    assert(!styled(), "тема не сброшена");
+    assert(!getComputedStyle(header).backgroundImage.includes("actor-header.svg"), "витраж остался в обычной теме");
+    CONFIG.VITRUVIUM = {};
+    root.className = "application vitruvium vitruvium-stats";
+    root.innerHTML = '<button class="v-brief-card" data-characteristic="thinking"></button>';
+    render();
+    assert(root.classList.contains("artarius-legacy") && root.firstChild.dataset.tooltip === hint, "краткий 0.2.5");
+  } finally {
+    root.remove();
+    document.body.classList.remove("vitruvium-theme-artarius");
+    game.system = system;
+    CONFIG.VITRUVIUM = config;
+  }
+});
+
 window.__done = true;

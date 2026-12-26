@@ -7,10 +7,8 @@ import { randomId } from "../review/ops.mjs";
 import { intervene, applyClaims } from "../review/claims.mjs";
 import { flushDirect } from "../review/chat.mjs";
 
-// Existing announcements store a numeric kind. Keep their order.
-const kinds=["Вмешательство","Проект","Призыв","Переговоры"];
-const paths=["M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1Z","M4 20L14 10M6 4Q15 1 21 12L17 16Q15 9 6 4ZM5 15L9 19","M4 21V3M4 4L20 3 16 8 20 13 4 14","M2 3H17V13H9L5 17V13H2ZM18 8H22V19H19V22L15 19H10V15"];
-const glyph=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="${paths[k]||paths[0]}"/></svg>`;
+import { exploration } from "./exploration.mjs";
+// Old user signals remain intact for rollback. They are never presented as current activity.
 const btn=(a,t,c="")=>`<button type="button" class="${c}" data-life="${esc(a)}">${esc(t)}</button>`;
 const warn=err=>ui.notifications.warn(err?.message||String(err));
 const data=(user,atlas,key)=>user?.getFlag("artarius",key+"."+atlas.id)??[];
@@ -23,13 +21,6 @@ const lookup=(s,id)=>s.states.get(id);
 const sameCell=(a,b)=>isCell(a)&&isCell(b)&&cellKey(a)===cellKey(b);
 const placeLabel=cell=>isCell(cell)?" · гекс "+cell.join(":"):"";
 const here=(a,id,cell,grid)=>activityCell(pageToState(a.pages.get(id)),cell,grid);
-const acts=(u,a)=>data(u,a,"signals").filter(x=>x&&(!x.cell||isCell(x.cell))&&Number.isInteger(x.kind)&&kinds[x.kind]&&typeof x.text==="string");
-export function signalsFor(app){
-  const a=app.backend.atlas,s=app.studio;
-  if(!a)return [];
-  const types=s.layerTypes,n=rounds(a),readIds=read(a,"read");
-  return [...game.users].flatMap(u=>acts(u,a).filter(x=>lookup(s,x.id)&&current(a,x.id,types)&&(!x.end||x.end>=n)).map(x=>({...x,user:u.id,by:u.name,fresh:!readIds.includes(x.key)&&u.id!==game.user.id})));
-}
 function popup(app,title,body,act,extra=""){
   const d=document.createElement("dialog"),user=game.user.id,atlas=app.backend.atlas;
   d.className="art-life "+extra;
@@ -52,17 +43,12 @@ export function activity(app,id,origin=null){
   const listed=current(a,id),fav=read(a,"favorites");
   const spatial=["line","area"].includes(st.system.kind);
   const cell=listed?here(a,id,origin,s.grid):null;
-  const anchor=spatial&&isCell(origin)?origin:null;
-  const all=signalsFor(app).filter(x=>x.id===id&&(!anchor||!x.cell||sameCell(anchor,x.cell)));
-  if(all.some(x=>x.fresh))store(a,"read",[...new Set([...read(a,"read"),...all.map(x=>x.key)])].slice(-1500));
-  const own=all.find(x=>x.user===game.user.id&&sameCell(x.cell,origin))??all.find(x=>x.user===game.user.id&&!x.cell);
   const things=listed?events(a).filter(x=>x.id===id):[];
   const stories=listed?[...game.users].flatMap(u=>data(u,a,"witnesses").filter(y=>y.id===id).map(y=>({...y,by:u.name}))):[];
   const actors=app.backend.actors();
   const body=`<div class="al-row">${btn("page","Страница объекта")}${btn("star",fav.includes(id)?"★ В моих местах":"☆ В мои места")}</div>
-    ${all.map(x=>`<section><b>${glyph(x.kind)} ${kinds[x.kind]} · ${esc(x.by)}${placeLabel(x.cell)}</b><p>${esc(x.text)}</p><small>${x.end?"Осталось раундов · "+(x.end-rounds(a)+1):"Без срока"} · Обсудите в чате</small></section>`).join("")}
     <div class="al-chips">${app.statusChips(st,{limit:12,nested:true})}</div>
-    ${listed?`<div class="al-row">${!spatial||cell?btn("post",own?"Изменить намерение":"Объявить намерение","al-main"):"<small>Выбери гекс этого объекта в «Осмотре», чтобы объявить намерение.</small>"}${own?btn("end","Завершить намерение"):""}${game.user.isGM?"":btn("act","Подать заявку мастеру")}</div>`:"<p>Для непубличного объекта доступны только личные отметки.</p>"}
+    ${listed&&!game.user.isGM?btn("act","Подать заявку мастеру","al-main"):""}
     ${things.length?`<h3>Хроника объекта</h3>${things.map(x=>{
       const actor=actors.find(p=>p.id===x.actor),loc=p=>x.kind==="area"?p:s.grid.cellAt({x:p[0],y:p[1]});
       return `<section><small>Раунд ${x.round} · ${new Date(x.date).toLocaleDateString("ru")} ${actor?btn("trace:"+actor.id,actor.name):""}</small><p>${esc(x.what)}</p>
@@ -84,23 +70,16 @@ export function activity(app,id,origin=null){
     if(action==="from"||action==="to"){
       const x=things.find(x=>x.key===key),p=x[action];d.close();return app.backend.panTo(x.kind==="area"?s.grid.center(p):{x:p[0],y:p[1]});
     }
-    const mine=()=>acts(game.user,a).filter(v=>(v.id!==id||v.key!==own?.key)&&(!v.end||v.end>=rounds(a)));
-    if(action==="end"){await put(a,"signals",mine());d.close();return}
-    const post=action==="post",claim=action==="act",ids=ownedActorIds(game.user);
+    if(!["act","story"].includes(action))return;
+    const claim=action==="act",ids=ownedActorIds(game.user);
     const location=cell?{cell}:{};
-    const fields=post?`<div class="al-row"><select name="kind">${kinds.map((k,i)=>`<option value="${i}" ${i===(own?.kind??3)?"selected":""}>${k}</option>`).join("")}</select><label>На сколько раундов <input name="time" type="number" min="0" max="999" value="${own?.end?Number(own.end)-rounds(a)+1:0}"></label></div><small>0 — без срока. Намерение увидят все игроки.</small>`:
-      claim?`<label>Демиург<select name="actor"><option value="">Без привязки</option>${actors.filter(x=>ids.includes(x.id)).map(x=>`<option value="${esc(x.id)}" ${x.id===game.user.character?.id||ids.length===1?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`:"<small>Публичная запись. Подтверждённый итог сохранится отдельно.</small>";
+    const fields=claim?`<label>Демиург<select name="actor"><option value="">Без привязки</option>${actors.filter(x=>ids.includes(x.id)).map(x=>`<option value="${esc(x.id)}" ${x.id===game.user.character?.id||ids.length===1?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`:"<small>Публичная запись. Подтверждённый итог сохранится отдельно.</small>";
     d.close();
-    popup(app,(claim?"Заявка · "+st.name:post?"Намерение · "+st.name:"Свидетельство")+placeLabel(cell),fields+`<textarea maxlength="${post?180:1800}" placeholder="${claim?"Чего ты хочешь добиться?":post?"Например, приглашаю богов обсудить переправу":"Как ты это запомнил?"}">${esc(post?own?.text:"")}</textarea>${btn("ok",claim?"Подать заявку":"Опубликовать","al-main")}`,async(_,form)=>{
+    popup(app,(claim?"Заявка · ":"Свидетельство · ")+st.name+placeLabel(cell),fields+`<textarea maxlength="1800" placeholder="${claim?"Чего ты хочешь добиться?":"Как ты это запомнил?"}"></textarea>${btn("ok",claim?"Подать заявку":"Опубликовать","al-main")}`,async(_,form)=>{
       const val=k=>form.querySelector(k).value,text=val("textarea").trim();
       if(!text||!current(a,id))throw Error("Нужен текст и доступный объект");
-      if((post&&spatial&&!cell)||(cell&&!here(a,id,cell,s.grid)))throw Error("Этот гекс больше не относится к объекту. Выбери другой гекс.");
-      if(post){
-        const n=Math.max(0,Math.min(999,Math.floor(+val("input"))));
-        const existing=acts(game.user,a).find(x=>x.id===id&&(!x.end||x.end>=rounds(a))&&(!x.cell||sameCell(x.cell,cell)));
-        if(existing?.key!==own?.key)throw Error("Намерение уже изменилось. Открой его заново.");
-        await put(a,"signals",[...mine(),{id,key:randomId(),...location,kind:+val("select"),text,end:n?rounds(a)+n-1:0}]);
-      }else if(claim)await intervene(canvas.scene,st,text,val("select"),cell);
+      if((cell&&!here(a,id,cell,s.grid)))throw Error("Этот гекс больше не относится к объекту. Выбери другой гекс.");
+      if(claim)await intervene(canvas.scene,st,text,val("select"),cell);
       else await put(a,"witnesses",[...data(game.user,a,"witnesses"),{id,event:key,text,...location}]);
       form.close();if(claim)ui.notifications.info("Заявка передана мастеру");else activity(app,id,cell);
     });
@@ -130,7 +109,7 @@ export function resolveIntervention(app,claimId){
         if(!state)throw Error("Уже назначено или предмет недоступен");
         ops.push({id,action:"update",baseRev:revOf(a,id),state});
       }
-      await applyClaims([{...entry,claim:{...claim,ops},resolution}]);
+      await applyClaims([{...entry,original:claim,claim:{...claim,ops},resolution}]);
       d.close();s.changed("ui");
     });
 }
@@ -155,74 +134,7 @@ export function addTrace(app,sheet,html){
   const el=document.createElement("button");el.type="button";el.className="al-trace";el.textContent="След в мире";el.onclick=()=>trace(app,actor.id);target.append(el);
 }
 
-function overview(app,favorites=false,keys=null){
-  const a=app.backend.atlas,s=app.studio,all=signalsFor(app);
-  const items=(favorites?read(a,"favorites").map(id=>({id})):all.filter(x=>!keys||keys.includes(x.key))).filter(x=>s.states.has(x.id));
-  const body=items.map((x,i)=>btn("see:"+i,(x.fresh?"● ":"")+s.states.get(x.id).name+placeLabel(x.cell)+(favorites?"":" · "+x.by+" · "+x.text))).join("");
-  popup(app,favorites?"Мои места":"Намерения богов · раунд "+rounds(a),`<div class="al-row">${btn("switch",favorites?"Все намерения":"★ Мои места")}${btn("time","Раунды")}</div>${body||"<p>Выбери гекс и открой страницу объекта → «Намерения и хроника». Здесь можно объявить о переговорах или проекте.</p>"}`,(cmd,d)=>{
-    d.close();
-    if(cmd==="switch")return overview(app,!favorites);
-    if(cmd==="time")return time(app);
-    const {id,cell}=items[Number(cmd.slice(4))];
-    if(!favorites&&!current(a,id))return;
-    if(isCell(cell))s.goTo(cell.join(":"));else s.panTo(id);
-    activity(app,id,cell);
-  });
-}
-
-export function mountLife(app){
-  const s=app.studio,root=document.createElement("div");root.className="al-overlay";document.body.append(root);
-  let frame=0,all=[],groups=[],invalidate=true;
-  const place=()=>{
-    frame=0;if(!canvas?.ready||app.hidden||!app.backend.atlas||s.tool!=="select"){invalidate=true;root.replaceChildren();return}
-    if(invalidate){
-      all=signalsFor(app).map(x=>{
-        const st=s.states.get(x.id);
-        // Only old announcements and mobile markers follow the object's default point.
-        const anchor=x.cell?here(app.backend.atlas,x.id,x.cell,s.grid):null;
-        const pos=x.cell?(anchor?s.grid.center(anchor):null):s.pointOf(st);
-        return {...x,pos};
-      });
-      invalidate=false;
-    }
-    const groupsNow=[];
-    for(const x of all){
-      const {pos}=x;
-      if(!pos)continue;
-      const p=app.project(pos);
-      if(!Number.isFinite(p.x+p.y)||p.x<0||p.y<0||p.x>innerWidth||p.y>innerHeight)continue;
-      const distance=app.backend.grid.radius*(canvas.stage?.scale?.x??1);
-      const near=groupsNow.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<(distance<16?110:Math.min(46,distance*1.5)));
-      if(near)near.list.push(x);else groupsNow.push({...p,list:[x]});
-    }
-    groups=groupsNow;
-    const unread=all.filter(x=>x.fresh).length;
-    const html=btn("all","✧  Намерения богов"+(unread?"  ·  "+unread:""),"al-all")+groups.map(({x,y,list},i)=>{
-      const first=list[0],n=list.filter(x=>x.fresh).length;
-      const offset=first.cell?[0,0]:[14,-32];
-      return `<button type="button" class="al-gem al-k${first.kind}" data-life="${i}" style="left:${x+offset[0]}px;top:${y+offset[1]}px" title="${esc(list.map(o=>kinds[o.kind]+placeLabel(o.cell)+" · "+o.by+" · "+o.text).join("\n"))}">${glyph(first.kind)}${list.length>1?"<b>"+list.length+"</b>":""}${n?"<i></i>":""}</button>`;
-    }).join("");
-    if(root._html!==html||!root.childElementCount){root.innerHTML=html;root._html=html}
-  };
-  const refresh=(data=true)=>{invalidate||=data;if(!frame)frame=requestAnimationFrame(place)};
-  root.onclick=ev=>{
-    const cmd=ev.target.closest("[data-life]")?.dataset.life;
-    if(cmd==="all")return overview(app);
-    const list=groups[+cmd]?.list;
-    if(!list?.length)return;
-    const first=list[0];
-    if(list.every(x=>x.id===first.id&&(!x.cell&&!first.cell||sameCell(x.cell,first.cell))))activity(app,first.id,first.cell);
-    else overview(app,false,list.map(x=>x.key));
-  };
-  s.subscribe(what=>{if(what==="data"||what==="ui")refresh(what==="data")});
-  window.addEventListener("resize",()=>refresh(false));refresh();
-  return {refresh,hud:sum=>{
-    const ids=new Set([...sum.zones,...sum.lines,...sum.marks].map(o=>o.id));
-    const selected=new Set(s.inspectCells().map(cellKey));
-    return signalsFor(app).filter(x=>ids.has(x.id)&&(!x.cell||isCell(x.cell)&&selected.has(cellKey(x.cell)))).map(x=>`<button type="button" class="al-hud" data-life-id="${esc(x.id)}" data-life-cell="${cellKey(x.cell??sum.cell)}">${glyph(x.kind)} ${esc(x.text)} · ${esc(x.by)}${x.end?" · "+(x.end-rounds(app.backend.atlas)+1)+" р.":""}</button>`).join("");
-  }};
-}
-
+export function mountLife(app){return exploration(app,popup,time)}
 
 function time(app){
   const a=app.backend.atlas,s=app.studio,old=chapters(a),scene=canvas.scene;

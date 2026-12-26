@@ -32,6 +32,27 @@ export function eventOf(before,after,types,cell=null){
   if(JSON.stringify(was)!==JSON.stringify(is))what.push((was.join(", ")||"—")+" → "+(is.join(", ")||"—"));
   return what.length?{id:after.id,kind,...(isCell(cell)?{cell:[...cell]}:{from:from??null,to:to??null}),what:what.join(" · "),created:!before}:null;
 }
+// The activity trace is deliberately narrower than the history. Never copy
+// arbitrary descriptions, links, art paths, private flags or draft text here.
+export function historyOf(before,after,types,cell) {
+  if (!after) return publicFeature(before,types)
+    ? {id:before.id,kind:before.system.kind,what:"Удаление",deleted:true,name:before.name} : null;
+  if (!publicFeature(after,types) || (before && !publicFeature(before,types))) return null;
+  const play=eventOf(before,after,types,cell);
+  if (!before) return {...play,impact:true};
+  const what=play?[play.what]:[];
+  const diff=k=>JSON.stringify(before.system[k])!==JSON.stringify(after.system[k]);
+  if(before.name!==after.name)what.push("Название · "+before.name+" → "+after.name);
+  if(before.text!==after.text)what.push("Изменено описание");
+  if(diff("typeId"))what.push("Изменён тип");
+  if(diff("layerId"))what.push("Изменён слой");
+  if(diff("links"))what.push("Изменены связи");
+  if(diff("demiurges")||diff("demiurge"))what.push("Изменены демиурги");
+  if(!play&&(diff("statuses")||diff("aspects")))what.push("Изменены статусы или аспекты");
+  if(!what.length && !["style","sort","blend","ext","geometry"].some(diff))return null;
+  return {id:after.id,kind:after.system.kind,...play,impact:!!play,visual:!what.length,
+    what:what.length?what.join(" · "):"Изменено оформление"};
+}
 export function credited(entries,sceneId,id){
   const matches=entries.filter(e=>e.claim.sceneId===sceneId&&e.claim.ops?.some(o=>o.id===id)).sort((a,b)=>a.claim.createdAt-b.claim.createdAt);
   const last=matches.at(-1);
@@ -58,7 +79,7 @@ export function recordEvents(atlas,changes){
   if(!changes.length||!game.user.isGM)return writing;
   return serialize(async()=>{
     const round=rounds(atlas);
-    const add=changes.map(change=>({...change,round,key:randomId(),date:Date.now()}));
+    const add=changes.map(change=>({by:game.user.id,...change,round,key:randomId(),date:Date.now()}));
     await atlas.setFlag("artarius","events",[...pendingEvents(atlas),...add]);
   });
 }
@@ -84,10 +105,13 @@ export function endRound(scene,title){
       flags:{artarius:{historyOf:atlas.id}}
     });
     const types=getTypes(atlas),live=atlasStates(atlas);
-    const items=pendingEvents(atlas).filter(x=>publicFeature(live.get(x.id),types));
+    const pending=pendingEvents(atlas);
+    const deleted=new Map(pending.filter(x=>x.deleted&&!live.has(x.id)).map(x=>[x.id,x.name]));
+    const items=pending.filter(x=>publicFeature(live.get(x.id),types)||deleted.has(x.id))
+      .map(x=>deleted.has(x.id)?{...x,name:deleted.get(x.id),deleted:true}:x);
     const name="Раунд "+n+(title?" · "+title:"");
     const plain=x=>esc(x).replaceAll("@","＠").replaceAll("[[","［［");
-    const text=items.map(x=>"<p><b>"+plain(live.get(x.id).name)+"</b>"+(isCell(x.cell)?" · гекс "+x.cell.join(":"):"")+" · "+plain(x.what)+"</p>").join("");
+    const text=items.map(x=>"<p><b>"+plain(live.get(x.id)?.name??x.name)+"</b>"+(isCell(x.cell)?" · гекс "+x.cell.join(":"):"")+" · "+plain(x.what)+"</p>").join("");
     const page={name,type:"text",text:{content:"<h2>"+plain(name)+"</h2>"+text,format:CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML},
       flags:{artarius:{chapter:n,events:items,frame:snapshot(atlas)}}};
     const old=chapters(atlas).find(p=>p.getFlag("artarius","chapter")===n);

@@ -328,6 +328,7 @@ export default class Studio {
     if (this.listEditor && this.states.has(this.listEditor)) return;
     const cell = this.grid.cellAt(point);
     const inside = this.grid.inBounds(cell);
+    if(!dragStart)this.inspectPoint=inside&&this.tool==="select"?{x:point.x,y:point.y}:null;
     // Осмотр с Shift: протяжка добавляет гексы в осмотр.
     if ( dragStart && shift && this.tool === "select" && inside ) {
       this._drag = { last: cell, erase: false, added: new Map(), inspect: true };
@@ -474,6 +475,7 @@ export default class Studio {
         // Щелчок по метке: гекс в осмотр и сама метка выбрана (корзина и Delete удалят её).
         this.markSel = new Set([d.id]);
         this.inspect(d.from, { toggle: false });
+        if(d.id&&!this.multi)this.onInspectMark?.(d.id,d.from);
         this.changed("overlay");
         return;
       }
@@ -1947,15 +1949,24 @@ export default class Studio {
     return this.backend.claims().filter(e => ids.includes(e.claim.id));
   }
 
+  reviewEntries(ids) {
+    const rows=this._entries(ids);
+    if(rows.length!==ids.length || rows.some(({claim})=>this.reviewVersions?.has(claim.id)&&this.reviewVersions.get(claim.id)!==(claim.revision??0))){
+      this.changed("ui");
+      throw Error("Заявка обновлена. Сверьте изменения и подтвердите просмотр.");
+    }
+    return rows;
+  }
+
   async applyClaims(ids) {
-    await this.backend.applyClaims(this._entries(ids));
+    await this.backend.applyClaims(this.reviewEntries(ids));
     for ( const id of ids ) { this.checkedIds.delete(id); this.previewIds.delete(id); }
     this.changed("ui");
     this.changed("overlay");
   }
 
   async rejectClaims(ids) {
-    const entries = this._entries(ids);
+    const entries = this.reviewEntries(ids);
     if ( !entries.length ) return;
     const comment = await this.backend.promptText?.(this.t("ART.Queue.rejectReason"));
     if ( comment === null ) return;
@@ -1966,7 +1977,7 @@ export default class Studio {
   }
 
   async requestCheck(id) {
-    const [entry] = this._entries([id]);
+    const [entry] = this.reviewEntries([id]);
     if ( entry ) await this.backend.requestCheck(entry);
     this.changed("ui");
   }

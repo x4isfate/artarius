@@ -1,7 +1,10 @@
 import { activity } from "./life.mjs";
 import { esc, icon } from "./dom.mjs";
-import { zoneCells, layerIdOf } from "../data/world.mjs";
-import { articlesOf, articleLinks, compileLinks, contentOf, enrichArticle, readableContent, saveArticle, suggestArticle } from "../data/articles.mjs";
+import { events } from "../data/chronicle.mjs";
+import { canSee } from "../data/access.mjs";
+import { diffOf } from "../review/describe.mjs";
+import { activityCell, zoneCells, layerIdOf } from "../data/world.mjs";
+import { articlesOf, articleLinks, compileLinks, contentOf, enrichArticle, readableContent, saveArticle } from "../data/articles.mjs";
 
 function draggable(dialog, handle) {
   handle.onpointerdown = e => {
@@ -53,7 +56,15 @@ export function openArticle(ui, start, cell = null) {
     if (!st || atlas !== b.atlas) return dialog.close();
     dialog.dataset.id = id;
     const seq = ++revision, sys = st.system, data = articlesOf(atlas);
-    const page = data.get(id), canWrite = b.isGM || !!page?.isOwner;
+    const page = data.get(id), canWrite = b.isGM;
+    const origin=id===start?cell:null;
+    const pin=b.isGM && sys.kind!=="object" && activityCell(st,origin,s.grid);
+    const recent=ui.life?events(atlas).filter(e=>e.id===id).slice(0,3):[];
+    const tools=mode==="view"&&ui.life;
+    const glyph=(key,label,g)=>`<button type="button" class="art-btn" title="${label}" aria-label="${label}" data-cmd="${key}">${icon(g)}</button>`;
+    const pending=tools&&!b.isGM&&[...b.draftOps(),...b.myClaims().filter(c=>c.sceneId===b.sceneId&&["pending","check","rolled"].includes(c.status)).flatMap(c=>c.ops)].find(o=>o.id===id);
+    const base=pending&&b.atlasStates().get(id);
+    const compare=base && canSee(base,b.userId,false,b.myActorIds(),s.layerTypes) ? diffOf(pending,new Map([[id,base]]),ui._describeCtx()) : [];
     const text = readableContent(page);
     const out = new Map((sys.links ?? []).map(l => [l.target, l.role]));
     const incoming = new Set();
@@ -73,26 +84,39 @@ export function openArticle(ui, start, cell = null) {
     const ready = !!atlas?.pages?.get(id);
     const article = edit ? `<div class="art-page-editor"></div>
       <input type="search" class="art-link-search" placeholder="${esc(t("search"))}"><div class="art-link-options"></div>`
-      : suggest ? `<label>${esc(t("proposal"))}<textarea rows="7" class="art-proposal"></textarea></label>` : '<div class="art-article-text"></div>';
+      : suggest ? `<label>${esc(t("proposal"))}<textarea rows="7" class="art-proposal">${esc(ui.objectText(st))}</textarea></label>` : '<div class="art-article-text"></div>';
     const actions = mode !== "view"
       ? button("cancel", t("cancel")) + button("save", suggest ? t("send") : ui.t("ART.Save"), "check", true)
-      : (page?.parent.sheet ? button("native", t("native"), "book-open") : "")
+      : (canWrite && page?.parent.sheet ? button("native", t("native"), "book-open") : "")
         + (page && b.isGM && globalThis.foundry?.applications.apps.DocumentOwnershipConfig ? button("access", t("access"), "users") : "")
-        + (ready ? button(canWrite ? "edit" : "suggest", canWrite ? t("edit") : t("propose"), "pen", true) : esc(t("draft")));
+        + (!ready ? esc(t("draft")) : tools ? "" : button(canWrite?"edit":"suggest",canWrite?t("edit"):t("propose"),"pen"));
     const lead = ui.objectText(st);
     const summary = edit && b.isGM ? `<label>${esc(ui.t("VMAP.Feature.name"))}<input class="art-page-name" value="${esc(st.name)}"></label>
       <label>${esc(ui.t("ART.Obj.details"))}<textarea class="art-page-desc" rows="2" ${/<[^>]*>/.test(st.text) ? "readonly" : ""}>${esc(lead)}</textarea></label>`
       : `<h2>${esc(st.name)}</h2><p class="art-page-lead">${esc(lead)}</p>`;
     dialog.innerHTML = `<header>${history.length && mode === "view" ? button("back", t("back"), "arrow-left") : ""}
-        <strong>${esc(t("title"))}</strong><button type="button" class="art-icon-btn" data-cmd="close" aria-label="${esc(ui.t("ART.Close"))}">${icon("xmark")}</button></header>
+        ${tools?`<button type="button" data-cmd="star" class="art-btn ax-star" title="Избранное" aria-pressed="${ui.life.favorites().has(id)}">${ui.life.favorites().has(id)?"★":"☆"}</button>`:""}<strong>${esc(t("title"))}</strong>
+        ${tools?glyph("gear","Оформление объекта","gear")+(ready?glyph(canWrite?"edit":"suggest",canWrite?"Редактировать статью":"Предложить описание","feather-pointed"):""):""}<button type="button" class="art-icon-btn" data-cmd="close" aria-label="${esc(ui.t("ART.Close"))}">${icon("xmark")}</button></header>
       <div class="art-page-body"><article><div class="art-page-type">${ui.uFeatureIcon(st)} ${facts.map(esc).join(" · ")}</div>
         ${summary}${article}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
-      <aside>${ready&&ui.life?'<div class="al-row">'+button("activity","Намерения и хроника")+'</div>':""}${section(ui.t("ART.Obj.levels"), `<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
+      <aside>${ready&&ui.life?'<div class="al-row">'+button("activity","Хроника")+(pin?button("pin","Точка на карте"):"")+'</div>':""}${section(ui.t("ART.Obj.levels"), `${tools?button("add","+ Добавить"):""}<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
         ${section(t("links"), [...out].map(([to, role]) => related(to, role)).join(""))}
+        ${section("Последние изменения",recent.map(e=>`<p>${e.round} · ${esc(e.what)}</p>`).join(""))}
         ${section(t("backlinks"), [...incoming].map(from => related(from)).join(""))}
         ${edit ? `<p>${esc(t("hint"))}</p>` : ""}
         ${b.isGM && (page || edit) && globalThis.foundry?.applications.apps.DocumentOwnershipConfig ? `<p>${esc(t("private"))}</p>` : ""}
-      </aside></div><footer>${actions}</footer>`;
+      </aside></div><footer>${actions}${compare.length?`<label class="ax-compare">Моя заявка<input type="range" min="0" max="100" value="0" aria-label="Сравнить с текущим миром">Текущий мир</label>`:""}</footer>`;
+    if(compare.length){
+      const range=find(".ax-compare input");
+      const pane=document.createElement("section");
+      find("article").prepend(pane);
+      pane.innerHTML=compare.map(r=>`<div><b>${esc(r.label)}</b><div style="position:relative;display:grid"><span style="grid-area:1/1">${esc(r.before)||"—"}</span><span class="ax-diff" style="grid-area:1/1;background-color:#38261c">${esc(r.after)||"—"}</span></div></div>`).join("");
+      range.oninput=()=>{for(const el of pane.querySelectorAll(".ax-diff")){
+        el.style.clipPath=`inset(0 ${range.value}% 0 0)`;
+        el.previousElementSibling.style.clipPath=`inset(0 0 0 ${100-range.value}%)`;
+      }};
+      range.oninput();
+    }
     draggable(dialog, find("header"));
     ui._bind(find(".art-chiprow"));
     if (mode !== "view") find("aside").inert = true;
@@ -123,8 +147,12 @@ export function openArticle(ui, start, cell = null) {
     if (mode === "suggest") {
       const text = find(".art-proposal").value.trim();
       if (!text) return;
-      await suggestArticle(st, text, t("proposal"));
-      b.notify("info", t("sent"));
+      if(last.st.text!==st.text||last.st.name!==st.name)throw Error(t("stale"));
+      await s.flush();
+      if(!await s._commit([{id,action:"update",state:{...st,text:esc(text)}}]))return;
+      const ops=b.draftOps();
+      if(ops.length===1&&ops[0].id===id)await b.submitDraft({title:"Описание · "+st.name});
+      b.notify("info",ops.some(o=>o.id!==id)?"Сохранено в черновике. Отправьте его из заявок.":"Заявка сохранена");
     } else {
       if (page !== last.page || contentOf(page) !== last.raw || (!b.isGM && !page?.isOwner)) throw Error(t("stale"));
       const raw = find(".art-page-editor").firstElementChild.value;
@@ -136,7 +164,9 @@ export function openArticle(ui, start, cell = null) {
       if (update && (last.st.name !== st.name || last.st.text !== st.text)) throw Error(t("stale"));
       const next = update ? { ...st, name, text:desc === last.lead ? st.text : esc(desc) } : st;
       if ((!page && content.trim() && content !== "<p></p>") || (page && (content !== last.raw || (update && page.name !== name))))
-        await saveArticle(atlas, next, page, content, t("book") + " · " + atlas.name, t("stale"));
+        {
+          await saveArticle(atlas, next, page, content, t("book") + " · " + atlas.name, t("stale"));
+        }
       if (update) {
         await s.flush();
         const current = s.states.get(id);
@@ -166,14 +196,21 @@ export function openArticle(ui, start, cell = null) {
         }
         find(".art-link-options").replaceChildren();
         find(".art-link-search").value = "";
-      } else if (mode === "view") { history.push(id); id = target; render(); }
+      } else if (mode === "view") { history.push(id); id = target; render(); ui.life?.markRead(id); }
       return;
     }
     try {
       switch (el.dataset.cmd) {
+        case "star": ui.life.star(id);render();break;
+        case "pin": ui.life.pins(last.st,id===start?cell:null);break;
+        case "gear": {
+          const pos=s.pointOf(last.st);
+          dialog.close();s.openMarkCard(id,id===start&&cell?cell:s.grid.cellAt(pos));s.editItem(id);break;
+        }
+        case "add": ui.life.addStatus(id);break;
         case "activity": activity(ui,id,id===start?cell:null);break;
         case "close": if (leave()) dialog.close(); break;
-        case "back": id = history.pop(); render(); break;
+        case "back": id = history.pop(); render(); ui.life?.markRead(id); break;
         case "native": await last.page.parent.sheet.render({force:true, pageId:last.page.id}); break;
         case "access": await new foundry.applications.apps.DocumentOwnershipConfig({document:last.page}).render({force:true}); break;
         case "cancel": mode = "view"; render(); break;
@@ -194,4 +231,5 @@ export function openArticle(ui, start, cell = null) {
   document.body.append(dialog);
   render();
   dialog.show();
+  ui.life?.markRead(id);
 }

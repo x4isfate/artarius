@@ -1,5 +1,6 @@
 import { LIBRARY_FOLDERS, LIBRARY_TYPES, libraryPlan } from "./library.mjs";
 import { ZONE_LAYERS, ZONE_TYPES } from "./zone-library.mjs";
+import { personal as privateValue, writePersonal } from "../review/mailbox.mjs";
 import { MODULE_ID, FEATURE_TYPE, STARTER_TYPES, STARTER_LAYERS, CLAIM_STATUS } from "../constants.mjs";
 
 const OPEN_STATUSES = [CLAIM_STATUS.pending, CLAIM_STATUS.check, CLAIM_STATUS.rolled];
@@ -13,9 +14,8 @@ export const ATLAS_VERSION = 4;
 /**
  * Где лежат данные карты.
  * - Атлас: журнал на сцену. Страницы журнала — элементы карты, флаги — типы и слои.
- * - Черновик игрока: флаг его документа User, по сцене: drafts.<sceneId> = [Op].
- * - Заявки игрока: флаг его документа User: claims = [Claim].
- * Игрок пишет только в свой User, атлас меняет только мастер.
+ * - Черновики, заявки и личные типы — отдельный журнал с доступом автора и мастера.
+ * Мастер применяет подтверждённые операции к атласу.
  */
 
 /* ---------------------------------------------------------------- */
@@ -105,7 +105,7 @@ export const getAtlasTypes = atlas => foundry.utils.deepClone(atlas?.getFlag(MOD
 
 /** Личные типы пользователей: их игроки создают сами, пока мастер не перенёс их в атлас. */
 export function personalTypes() {
-  return (game.users?.contents ?? []).map(u => ({ userId: u.id, types: u.getFlag(MODULE_ID, "types") ?? [] }))
+  return (game.users?.contents ?? []).map(u => ({ userId: u.id, types: privateValue(u, "types") ?? [] }))
     .filter(p => p.types.length);
 }
 
@@ -140,10 +140,10 @@ export async function saveType(type, scene = canvas?.scene) {
     if ( n >= 0 ) types[n] = clean; else types.push(clean);
     return setTypes(atlas, types);
   }
-  const mine = foundry.utils.deepClone(game.user.getFlag(MODULE_ID, "types") ?? []);
+  const mine = foundry.utils.deepClone(privateValue(game.user, "types") ?? []);
   const n = mine.findIndex(t => t.id === clean.id);
   if ( n >= 0 ) mine[n] = clean; else mine.push(clean);
-  return game.user.update({ [`flags.${MODULE_ID}.types`]: mine });
+  return writePersonal(game.user, { [`flags.${MODULE_ID}.types`]: mine });
 }
 
 /** Записать сразу несколько типов (1.2). Мастер — одним обновлением атласа, игрок — свои личные. */
@@ -170,8 +170,8 @@ export async function deleteType(id, scene = canvas?.scene) {
     if ( atlas ) await setTypes(atlas, getAtlasTypes(atlas).filter(t => t.id !== id));
     return;
   }
-  const mine = (game.user.getFlag(MODULE_ID, "types") ?? []).filter(t => t.id !== id);
-  return game.user.update({ [`flags.${MODULE_ID}.types`]: mine });
+  const mine = (privateValue(game.user, "types") ?? []).filter(t => t.id !== id);
+  return writePersonal(game.user, { [`flags.${MODULE_ID}.types`]: mine });
 }
 
 /** Итоговый вид элемента (см. canvas/style.mjs). */
@@ -183,19 +183,38 @@ export const resolveStyle = resolveStyleOf;
 
 /** Черновик пользователя по сцене как объект id → Op. */
 export function getDraft(user = game.user, sceneId = canvas?.scene?.id) {
-  const list = user.getFlag(MODULE_ID, `drafts.${sceneId}`) ?? [];
+  const list = privateValue(user, `drafts.${sceneId}`) ?? [];
   return Object.fromEntries(list.map(op => [op.id, op]));
 }
 
 export async function setDraft(draft, user = game.user, sceneId = canvas?.scene?.id) {
-  return user.update({ [`flags.${MODULE_ID}.drafts.${sceneId}`]: draftOps(draft) });
+  const claims = getClaims(user);
+  const touched = new Set();
+  for (const op of draftOps(draft)) {
+    const claim = claims.find(c => c.sceneId === sceneId && OPEN_STATUSES.includes(c.status) &&
+      !c.objectId && c.ops.some(o => o.id === op.id));
+    if (!claim) continue;
+    const merged = addToDraft(Object.fromEntries(claim.ops.map(o => [o.id,o])), op);
+    claim.ops = draftOps(merged);
+    touched.add(op.id);
+    revise(claim);
+  }
+  return writePersonal(user, {
+    [`flags.${MODULE_ID}.drafts.${sceneId}`]: draftOps(draft).filter(op=>!touched.has(op.id)),
+    ...(touched.size ? {[`flags.${MODULE_ID}.claims`]:claims.filter(c=>c.objectId || c.ops?.length || c.article || !OPEN_STATUSES.includes(c.status))} : {})
+  });
+}
+
+export function revise(claim) {
+  Object.assign(claim,{revision:(claim.revision ?? 0)+1, editedAt:Date.now(), status:CLAIM_STATUS.pending});
+  for (const k of ["messageId","difficulty","checkNote","outcome","successes","partial","rollId"]) delete claim[k];
 }
 
 /** Заявки пользователя. */
-export const getClaims = (user = game.user) => foundry.utils.deepClone(user.getFlag(MODULE_ID, "claims") ?? []);
+export const getClaims = (user = game.user) => privateValue(user, "claims") ?? [];
 
 export async function setClaims(claims, user = game.user) {
-  return user.update({ [`flags.${MODULE_ID}.claims`]: claims });
+  return writePersonal(user, { [`flags.${MODULE_ID}.claims`]: claims });
 }
 
 /** Правки открытых заявок пользователя по сцене, в порядке подачи. */

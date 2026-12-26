@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="-48 -48 96 96">
+  <defs>
+    <radialGradient id="core" cx=".35" cy=".28">
+      <stop stop-color="#fffde1"/><stop offset=".52" stop-color="#ffdc70"/><stop offset="1" stop-color="#fa8826"/>
+    </radialGradient>
+    <g id="spoke" stroke="#64202a" stroke-width="1" stroke-linejoin="round">
+      <path fill="#ffbf4e" d="M0-37L7-14L0-8L-7-14Z"/>
+      <path fill="#fff5b0" stroke="none" d="M0-35V-10L-6.2-14Z"/>
+      <path fill="#cd4f22" stroke="none" d="M0-35L6.2-14L2-18Z"/>
+      <path fill="#ec702b" d="M7-12L15-25L14-9L10-6Z"/>
+      <path fill="#ffdc7f" stroke="none" d="M7.6-12L14-23L10-7Z"/>
+    </g>
+    <g id="third"><use href="#spoke"/><use href="#spoke" transform="rotate(60)"/></g>
+  </defs>
+  <circle r="35.5" fill="#7d1727" stroke="#ffcd75"/>
+  <circle r="28" fill="#aa2c26" stroke="#e78b38"/>
+  <use href="#third"/><use href="#third" transform="rotate(120)"/><use href="#third" transform="rotate(240)"/>
+  <circle r="13.5" fill="#77202a" stroke="#ffad41"/>
+  <circle r="10.8" fill="url(#core)" stroke="#ffedad" stroke-width="1.7"/>
+</svg>
