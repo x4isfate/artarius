@@ -309,8 +309,36 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     }
     assert(b.atlas.getFlag("artarius","crest."+area).length===2,"нет двух гербов");
     assert(b.atlas.getFlag("artarius","crest."+river)[0].join()==="2,3","река потеряла точку");
+    const pins=()=>b.atlas.getFlag("artarius","crest."+area).map(c=>c.join()).join("|");
+    const geometry=JSON.stringify(s.states.get(area).system.geometry);
+    const signals=layer.renderer.signals;
+    const send=(type,p)=>{
+      const {x,y}=canvas.stage.toGlobal(new PIXI.Point(p.x,p.y));
+      canvas.app.view.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,pointerId:6}));
+    };
+    const drag=async (from,to,cancel=false)=>{
+      const crest=signals.entries.find(e=>e.kind==="crest"&&e.item.id===area&&s.grid.cellAt(e.item.pos).join()===from.join());
+      assert(crest&&signals.hit(crest)===crest,"не доступен герб "+from);
+      send("pointerdown",crest);
+      send("pointermove",s.grid.center(to));
+      send(cancel?"pointercancel":"pointerup",s.grid.center(to));await settle();
+    };
+    for (const shape of ["circle","square","triangle"]){
+      await show(area,[6,2],"pin");await al("shape-"+shape);await cmd("close");
+      assert(signals.entries.some(e=>e.kind==="crest"&&e.item.id===area&&e.item.shape===shape),"не применена форма "+shape);
+    }
+    await drag([6,2],[5,4]);await drag([6,2],[6,4],true);
+    assert(pins()==="6,2|6,6","изменение вне зоны или после отмены");
+    await drag([6,2],[6,4]);layer.refresh(true);await settle();
+    assert(pins()==="6,4|6,6"&&JSON.stringify(s.states.get(area).system.geometry)===geometry,"перенос изменил зону или соседний герб");
+    const crest=signals.entries.find(e=>e.kind==="crest"&&e.item.id===area);
+    send("pointerdown",crest);send("pointerup",crest);await settle();
+    assert(document.querySelector(".art-read-page[open]")?.dataset.id===area,"герб не открыл страницу");
+    await cmd("close");
     try {
       game.user=p1;b.emit();await settle();
+      await drag([6,4],[6,5]);
+      assert(pins()==="6,4|6,6","игрок передвинул герб мастера");
       await show(river,[2,3]);
       await al("act");document.querySelector(".art-life[open] textarea").value="Обустроить брод";await al("ok");
       assert(b.myClaims().some(c=>c.objectId===river&&c.cell?.join()==="2,3"),"заявка потеряла место");await cmd("close");
@@ -442,8 +470,20 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       assert(st?.system.kind===kind,"не создано "+name);made.push(st);
     }
     s.clearSelection();s.closeHud();await settle();
-    const id=made[0].id,indicator=()=>document.querySelector('.ax-node[data-id="'+id+'"].ax-new');
+    const signals=layer.renderer.signals,board=canvas.app.view;
+    const id=made[0].id,indicator=()=>signals.entries.find(e=>e.item.id===id&&e.kind==="new");
+    const screen=p=>canvas.stage.toGlobal(new PIXI.Point(p.x,p.y));
+    const pointer=(type,p)=>{
+      const {x,y}=screen(p);
+      board.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,pointerId:3}));
+    };
+    assert(!document.querySelector(".ax-node"),"остались плавающие кнопки");
     assert(indicator(),"нет нового объекта");
+    const badge=indicator();
+    assert(badge.node.parent===layer.renderer.markAnchors.get(id)?.node,"уведомление не прикреплено к метке");
+    for(let i=0;i<20;i++)Hooks.callAll("canvasPan",canvas,{scale:canvas.stage.scale.x});
+    await settle();
+    assert(indicator()===badge,"пересборка при панорамировании");
     for(const mode of ["zones","marks","lines","players","layers","select"]){
       await click("layerbar",`[data-mode="${mode}"]`);
       assert(indicator(),"нет уведомлений в режиме "+mode);
@@ -466,14 +506,15 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
         return document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).includes(el);
       };
       dock.style.width="93vw";await tick();await tick();
-      assert(!atPoint(indicator()),"ромб над панелью Foundry");
+      const covered=()=>dock.getBoundingClientRect().left<=screen(indicator()).x && !document.querySelector(".ax-node");
+      assert(covered(),"ромб над панелью Foundry");
       dock.style.width="60px";await tick();await tick();
-      assert(atPoint(indicator()),"ромб не вернулся при сужении");
+      assert(!covered(),"ромб не вернулся при сужении");
       canvas.stage.scale.set(.12);Hooks.callAll("canvasPan",canvas,{scale:.12});await settle();
-      const count=document.querySelector(".ax-count.ax-new");
-      assert(count&&atPoint(count),"не видно счётчика");
+      const count=signals.entries.find(e=>e.item.counter&&e.kind==="new"&&e.x>0&&e.y>0);
+      assert(count&&signals.hit(count)===count,"не видно счётчика");
       canvas.panned=null;
-      count.click();assert(canvas.panned?.scale>.12,"не работает переход по счётчику");
+      pointer("pointerdown",count);pointer("pointerup",count);assert(canvas.panned?.scale>.12,"не работает переход по счётчику");
       document.body.classList.add("crlngn-ui");
       dock.append(tabs,panel);Hooks.callAll("renderSidebar");
       for(const width of ["320px","440px","250px"]){
@@ -507,7 +548,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       assert(indicator(),"прочтение одного пользователя скрыло объект от другого");
       await search();card().close();await settle();
     }finally{game.user=gm;b.emit();await settle()}
-    assert(document.querySelector('.ax-node.ax-changed[data-id="'+id+'"]'),"нет индикатора изменения");
+    assert(signals.entries.some(e=>e.item.id===id&&e.kind==="changed"),"нет индикатора изменения");
     await info([4,3]);
     assert(win("right").querySelector(`[data-id="${id}"] .ax-read-state.ax-changed`),"изменения не показаны в Инфо");
   });

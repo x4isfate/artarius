@@ -665,6 +665,7 @@
       "diamond": "Diamond",
       "hexagon": "Hexagon",
       "shield": "Shield",
+      "triangle": "Triangle",
       "none": "No backing"
     },
     "LineStyle": {

@@ -6,6 +6,7 @@
 import { largestComponent, labelPath, placeLetters, fitFontSize } from "../geometry/label-path.mjs";
 import { GlassSheets, GlassTerrain, markerFrame, zoomLevel } from "./glass.mjs";
 import { shapePoints, markPaint } from "../data/mark-shape.mjs";
+import { MapSignals } from "./map-signals.mjs";
 import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, markLayerOf, zoneCells } from "../data/world.mjs";
 import { COAST_DEFAULTS } from "../constants.mjs";
 import { resolveStyleOf } from "./style.mjs";
@@ -89,6 +90,8 @@ export default class HexRenderer {
     this.gridLines = this.container.addChild(new PIXI.Graphics());
     this.lines = this.container.addChild(new PIXI.Container());
     this.marks = this.container.addChild(new PIXI.Container());
+    this.signals = new MapSignals(this);
+    this.markTiles = new Map();
     this.labels = this.container.addChild(new PIXI.Container());
     // Подписи по видам: порядок как раньше — зоны, линии, метки.
     this.zoneLabels = this.labels.addChild(new PIXI.Container());
@@ -121,6 +124,7 @@ export default class HexRenderer {
   }
 
   destroy() {
+    this.signals.destroy();
     this.container.destroy({ children: true });
     this.sheets.destroy();
     this._zoneCache.clear();
@@ -205,14 +209,15 @@ export default class HexRenderer {
 
   /** Зоны, линии, метки и подписи. Неизменившиеся элементы берутся из кэша. */
   setScale(scale) {
-    if ( !this.glass ) return;
+    if ( !this.glass ) { this.signals.zoom(scale); return; }
     const width = this.grid.radius * Math.sqrt(3) * scale;
     const level = zoomLevel(width, this.detail);
     const capitals = capitalLabels(width, this.capitals);
-    if (level === this.detail && capitals === this.capitals) return;
+    if (level === this.detail && capitals === this.capitals) { this.signals.zoom(scale); return; }
     this.capitals = capitals;
     this.detail = level;
     this._applyDetail();
+    this.signals.zoom(scale);
   }
 
   _applyDetail() {
@@ -363,6 +368,7 @@ export default class HexRenderer {
     this.labels.visible = show.labels;
     this._drawDecor(show, world);
     this._applyDetail();
+    this.signals.rebind();
   }
 
   /** Контейнер слоя: прозрачность и размытие из настроек слоя (0.9.9). */
@@ -993,6 +999,9 @@ export default class HexRenderer {
    * сверху на гексе — счётчик. Подпись у группы одна: первой метки с именем.
    */
   _drawMarks(marks, types) {
+    this.markAnchors = new Map();
+    for (const tile of this.markTiles.values()) tile.removeChildren();
+    const span = 6 * this.grid.radius;
     const styles = new Map(marks.map(m => [m.id, resolveStyleOf(m, types)]));
     const byId = new Map(marks.map(m => [m.id, m]));
     const { slots, cells } = layoutMarks(marks, this.grid, m => styles.get(m.id).size, m => styles.get(m.id).cells ?? 1);
@@ -1013,9 +1022,36 @@ export default class HexRenderer {
       const below = slot.count > 1 ? { x: g.x, y: g.y + (this.grid.radius * 0.98) } : null;
       const at = label ? below : false;
       const k = JSON.stringify([this.glass, this.world.glassMarks, markDetail(m), slot.x, slot.y, slot.d, m.name, style, isHidden(m, this._types), at]);
-      this._reuse(this._markCache, m.id, k, () => this._buildMark(m, style, slot, at), used);
+      const cached = this._reuse(this._markCache, m.id, k, () => this._buildMark(m, style, slot, at), used);
+      const node = cached.objs[0][0];
+      // Group by detail and map rectangle so PIXI skips whole offscreen
+      // batches, including their badges. Keep coordinates in scene space.
+      const x=Math.floor(slot.x/span),y=Math.floor(slot.y/span);
+      const key=x+":"+y+":"+node.minDetail;
+      let tile=this.markTiles.get(key);
+      if(!tile){
+        tile=new PIXI.Container();
+        tile.minDetail=node.minDetail;
+        tile.cullable=true;
+        tile.updateGlass=()=>{ for(const child of tile.children)child.updateGlass?.(); };
+        this.markTiles.set(key,tile);
+      }
+      if(!tile.parent){
+        this.marks.addChild(tile);
+        tile.margin=0;
+      }
+      if(slot.d>tile.margin){
+        tile.margin=slot.d;
+        tile.cullArea=new PIXI.Rectangle(x*span-slot.d,y*span-slot.d,span+2*slot.d,span+2*slot.d);
+      }
+      tile.addChild(node);
+      this.markAnchors.set(m.id, {slot, node});
     }
     this._sweep(this._markCache, used);
+    for(const [key,tile] of this.markTiles)if(!tile.parent){
+      tile.destroy();
+      this.markTiles.delete(key);
+    }
     for ( const group of cells.values() ) if ( group.count > 1 ) this._drawCounter(group);
   }
 
@@ -1066,7 +1102,7 @@ export default class HexRenderer {
   }
 
   /** label: false — без подписи; null — под значком; { x, y } — место подписи группы. */
-  _drawMark(state, style, slot, label = null) {
+  _drawMark(state, style, slot, label = null, parent = this.marks) {
     const { x, y } = slot;
     const size = slot.d;
     const c = new PIXI.Container();
@@ -1074,10 +1110,10 @@ export default class HexRenderer {
     // Скрытую метку мастер видит полупрозрачной, как скрытый токен.
     if ( isHidden(state, this._types) ) c.alpha = 0.5;
     const bg = new PIXI.Graphics();
-    const frame = this.glass && !style.emoji && this.world.glassMarks !== "classic"
+    const frame = !slot.glyph && this.glass && !style.emoji && this.world.glassMarks !== "classic"
       ? markerFrame(style.icon) : undefined;
     const { shape, rim, bgColor, iconColor } = markPaint(style, this.glass, this.world?.glassMarks);
-    const ratio = shape === "diamond" ? 0.47 : shape === "shield" ? 0.56 : 0.64;
+    const ratio = shape === "triangle" ? 0.42 : shape === "diamond" ? 0.47 : shape === "shield" ? 0.56 : 0.64;
     if ( shape !== "none" ) {
       bg.beginFill(color(bgColor), this.glass || style.bgColor ? 1 : 0.62)
         .lineStyle(Math.max(1, size / 22), color(rim), 1);
@@ -1087,7 +1123,12 @@ export default class HexRenderer {
       bg.endFill();
     }
     c.addChild(bg);
-    if ( style.emoji ) {
+    if (slot.glyph) {
+      const glyph = c.addChild(new PIXI.Sprite(slot.glyph));
+      glyph.anchor.set(.5);
+      glyph.width = glyph.height = size * ratio;
+      if (shape === "triangle") glyph.y = size * .12;
+    } else if ( style.emoji ) {
       // Эмодзи рисуется как текст своими цветами, без окраски цветом типа.
       const e = new PIXI.Text(style.emoji, { fontSize: Math.max(8, Math.round(size * 0.56)), fontFamily: "Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif" });
       e.anchor.set(0.5);
@@ -1149,7 +1190,7 @@ export default class HexRenderer {
         c.updateGlass();
       }
     }
-    this.marks.addChild(c);
+    parent.addChild(c);
     if ( label !== false && state.name && style.labelSize > 0 && style.labelMode !== "none" ) {
       const lsize = Math.round(style.labelSize * (Number(style.labelScale) > 0 ? Number(style.labelScale) : 1));
       const t = makeLabel(state.name, lsize, style.labelColor, style.labelFont);
@@ -1157,6 +1198,7 @@ export default class HexRenderer {
       else t.position.set(x, y + (size * 0.5) + (lsize * 0.75));
       this.markLabels.addChild(t);
     }
+    return c;
   }
 
   /** Метка под курсором при перетаскивании: та же подложка и тот же значок, что на карте. */

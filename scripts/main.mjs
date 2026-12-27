@@ -214,7 +214,6 @@ function syncUI() {
 }
 
 Hooks.on("canvasPan", (board, position) => {
-  runtime.ui?.life?.refresh(false);
   board?.[LAYER_NAME]?.renderer?.setScale(position?.scale ?? board.stage?.scale?.x ?? 1);
 });
 

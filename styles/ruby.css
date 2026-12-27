@@ -89,7 +89,7 @@
 #artarius-ui > .art-panel > .art-head::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(90deg,#1d1215 0%,#1d1215ef 23%,transparent 45% 59%,#1d1215e3 81%,#1d1215 100%),
-    url("../assets/ruby/sun.svg") center / auto 128% no-repeat;
+    url("../assets/ruby/sun.svg") center / auto 100% no-repeat;
 }
 .application:is(.artarius-part,.artarius-window,.artarius-azgaar-frame,.artarius-dialog,.vmap-sheet,.vmap-page) > .window-header .window-title,
 #artarius-ui > .art-panel .art-head h3 {
@@ -326,7 +326,7 @@
 #artarius-hud .art-qbtn small { right:0; bottom:0; background:#651b2a; padding:1px 2px; line-height:1; }
 #artarius-hud .art-hud-menu { display:flex; flex-direction:column; width:278px; padding:0 7px 7px; overflow:auto; }
 #artarius-hud .art-hud-menu > .art-menu-head {
-  background:linear-gradient(95deg,#230e16 0%,#40161df0 47%,#30111422 78%,#1e1014ba),url("../assets/ruby/sun.svg") center/cover;
+  background:#28181cf5;
   margin:0 -7px 7px; padding:6px 9px; color:var(--art-accent-ink); font:bold 16px/1.2 var(--art-serif);
   text-transform:none; letter-spacing:0; border-bottom:1px solid #bb8454;
 }
@@ -398,7 +398,7 @@ dialog.art-read-page > header, dialog.art-read-page > footer {
 }
 dialog.art-read-page > header {
   cursor:move; color:#ffdf9f; font:bold 18px Georgia,serif; min-height:52px; border-bottom:1px solid #ba8551;
-  background:linear-gradient(90deg,#23151bee,transparent 58%,#23151bfa),center/cover url("../assets/ruby/sun.svg");
+  background:linear-gradient(90deg,#23151bee,transparent 58%,#23151bfa),center/auto 100% no-repeat url("../assets/ruby/sun.svg");
 }
 dialog.art-read-page > header strong { margin-right:auto; }
 dialog.art-read-page > footer { border-top:1px solid #996845; justify-content:flex-end; background:#221519; }

@@ -22,7 +22,6 @@
   color-scheme: dark;
 }
 
-@keyframes artarius-solar-turn { to { rotate: 1turn; } }
 
 /* Never override pane visibility, tab geometry, transforms or motion.mjs's thumb positions. */
 body.vitruvium-theme-artarius .vitruvium.application.artarius-actor,
@@ -34,25 +33,11 @@ body.vitruvium-theme-artarius .vitruvium.application.artarius-actor,
   & > .window-header {
     position: relative;
     isolation: isolate;
+    /* The original Lines glass includes the rotating fan and reduced motion. */
     background:
-      linear-gradient(90deg, #190d14ca, #210e1850 27%, transparent 42% 58%, #210e1850 73%, #190d14ca),
-      url("../assets/ruby/actor-header.svg") center / auto 100% no-repeat var(--art-well);
+      linear-gradient(90deg,#1d1215 0%,#1d1215ef 23%,transparent 45% 59%,#1d1215e3 81%,#1d1215 100%),
+      url("../assets/ruby/sun.svg") center / auto 100% no-repeat var(--art-well);
     border-bottom: 1px solid var(--art-warn);
-  }
-  & > .window-header::before {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    z-index: -1;
-    inset: 0 auto auto 50%;
-    height: 100%;
-    width: auto;
-    aspect-ratio: 1;
-    translate: -50% 0;
-    background: url("../assets/ruby/actor-sun.svg") center / contain no-repeat;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    &:not(.minimized) > .window-header::before { animation: artarius-solar-turn 120s linear infinite; }
   }
   &:not(.minimized) > .window-header {
     min-height: clamp(44px, 7.5vh, 56px);

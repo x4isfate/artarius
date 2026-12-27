@@ -2,7 +2,7 @@
 .art-life::backdrop{background:#140e1838}
 .art-life>header,.al-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .art-life>header{justify-content:space-between;padding:9px 16px}
-.art-life>header{font:bold 20px Georgia;background:linear-gradient(90deg,#341923,#36172595),center/cover url(../assets/ruby/sun.svg);border-bottom:1px solid #b07a4d;color:#ffe1a2;position:sticky;top:0;z-index:7}
+.art-life>header{font:bold 20px Georgia;border-bottom:1px solid #b07a4d;color:#ffe1a2;position:sticky;top:0;z-index:7}
 .art-life>header strong{flex:1;overflow-wrap:anywhere}
 .art-life .al-body{display:flex;flex-direction:column;gap:12px;padding:18px}
 .art-life button,.al-overlay button,.art-qi-bar button.al-hud,.al-trace{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #97664e;background:#39252b;color:#ffedc8;cursor:pointer;font:600 14px/1.3 "Segoe UI";padding:8px 11px;width:auto;height:auto;border-radius:5px;text-shadow:none;margin:0;white-space:normal;overflow-wrap:anywhere}
@@ -32,28 +32,19 @@
 .art-life .al-map input{opacity:0;cursor:ew-resize}
 .art-life button.al-trace,.al-trace{font-size:12px;padding:4px 7px}
 
-/* Exploration: screen-size glyphs stay independent of map zoom. */
+/* Search and chronicle stay on screen. Map symbols live in the PIXI layer. */
 .ax-map .ax-tools{position:absolute;top:68px;left:96px;display:flex;gap:4px;z-index:4}
 .ax-map .ax-tools button{position:static;background:#301c22f5;color:#ffdd9e;padding:6px 10px}
-.ax-map button.ax-node{transform:translate(-50%,-50%);min-height:0;min-width:0;padding:0;width:19px;height:19px;gap:3px;border-radius:50%;font:700 15px/1 "Segoe UI";background:#291821;border:1px solid currentColor}
-.ax-map button.ax-node:hover{box-shadow:0 0 0 2px #ffe2a8;z-index:3}
-.ax-map button.ax-crest{width:24px;height:27px;border:none;background:none;box-shadow:none;filter:drop-shadow(0 1px 2px #180f18)}
-.ax-crest svg{width:100%;height:100%;pointer-events:none}
-.ax-map button.ax-knot{width:11px;height:11px;background:#1f2937;border:2px solid #ffe3ac}
-.ax-map button.ax-new{color:#8edfff}
-.ax-map button.ax-changed{color:#ffc469}
-.ax-map button.ax-pending{color:#ffb39d}
-.ax-map button.ax-count{width:auto;min-width:36px;border-radius:12px;padding:2px 6px;height:23px;font-size:13px}
-.ax-shards{width:15px;height:15px;background:linear-gradient(130deg,#ffdf94,#ff765b 55%,#e0adff);clip-path:polygon(0 20%,49% 1%,30% 43%,0 20%,0 0,68% 0,100% 70%,62% 51%,68% 0,0 0,0 37%,60% 83%,8% 100%,0 37%);pointer-events:none}
-@keyframes artarius-orbit{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:no-preference){.ax-shards{animation:artarius-orbit 14s linear infinite}}
+.art-life [data-life^="shape-"]{padding:4px;line-height:0}
+.art-life [data-life^="shape-"][aria-pressed=true]{background:#922a37;color:#ffdd88}
+.art-life .art-shape-sw{fill:#25181d;stroke:currentColor;stroke-width:1.6;width:26px;height:26px}
 .art-life input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
 .art-life .ax-results section{margin:6px 0;padding:9px}
 .ax-results p{margin:3px 0 7px}
 .ax-results .al-row button:first-child{flex:3;justify-content:start}
 .art-life>header,.artarius.art-read-page>header{
   background:linear-gradient(90deg,#1d1215 0%,#1d1215ef 23%,transparent 45% 59%,#1d1215e3 81%,#1d1215 100%),
-    url("../assets/ruby/sun.svg") center / auto 128% no-repeat,var(--art-well,#23151b);
+    url("../assets/ruby/sun.svg") center / auto 100% no-repeat,var(--art-well,#23151b);
   color:#ffe4ad;text-shadow:0 1px 4px #160912,0 1px 2px #160912
 }
 .ax-confirm{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:4px;

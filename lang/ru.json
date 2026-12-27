@@ -665,6 +665,7 @@
       "diamond": "Ромб",
       "hexagon": "Шестиугольник",
       "shield": "Щит",
+      "triangle": "Треугольник",
       "none": "Без подложки"
     },
     "LineStyle": {

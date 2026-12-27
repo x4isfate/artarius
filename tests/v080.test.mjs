@@ -100,7 +100,11 @@ test("mark shapes: type default, own override, polygons", async () => {
   for ( const sh of MARK_SHAPES ) {
     const pts = shapePoints(sh, 10);
     if ( sh === "circle" || sh === "none" ) assert.equal(pts, null);
-    else assert.ok(pts.length >= 4 && pts.every(([x, y]) => Math.hypot(x, y) <= 13), sh);
+    else {
+      const vertices = { triangle: 3, square: 4, diamond: 4, hexagon: 6, shield: 7 };
+      assert.equal(pts.length, vertices[sh], sh);
+      assert.ok(pts.every(([x, y]) => Math.hypot(x, y) <= 13), sh);
+    }
   }
   assert.equal(shapeOf({ shape: "weird" }), "circle");
 

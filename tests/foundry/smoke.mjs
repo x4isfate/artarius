@@ -920,7 +920,8 @@ if ( location.search.includes("shot") ) {
     }
     await new Promise(r => setTimeout(r, 1500));
     if(location.search.includes("glass-card")){
-      document.querySelector(".ax-crest")?.click();await tick();
+      const crest=layer.renderer.signals.entries.find(e=>e.kind==="crest");
+      if(crest)(await import("../../scripts/canvas/hex-layer.mjs")).runtime.ui.life.activateSignal(crest);await tick();
     }
   } else {
     // Окно метки с открытым выбором значка поверх карты.
@@ -998,7 +999,7 @@ if (!location.search.includes("shot")) {
   const { editors } = await import("./editors.mjs");
   await editors({ api, F, check, assert, scene, gm, p1, win, tick, layer });
 }
-await check("Витрувий: оба листа, смена темы, подсказки, повторная отрисовка и старое окно", () => {
+await check("Витрувий: оба листа, смена темы, подсказки, повторная отрисовка и старое окно", async () => {
   const system = game.system, config = CONFIG.VITRUVIUM;
   const root = document.createElement("form");
   const actor = { type: "character" };
@@ -1053,14 +1054,14 @@ await check("Витрувий: оба листа, смена темы, подс�
     document.body.classList.add("vitruvium-theme-artarius");
     assert(styled(), "тема Артария");
     const header = root.querySelector(".window-header");
-    assert(getComputedStyle(header).backgroundImage.includes("actor-header.svg"), "витраж шапки");
-    const sun = getComputedStyle(header, "::before");
-    assert(sun.backgroundImage.includes("actor-sun.svg") && sun.width === sun.height, "круглый знак");
-    assert((sun.animationName === "none") === matchMedia("(prefers-reduced-motion: reduce)").matches, "вращение");
+    assert(getComputedStyle(header).backgroundImage.includes("/sun.svg"), "витраж шапки");
+    const sun = await (await fetch("../../assets/ruby/sun.svg")).text();
+    assert(sun.includes("prefers-reduced-motion:no-preference") && sun.includes("animation:orbit"), "вращение");
+    assert(!getComputedStyle(header,"::before").backgroundImage.includes("url("),"второе солнце");
     assert(!getComputedStyle(root.querySelector(".v-header")).backgroundImage.includes("url("), "второй витраж у портрета");
     document.body.classList.remove("vitruvium-theme-artarius");
     assert(!styled(), "тема не сброшена");
-    assert(!getComputedStyle(header).backgroundImage.includes("actor-header.svg"), "витраж остался в обычной теме");
+    assert(!getComputedStyle(header).backgroundImage.includes("/sun.svg"), "витраж остался в обычной теме");
     CONFIG.VITRUVIUM = {};
     root.className = "application vitruvium vitruvium-stats";
     root.innerHTML = '<button class="v-brief-card" data-characteristic="thinking"></button>';

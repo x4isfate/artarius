@@ -2,11 +2,12 @@
  * Формы подложки метки. Чистый код: точки многоугольника для холста и путь SVG для кнопок выбора.
  * circle — круг (как было до 0.8), none — без подложки, только значок.
  */
-export const MARK_SHAPES = ["circle", "square", "diamond", "hexagon", "shield", "none"];
+export const MARK_SHAPES = ["circle", "square", "triangle", "diamond", "hexagon", "shield", "none"];
 
 /** Точки многоугольника формы радиуса r вокруг (0, 0) или null для круга и «без подложки». */
 export function shapePoints(shape, r) {
   switch ( shape ) {
+    case "triangle": return [[0,-r*1.1],[r,r*.82],[-r,r*.82]];
     case "square": {
       const a = r * 0.86;
       return [[-a, -a], [a, -a], [a, a], [-a, a]];

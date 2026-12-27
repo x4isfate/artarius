@@ -31,14 +31,28 @@ await layer.draw(); await F.settle();
 await api().generateTestWorld({ seed: "perf", realmCount: 4, clear: true, water: 0.3, resources: 0.2, rough: true });
 await F.settle();
 await new Promise(r => setTimeout(r, 300));
+// Don't measure a half-loaded terrain atlas on a cold browser start.
+const terrainReady = () => layer.renderer._glassTerrain?.art.children.some(g => g.geometry.graphicsData.length);
+if (style==="glass") {
+  for(let i=0;i<60&&!terrainReady();i++) await new Promise(r=>setTimeout(r,50));
+}
 const { runtime } = await import("../../scripts/canvas/hex-layer.mjs");
 const atlas = api().getAtlas(scene);
 out.pages = atlas.pages.size;
 out.style = style;
-if (style === "glass" && !layer.renderer._glassTerrain?.art.children.some(g => g.geometry.graphicsData.length)) {
+if (style === "glass" && !terrainReady()) {
   fails.push("графика биомов не загрузилась");
 }
 
+if (location.search.includes("frames")) {
+  try {
+    const { measureFrames } = await import("./frames.mjs");
+    await measureFrames(runtime, layer, out);
+  } catch (e) { fails.push(e.stack ?? e.message); }
+} else await measureUpdates();
+window.__done = true;
+
+async function measureUpdates() {
 const C = {}, T = {};
 const wrap = (obj, name) => {
   const f = obj[name];
@@ -131,4 +145,4 @@ if ( out.hoverOverlay ) fails.push(`выделение перерисовано 
 
 // 6. Изменения карты в чате по умолчанию выключены.
 if ( game.settings.get("artarius", "chatChanges") !== false ) fails.push("изменения карты в чате включены по умолчанию");
-window.__done = true;
+}

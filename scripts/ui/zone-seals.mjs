@@ -25,9 +25,13 @@ const aliases = new Map([["народ", "cultures"], ["вера", "religions"], 
   ["провинция", "regions"], ["область", "regions"], ["культура", "art-lore"], ["торговля", "art-trade"],
   ["влияние", "art-influence"], ["магия", "art-magic"], ["климат", "art-climate"]]);
 
-export function zoneSeal(type, color, layer, size = "") {
+export function zoneGlyph(type, layer) {
   const key = originals.get(type?.id) ?? aliases.get(type?.name?.trim().toLowerCase()) ?? layer;
-  const path = paths.get(key) ?? paths.get("overlay");
+  return paths.get(key) ?? paths.get("overlay");
+}
+
+export function zoneSeal(type, color, layer, size = "") {
+  const path = zoneGlyph(type, layer);
   const tint = /^#[0-9a-f]{6}$/i.test(color) ? color : "#dcae77";
   return `<svg class="art-zone-seal${size}" viewBox="0 0 32 36" aria-hidden="true">
     <path d="M16 1.5 30.5 10V26L16 34.5 1.5 26V10Z" fill="#21131d" stroke="${tint}" stroke-width="2.5"/>

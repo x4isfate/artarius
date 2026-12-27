@@ -1,13 +1,14 @@
 import { esc } from "./dom.mjs";
-import { zoneSeal } from "./zone-seals.mjs";
-import { activityCell, zoneCells, layerIdOf, markLayerOf, markOps, attachOps, lineOp } from "../data/world.mjs";
+import { MARK_SHAPES,shapeSwatch } from "../data/mark-shape.mjs";
+import { zoneGlyph } from "./zone-seals.mjs";
+import { activityCell, zoneCells, layerIdOf, lineLayerOf, markLayerOf, markOps, attachOps, lineOp } from "../data/world.mjs";
 import { isResourceType, isShown } from "../data/view.mjs";
 import { events, rounds } from "../data/chronicle.mjs";
-import { latestByObject, indicator, counters } from "../data/discovery.mjs";
+import { latestByObject, indicator } from "../data/discovery.mjs";
 import { reviseClaim } from "../review/claims.mjs";
 
 const names={area:"Зоны",object:"Метки",line:"Линии"};
-const symbol={new:"♦",changed:"!",pending:'<i class="ax-shards"></i>'};
+const symbol={new:"♦",changed:"!"};
 const key=(a,k)=>["artarius",game.world?.id,game.user.id,a.id,k].join(".");
 function read(a,k,fallback) {
   try {return JSON.parse(localStorage.getItem(key(a,k)))??fallback} catch {return fallback}
@@ -84,13 +85,11 @@ export function exploration(app,popup,time){
   root.className="al-overlay ax-map";
   document.body.append(root);
   const sidebar=fitSidebar(root);
-  let frame=0,dirty=true,items=[],visible=[],source,hidden,layout,indexedStates;
-  const nodes=new Map(), targets=new WeakMap();
+  let frame=0,dirty=true,items=[],visible=[],source,hidden,indexedStates;
+  const signals=()=>globalThis.canvas?.artarius?.renderer?.signals;
   const tools=document.createElement("div");
   tools.className="ax-tools";
   tools.innerHTML=button("search","Поиск")+button("feed","Летопись");
-  let generation=0;
-  let slots=new Map();
   const option=k=>read(b.atlas,k,true);
   const favorites=()=>new Set(read(b.atlas,"favorites",[]));
   function star(id){
@@ -126,14 +125,33 @@ export function exploration(app,popup,time){
       return `<span class="ax-read-state ax-${flag}" data-object="${esc(id)}" role="img" aria-label="${label}" title="${label}">${symbol[flag]}</span>`;
     };
   }
+  const shapes=MARK_SHAPES.filter(shape=>shape!=="none");
+  const shapeOf=(a,id)=>a.getFlag("artarius","crestShape."+id)??"hexagon";
+  async function dropCrest(item,cell){
+    const a=b.atlas,{id}=item,st=s.states.get(id);
+    if(!b.isGM||a!==source||!item.area||!items.includes(item)||!activityCell(st,cell,s.grid))return false;
+    const old=a.getFlag("artarius","crest."+id)??[];
+    const n=old.findIndex(c=>c.join()===s.grid.cellAt(item.pos).join());
+    if(n<0 && old.some(c=>activityCell(st,c,s.grid)))return false;
+    if(old.some(c=>c.join()===cell.join()))return false;
+    const next=n<0?[cell]:old.map((c,i)=>i===n?cell:c);
+    await a.setFlag("artarius","crest."+id,next);
+    refresh();
+    return true;
+  }
   function pins(st,cell) {
     const a=b.atlas,id=st.id;
     if(!b.isGM||!activityCell(st,cell,s.grid))return;
     const area=st.system.kind==="area";
     const old=a.getFlag("artarius","crest."+id)??[];
-    popup(app,"Точка на гексе "+cell.join(":"),button("move","Переместить сюда","al-main")+
+    const shapeMenu=area?'<div class="al-row">Форма герба '+shapes.map(shape=>
+      '<button type="button" class="art-pattern-pick" data-life="shape-'+shape+'" aria-pressed="'+(shape===shapeOf(a,id))+'" title="'+esc(app.t("ART.Shape."+shape))+'">'+shapeSwatch(shape)+'</button>').join("")+'</div>':"";
+    popup(app,"Точка на гексе "+cell.join(":"),shapeMenu+button("move","Переместить сюда","al-main")+
       (area?button("extra","Добавить герб"):"")+button("reset","Вернуть автоматическое положение"),async(cmd,d)=>{
       if(!b.isGM||a!==b.atlas||!activityCell(s.states.get(id),cell,s.grid))throw Error("Гекс изменился");
+      if(cmd.startsWith("shape-")&&area&&shapes.includes(cmd.slice(6))){
+        await a.setFlag("artarius","crestShape."+id,cmd.slice(6));d.close();refresh();return;
+      }
       const next=cmd==="extra"&&area?[...(old.length?old:[s.grid.cellAt(s.pointOf(st))]),cell]:cmd==="reset"?[]:[cell];
       await a.setFlag("artarius","crest."+id,[...new Map(next.map(c=>[c.join(),c])).values()]);
       d.close();refresh();
@@ -163,7 +181,7 @@ export function exploration(app,popup,time){
     for(const st of states.values()) {
       const {id,system:sys}=st,kind=sys.kind,type=defs.get(sys.typeId);
       const area=kind==="area",line=kind==="line";
-      const layer=area?layerIdOf(st,types):markLayerOf(st,types);
+      const layer=area?layerIdOf(st,types):line?lineLayerOf(st,types):markLayerOf(st,types);
       if(area&&(!crests||(layer==="terrain"&&!pending.has(id))))continue;
       const flag=alerts?(pending.has(id)?"pending":indicator(id,latest,seen)):"";
       if(!flag&&!area&&!line)continue;
@@ -178,7 +196,7 @@ export function exploration(app,popup,time){
       const required=size>=60?0:size>=14?2:size>=4?3:4;
       for(const pos of positions) {
         if(!pos)continue;
-        out.push({id,pos,flag:taskPoint?"":flag,layer,area:area&&layer!=="terrain",line,type,size,required,st,claim:pending.get(id)});
+        out.push({id,pos,shape:area?shapeOf(a,id):null,glyph:area?zoneGlyph(type,layer):null,flag:taskPoint?"":flag,layer,area:area&&layer!=="terrain",line,type,size,required,st,claim:pending.get(id)});
       }
     }
     items=out.sort((a,b)=>b.size-a.size);dirty=false;source=a;hidden=null;indexedStates=s.states;
@@ -195,101 +213,35 @@ export function exploration(app,popup,time){
   }
   function place(){
     frame=0;
-    if(!canvas?.ready||app.hidden||!b.atlas||!s.tool||!app.project){
-      dirty=true;root.replaceChildren();nodes.clear();return;
+    if(!canvas?.ready||app.hidden||!b.atlas||!s.tool){
+      dirty=true;root.replaceChildren();signals()?.set([]);return;
     }
-    const scale=canvas.stage.scale.x;
-    const px=scale*s.grid.radius*2;
-    const detail=Math.min(b.mapDetail(),px<13?0:px<21?1:px<36?2:px<54?3:px<78?4:5);
     if(dirty||source!==b.atlas)index();
     const toggles=s.hidden();
     if(hidden!==[...toggles].join())filterLayers(toggles);
-    const projected=[],used=new Set(),occupied=new Set();
-    const current=s.markSlots().slots;
-    if(current!==layout){layout=current;slots=new Map(current.map(sl=>[sl.id,sl]))}
-    const far=detail<=2;
     if(!tools.parentNode)root.append(tools);
     const title="Летопись · "+rounds(b.atlas);
     if(tools.lastChild.textContent!==title)tools.lastChild.textContent=title;
-    generation++;
-    function hit(item,x,y,body,style,cmd) {
-      const key=`${item.id}:${item.pos.x}:${item.pos.y}:${style}:${cmd}`;
-      let entry=nodes.get(key);
-      if(!entry){
-        const el=document.createElement("button");
-        el.type="button";el.className="ax-node "+style;
-        el.dataset.ax=cmd;el.dataset.id=item.id;
-        entry={el}; nodes.set(key,entry);root.append(el);
-      }
-      const {el}=entry;
-      entry.frame=generation;
-      targets.set(el,item);
-      if(entry.body!==body){el.innerHTML=body;entry.body=body}
-      if(entry.name!==item.st.name){el.title=item.st.name??"";entry.name=item.st.name}
-      const left=Math.round(x),top=Math.round(y);
-      if(entry.left!==left){el.style.left=left+"px";entry.left=left}
-      if(entry.top!==top){el.style.top=top+"px";entry.top=top}
-    }
-    // Sample the affine canvas transform once rather than measuring the DOM per object.
-    const origin=app.project({x:0,y:0}),u=app.project({x:1,y:0}),v=app.project({x:0,y:1});
-    const project=p=>({
-      x:origin.x+(u.x-origin.x)*p.x+(v.x-origin.x)*p.y,
-      y:origin.y+(u.y-origin.y)*p.x+(v.y-origin.y)*p.y
-    });
-    for(const item of visible) {
-      const slot=slots.get(item.id);
-      const {x,y}=project(slot??item.pos);
-      if(!Number.isFinite(x+y)||x<0||y<0||x>innerWidth||y>innerHeight)continue;
-      const {area,line,flag,type,st,layer,id}=item;
-      const loc={...item,x,y};
-      if(flag&&far)projected.push(loc);
-      if(area&&detail>=item.required) {
-        const bin=Math.round(x/26)+":"+Math.round(y/26);
-        if(!used.has(bin)){
-          used.add(bin);
-          item.seal??=zoneSeal(type,st.system.style?.color||type?.color,layer);
-          hit(loc,x,y,item.seal,"ax-crest","open");
-        }
-      } else if(line&&detail>=3)hit(loc,x,y,"","ax-knot","open");
-      if(flag&&!far){
-        const off=slot?Math.min(32,slot.d*scale*.42):area?13:8;
-        let dx=x+off,dy=y-off;
-        for(const [a,b] of [[0,0],[0,20],[-20,0],[20,0],[0,-20],[-20,20],[20,20]]){
-          const key=Math.round((x+off+a)/20)+":"+Math.round((y-off+b)/20);
-          if(!occupied.has(key)){occupied.add(key);dx+=a;dy+=b;break}
-        }
-        const count=item.claim?.size>1?item.claim.size:"";
-        hit(loc,dx,dy,symbol[flag]+count,"ax-"+flag+(count?" ax-count":""),flag==="pending"?"queue":"open");
-      }
-    }
-    if(far)for(const group of counters(projected,Math.max(1,148/scale))){
-      const flags=Object.keys(symbol).filter(f=>group[f].length);
-      flags.forEach((f,i)=>{
-        const list=group[f],x=group.x+(i-(flags.length-1)/2)*42;
-        const first=f==="pending"?{...list[0],claim:new Set(list.flatMap(p=>[...p.claim]))}:list[0];
-        hit(first,Math.max(20,Math.min(innerWidth-20,x)),Math.max(14,group.y-18),symbol[f]+(first.claim?.size||list.length),"ax-count ax-"+f,f==="pending"?"queue":"zoom");
-      });
-    }
-    for(const [key,entry] of nodes)if(entry.frame!==generation){
-      if(entry.el.matches(".ax-crest:hover"))app._previewSeal(null);
-      entry.el.remove();nodes.delete(key);
-    }
+    signals()?.set(visible);
   }
   function refresh(data=true){dirty||=data;if(!frame)frame=requestAnimationFrame(place)}
-  root.onpointerover=e=>{const el=e.target.closest(".ax-crest");if(el)app._previewSeal(el)};
-  root.onpointerout=e=>{if(e.target.closest(".ax-crest"))app._previewSeal(null)};
   root.onclick=e=>{
-    const el=e.target.closest("button");if(!el)return;
-    if(el.dataset.life)return browse(el.dataset.life);
-    const x=targets.get(el);if(!x)return;
-    if(el.dataset.ax==="queue") {
+    const cmd=e.target.closest("button")?.dataset.life;
+    if(cmd)browse(cmd);
+  };
+  function hoverCrest(item){
+    app._previewSeal(item?{dataset:{id:item.id},title:item.st.name}:null);
+  }
+  function activateSignal({item:x,kind}){
+    if(source!==b.atlas||!s.tool||app.hidden)return;
+    if(kind==="pending") {
       s.openQueue();
       requestAnimationFrame(()=>{
         const rows=[...document.querySelectorAll("[data-claim-row]")];
         for(const row of rows)row.classList.toggle("ax-related",x.claim.has(row.dataset.claimRow));
         rows.find(row=>row.classList.contains("ax-related"))?.scrollIntoView({block:"center"});
       });
-    } else if(el.dataset.ax==="zoom")canvas.animatePan({...x.pos,scale:Math.max(canvas.stage.scale.x*1.8,30/b.grid.radius),duration:300});
+    } else if(x.counter)canvas.animatePan({...x.pos,scale:Math.max(canvas.stage.scale.x*1.8,80/(b.grid.radius*Math.sqrt(3))),duration:300});
     else if(s.states.has(x.id))app.objectPage(x.id,s.grid.cellAt(x.pos));
   };
   const unsubscribe=s.subscribe(what=>{
@@ -423,6 +375,6 @@ export function exploration(app,popup,time){
       d.close();app.readPage?.refreshArticle();
     });
   }
-  return {addStatus,refresh,markRead,readBadges,fitSidebar:sidebar.schedule,destroy,star,favorites,quick,editClaim,pins,toggle,settings,browse,
+  return {activateSignal,hoverCrest,dropCrest,addStatus,refresh,markRead,readBadges,fitSidebar:sidebar.schedule,destroy,star,favorites,quick,editClaim,pins,toggle,settings,browse,
     hud:sum=>sum.cells>1?`<div class="ax-confirm">${sum.cells} гекс. <button data-action="quickCreate">Создать…</button><button data-action="cancelSelection">Отмена</button></div>`:""};
 }

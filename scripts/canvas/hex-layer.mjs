@@ -5,6 +5,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import HexRenderer from "./hex-renderer.mjs";
 import { MODES } from "../studio.mjs";
+import { activityCell } from "../data/world.mjs";
 
 const { InteractionLayer } = foundry.canvas.layers;
 
@@ -133,6 +134,7 @@ export default class HexLayer extends InteractionLayer {
     });
     this._listen();
     this.refresh(true);
+    runtime.ui?.life?.refresh();
   }
 
   /** @override */
@@ -199,6 +201,23 @@ export default class HexLayer extends InteractionLayer {
     if ( !el ) return console.warn(`${MODULE_ID} | нет элемента холста, мышь не подключена`);
     let down = null;
     let last = null;
+    let hovered = null;
+    const hover = entry => {
+      const item=entry?.kind==="crest"?entry.item:null;
+      if (hovered===item)return;
+      hovered=item;
+      runtime.ui?.life?.hoverCrest(item);
+      if(item)el.title=item.st.name;
+      else if(el.title===this._crestName)el.removeAttribute("title");
+      this._crestName=item?.st.name;
+    };
+    const cancelSignal = () => {
+      if (!down?.signal)return;
+      const {x,y,node}=down.signal;
+      if(!node.destroyed){node.position.set(x,y);node.alpha=down.alpha}
+      down=null;
+      hover(null);
+    };
     const add = (target, type, fn) => {
       target.addEventListener(type, fn, true);
       this._listeners.push([target, type, fn]);
@@ -227,6 +246,12 @@ export default class HexLayer extends InteractionLayer {
       const p = scenePoint(ev, el);
       if ( ev.button === 2 ) { down = { right: true, x: ev.clientX, y: ev.clientY }; return; }
       if ( ev.button !== 0 ) return;
+      const hit = !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && this.renderer.signals.hit(p);
+      if(hit){
+        last=null;
+        down={signal:hit,alpha:hit.node.alpha,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId};
+        ev.stopPropagation();ev.preventDefault();return;
+      }
       // Двойной щелчок (тот же инструмент, то же место): у линии заканчивает её,
       // в осмотре и у меток по метке открывает её карточку (0.9.9).
       const now = performance.now();
@@ -263,6 +288,18 @@ export default class HexLayer extends InteractionLayer {
     this._flushMove = flushMove;
     add(window, "pointermove", ev => {
       const s = runtime.studio;
+      if(down?.signal){
+        if(down.pointer!==ev.pointerId)return;
+        if(Math.hypot(ev.clientX-down.x,ev.clientY-down.y)>5)down.moved=true;
+        const {kind,item,node}=down.signal;
+        if(down.moved&&kind==="crest"&&runtime.backend.isGM&&!node.destroyed){
+          const point=scenePoint(ev,el);
+          const valid=ev.target===el&&activityCell(s.states.get(item.id),s.grid.cellAt(point),s.grid);
+          node.position.set(point.x,point.y);node.alpha=valid ? .92 : .4;
+        }
+        return;
+      }
+      if(!down)hover(ev.target===el&&s?.tool&&this._owns()?this.renderer.signals.hit(scenePoint(ev,el)):null);
       if ( !s?.tool || !this._owns() ) return;
       if ( ev.target !== el && !down ) {
         // Курсор ушёл с холста на окно: подсветку гекса снять.
@@ -276,6 +313,19 @@ export default class HexLayer extends InteractionLayer {
     add(window, "pointerup", ev => {
       const s = runtime.studio;
       const d = down;
+      if(d?.signal){
+        if(d.pointer!==ev.pointerId)return;
+        const {signal,moved}=d;
+        cancelSignal();
+        ev.stopPropagation();ev.preventDefault();
+        if(!s?.tool||!this._owns()||ev.target!==el||!this.renderer.signals.entries.includes(signal))return;
+        if(moved){
+          if(signal.kind==="crest"&&runtime.backend.isGM){
+            runtime.ui.life.dropCrest(signal.item,s.grid.cellAt(scenePoint(ev,el))).catch(e=>ui.notifications.warn(e.message));
+          }
+        } else runtime.ui.life.activateSignal(signal);
+        return;
+      }
       down = null;
       if ( !s?.tool || !d ) return;
       // Последнее движение до отпускания кнопки — ещё часть мазка.
@@ -289,7 +339,11 @@ export default class HexLayer extends InteractionLayer {
       s.pointerUp();
     });
 
+    add(window,"pointercancel",cancelSignal);
+    add(window,"blur",cancelSignal);
+    this._clearSignal=()=>{cancelSignal();hover(null)};
     add(window, "keydown", ev => {
+      if(down?.signal&&ev.key==="Escape"){cancelSignal();ev.stopPropagation();return}
       if ( ev.target?.matches?.("input, textarea, select, [contenteditable]") ) return;
       if ( !runtime.studio?.tool ) return;
       const s = runtime.studio;
@@ -316,6 +370,8 @@ export default class HexLayer extends InteractionLayer {
   }
 
   _unlisten() {
+    this._clearSignal?.();
+    this._clearSignal=null;
     for ( const [target, type, fn] of this._listeners ?? [] ) target.removeEventListener(type, fn, true);
     this._listeners = [];
   }
