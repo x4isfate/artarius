@@ -17,3 +17,21 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  # Те же проверки, что запускает npm run e2e: интерфейс, раскладка окон и имитация Foundry в браузере.
+  # Скорость (npm run perf) меряется отдельно: на общих серверах GitHub она скачет.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/harness/e2e.cjs
+      - run: node tests/harness/layout.cjs
+      - run: node tests/foundry/run.cjs

@@ -222,7 +222,7 @@
 .artarius .art-ucol-left .art-ut { height:65px; }
 .artarius .art-ucol-left .art-ut > span:last-child {
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
-  white-space:normal; overflow-wrap:anywhere; line-height:1.04; font-size:13px;
+  white-space:normal; overflow-wrap:anywhere; hyphens:manual; line-height:1.04; font-size:13px;
 }
 .artarius .art-ucol-left .art-ut { gap:2px; padding-block:2px; }
 .artarius .art-ucol-left .art-fh-name { white-space:normal; overflow-wrap:anywhere; line-height:1.12; }
@@ -277,6 +277,9 @@
 }
 #artarius-hud .art-seal-count::before {
   content:""; position:absolute; inset:1.6px; background:linear-gradient(145deg,#722c36,#291620 70%); z-index:-1;
+}
+#artarius-hud .art-seal-count.art-seal-aside {
+  left:calc(var(--orbit) * var(--dx) - 13px); top:calc(var(--orbit) * var(--dy) - 13px); width:26px; height:26px; font-size:13px;
 }
 #artarius-hud .art-seal-btn {
   position:absolute; left:calc(var(--orbit) * var(--dx) - 16px); top:calc(var(--orbit) * var(--dy) - 18px);

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {historyOf} from "../scripts/data/chronicle.mjs";
+import "./harness/i18n.mjs";
 import {counters,indicator,latestByObject,visibleEdge} from "../scripts/data/discovery.mjs";
 import {mailbox,personal,writePersonal,prepareMail} from "../scripts/review/mailbox.mjs";
 
@@ -14,7 +15,8 @@ test("Летопись · оформление остаётся в истори�
   assert.equal(event.impact,false);
   assert.doesNotMatch(JSON.stringify(event),/служебная/);
   const latest=latestByObject([{...visual,key:"v"},{...event,key:"e"}]);
-  assert.equal(indicator("a",latest,{}),"new");
+  assert.equal(indicator("a",latest,{},{since:5,created:9}),"new");
+  assert.equal(indicator("a",latest,{},{since:5,created:2}),"","старый объект не новый, хотя его не открывали");
   assert.equal(indicator("a",latest,{a:"-"}),"changed");
   assert.equal(indicator("a",latest,{a:"e"}),"");
   assert.equal(historyOf(before,null,types).deleted,true);
@@ -43,7 +45,8 @@ test("Старый мир · перенос личных данных, повт�
     for(const k of Object.keys(patch))delete old[k.split("-=")[1]];
   }};
   let index={};
-  globalThis.game={user:gm,users:[gm,user],journal:new Map(),settings:{get:()=>index,set:(_m,_k,v)=>{index=v}}};
+  globalThis.game={user:gm,users:[gm,user],journal:new Map(),settings:{get:()=>index,set:(_m,_k,v)=>{index=v}},
+    i18n:{localize:k=>k,format:k=>k}};
   game.users.get=id=>game.users.find(u=>u.id===id);
   globalThis.foundry={utils:{deepClone:structuredClone}};
   globalThis.JournalEntry={implementation:{create:async src=>{
@@ -63,5 +66,5 @@ test("Старый мир · перенос личных данных, повт�
   assert.equal(personal(user,"claims")[0].id,"q");
   box.ownership.default=2;
   assert.equal(mailbox(user),null);
-  assert.throws(()=>writePersonal(user,{}),/закрытого журнала/);
+  assert.throws(()=>writePersonal(user,{}),/ART\.Mail\.missing/);
 });

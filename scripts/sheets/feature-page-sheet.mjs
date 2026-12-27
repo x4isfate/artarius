@@ -1,6 +1,7 @@
-import { demiurgesOf } from "../data/access.mjs";
+import { canSee, demiurgesOf } from "../data/access.mjs";
 import { MODULE_ID } from "../constants.mjs";
-import { getTypes, getLayers } from "../data/store.mjs";
+import { getTypes, getLayers, ownedActorIds, pageToState } from "../data/store.mjs";
+import { localTypes, localLayers } from "../data/localize.mjs";
 import { formatStatus } from "../review/ops.mjs";
 
 const { JournalEntryPageHandlebarsSheet } = foundry.applications.sheets.journal;
@@ -31,8 +32,16 @@ export default class FeaturePageSheet extends JournalEntryPageHandlebarsSheet {
     const page = this.document;
     const sys = page.system;
     const atlas = page.parent;
-    const type = getTypes(atlas).find(t => t.id === sys.typeId);
-    const layer = getLayers(atlas).find(l => l.id === sys.layerId);
+    const types = localTypes(getTypes(atlas));
+    const mine = ownedActorIds(game.user);
+    const visible = p => !!p && canSee(pageToState(p), game.user.id, game.user.isGM, mine, types);
+    // Скрытый элемент не показывается и тем, у кого права на журнал шире обычных.
+    if ( !visible(page) ) {
+      context.feature = { name: game.i18n.localize("ART.Obj.hiddenPage"), kindLabel: "", statuses: [], aspects: [], links: [] };
+      return context;
+    }
+    const type = types.find(t => t.id === sys.typeId);
+    const layer = localLayers(getLayers(atlas)).find(l => l.id === sys.layerId);
     const demiurges = [];
     for ( const id of demiurgesOf(page) ) demiurges.push(game.actors.get(id) ?? await fromUuid(id).catch(() => null));
     const pages = atlas?.pages;
@@ -51,7 +60,7 @@ export default class FeaturePageSheet extends JournalEntryPageHandlebarsSheet {
         label: formatStatus(a), description: a.description,
         statuses: (a.statuses ?? []).map(formatStatus).filter(Boolean)
       })),
-      links: (sys.links ?? []).filter(l => l.target).map(l => ({ name: pages?.get(l.target)?.name ?? "?", role: l.role })),
+      links: (sys.links ?? []).filter(l => visible(pages?.get(l.target))).map(l => ({ name: pages.get(l.target).name, role: l.role })),
       onScene: !!game.scenes.get(atlas?.getFlag(MODULE_ID, "sceneId"))
     };
     return context;

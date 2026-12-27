@@ -24,7 +24,35 @@ export function mergeOp(prev, next) {
     if ( next.action === "delete" ) return { action: "delete", id: next.id, baseRev: prev.baseRev, name: next.name ?? prev.state?.name };
     return { ...prev, state: next.state };                  // baseRev первой правки
   }
+  // Удалил и вернул (Ctrl+Z): элемент в атласе цел, значит это правка, а не создание.
+  if ( next.action === "create" ) return { action: "update", id: next.id, baseRev: prev.baseRev ?? next.baseRev ?? null, state: next.state };
   return next;                                              // после удаления: новое поверх
+}
+
+/** Текст состояния для сравнения: без номера версии и без оглядки на порядок ключей. */
+function stateKey(state) {
+  const plain = v => {
+    if ( Array.isArray(v) ) return v.map(plain);
+    if ( !v || typeof v !== "object" ) return v ?? null;
+    return Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, plain(v[k])]));
+  };
+  const { rev, ...system } = state?.system ?? {};
+  return JSON.stringify([state?.name ?? "", state?.text ?? "", plain(system)]);
+}
+
+/**
+ * Привести правки к тому, что лежит в атласе. baseOf(id) отдаёт состояние элемента или undefined.
+ * Правка, после которой элемент такой же, как в атласе, пропадает; создание того, что уже есть, становится правкой.
+ */
+export function settleOps(ops, baseOf) {
+  const out = [];
+  for ( const op of ops ) {
+    const base = op.action === "delete" ? null : baseOf(op.id);
+    if ( !base ) { out.push(op); continue; }
+    if ( stateKey(base) === stateKey(op.state) ) continue;
+    out.push(op.action === "create" ? { action: "update", id: op.id, baseRev: base.system?.rev ?? 0, state: op.state } : op);
+  }
+  return out;
 }
 
 /** Добавляет операцию в черновик и возвращает новый черновик. */

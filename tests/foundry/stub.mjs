@@ -104,6 +104,7 @@ class Doc {
       try { this[k] = v; } catch { /* свойство только для чтения */ }
     }
   }
+  toObject() { return structuredClone(this._source); }
   getFlag(scope, key) { return structuredClone(getProperty(this._source.flags?.[scope], key)); }
   async setFlag(scope, key, value) { return this.update({ [`flags.${scope}.${key}`]: value }); }
   async update(diff, options = {}) {
@@ -130,6 +131,8 @@ class Journal extends Doc {
     this.pages = new Collection();
     for ( const p of pages ) this.pages.set(p._id, new Page(p, this));
   }
+  toObject() { return { ...structuredClone(this._source), pages: this.pages.map(p => p.toObject()) }; }
+  async delete() { game.journal.delete(this.id); Hooks.callAll("deleteJournalEntry", this, {}, game.user.id); return this; }
   _sync() {
     for ( const [k, v] of Object.entries(this._source) ) {
       if ( k === "_id" || k === "pages" ) continue;

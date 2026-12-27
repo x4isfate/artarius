@@ -1,5 +1,6 @@
 import { counters } from "../data/discovery.mjs";
 import { zoomLevel } from "./glass.mjs";
+import { isHidden } from "../data/access.mjs";
 
 // All geometry is in scene units. The stage moves the whole subtree. Only
 // a data/visibility change or crossing a detail boundary changes its contents.
@@ -10,6 +11,7 @@ export class MapSignals {
     this.root.minDetail = 0;
     this.root.eventMode = "none";
     this.items = [];
+    this.rev = 0;
     this.entries = [];
     this.tiles = new Map();
     this.textures = new Map();
@@ -18,8 +20,11 @@ export class MapSignals {
   }
 
   set(items) {
+    if (items !== this.items) this.rev++;
     this.items = items;
     this.rebind();
+    // Crests may have moved, zone labels keep clear of them.
+    this.r.spreadLabels?.();
   }
 
   rebind() {
@@ -129,8 +134,8 @@ export class MapSignals {
       if(area){
         if(level<item.required)continue;
         d=Math.max(unit*.46,26*size);
-        const color=st.system.style?.color||item.type?.color||"#dcae77";
-        const key=JSON.stringify([id,x,y,item.shape,item.glyph,color,d,st.system.hidden]);
+        const color=st.system.style?.color||item.type?.style?.color||item.type?.color||"#dcae77";
+        const key=JSON.stringify([id,x,y,item.shape,item.glyph,color,d,isHidden(st,item.type?[item.type]:[])]);
         host=this.crests.get(key);
         if(!host){
           const style={shape:item.shape,color,bgColor:"#21131d"};

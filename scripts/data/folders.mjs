@@ -9,6 +9,7 @@
  * Без папки элемент попадает в запасную группу: зоны — по своему слою, слои зон — в «Мир», метки и линии — в корень.
  */
 import { FOLDER_COLORS } from "../constants.mjs";
+import { folderLabel } from "./builtin-names.mjs";
 
 /**
  * Разложить элементы по папкам. fallback(item) → { id, name, color, sort } или null (корень без заголовка).
@@ -25,7 +26,7 @@ export function groupByFolders(kind, items, folders = [], fallback = () => null)
     if ( !f && fid ) {
       // Папка из старых данных: в folder лежит её название.
       f = extra.get(`legacy:${fid}`);
-      if ( !f ) extra.set(`legacy:${fid}`, f = { id: fid, name: fid, color: "", virtual: true, legacy: true, items: [], sort: 500 + extra.size });
+      if ( !f ) extra.set(`legacy:${fid}`, f = { id: fid, name: folderLabel(fid), color: "", virtual: true, legacy: true, items: [], sort: 500 + extra.size });
     }
     if ( !f ) {
       const fb = fallback(it);

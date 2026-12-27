@@ -11,6 +11,7 @@
  */
 import { seededRandom } from "../geometry/geometry.mjs";
 import { REALM_COLORS } from "../constants.mjs";
+import { inRussian, terrainZone } from "../data/builtin-names.mjs";
 import { RECIPES, layoutRecipe, piecesHeight, NEUTRAL_OBJECTS, NEUTRAL_TYPES, PIECES } from "./pieces.mjs";
 
 
@@ -317,14 +318,10 @@ export function generateWorld(options) {
     if ( !byType.has(t) ) byType.set(t, []);
     byType.get(t).push(c);
   }
-  const TERRAIN_NAMES = {
-    plains: "Равнины", forest: "Леса", hills: "Холмы", mountains: "Горы", swamp: "Болота", desert: "Пустыни", snow: "Снега", water: "Море",
-    savanna: "Саванны", jungle: "Тропические леса", taiga: "Тайга", tundra: "Тундра", mangrove: "Мангры"
-  };
   let sort = 1;
   for ( const [t, list] of byType ) {
     features.push({
-      id: newId(), name: TERRAIN_NAMES[t] ?? t, text: "",
+      id: newId(), name: terrainZone(t), text: "",
       system: baseSystem("area", t, ext("terrain"), { layerId: "terrain", sort: sort++, geometry: { cells: list.map(c => [...c]) } })
     });
     stats.terrain++;
@@ -343,14 +340,14 @@ export function generateWorld(options) {
       const color = r.color || REALM_COLORS[n % REALM_COLORS.length];
       const realmId = newId();
       features.push({
-        id: realmId, name: r.name || `Держава ${n + 1}`, text: "",
+        id: realmId, name: r.name || `${inRussian() ? "Держава" : "Realm"} ${n + 1}`, text: "",
         system: baseSystem("area", "realm", { ...ext("realm"), userId: r.userId ?? null }, {
           layerId: "politics", sort: sort++, demiurge: r.demiurge ?? "", style: { color }, geometry: { cells: owned[n] }
         })
       });
       const p = center(cap);
       features.push({
-        id: newId(), name: r.capital || `Столица ${n + 1}`, text: "",
+        id: newId(), name: r.capital || `${inRussian() ? "Столица" : "Capital"} ${n + 1}`, text: "",
         system: baseSystem("object", "city", ext("capital"), {
           demiurge: r.demiurge ?? "", geometry: { x: Math.round(p.x), y: Math.round(p.y), cell: [...cap] },
           links: [{ target: realmId, role: "столица" }]

@@ -11,6 +11,7 @@ import {
 } from "./review/claims.mjs";
 import { draftOps } from "./review/ops.mjs";
 import { cellKey } from "./data/world.mjs";
+import { localTypes, localLayers, localFolders } from "./data/localize.mjs";
 import { LAYER_NAME } from "./canvas/hex-layer.mjs";
 import { oddRNeighbors } from "./gen/mapgen.mjs";
 
@@ -231,13 +232,13 @@ export default class FoundryBackend {
   fonts() { return Object.keys(CONFIG.fontDefinitions ?? {}).sort((a, b) => a.localeCompare(b)); }
   roster() { return game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.name, role: u.role })); }
   atlasStates() { return this._cached("atlas", () => store.atlasStates(this.atlas)); }
-  types() { return this._cached("types", () => store.getTypes(this.atlas)); }
+  types() { return this._cached("types", () => localTypes(store.getTypes(this.atlas))); }
 
   /** Слои атласа; скрытые этим пользователем помечены visible: false. */
   layers() {
     return this._cached("layers", () => {
       const hidden = new Set(game.settings.get(MODULE_ID, "hiddenLayers") ?? []);
-      return store.getLayers(this.atlas).map(l => ({ ...l, visible: !hidden.has(l.id) }));
+      return localLayers(store.getLayers(this.atlas)).map(l => ({ ...l, visible: !hidden.has(l.id) }));
     });
   }
 
@@ -267,7 +268,7 @@ export default class FoundryBackend {
 
   /* Папки (0.9.9) ------------------------------------------------------ */
 
-  folders() { return this._cached("folders", () => store.getFolders(this.atlas)); }
+  folders() { return this._cached("folders", () => localFolders(store.getFolders(this.atlas))); }
 
   async setFolders(list) {
     if ( !game.user.isGM ) return;
@@ -577,7 +578,7 @@ export default class FoundryBackend {
 
   /* Вкладка «Мир»: настройки, импорт и генератор без отдельных окон. */
   worldInfo() { return game.modules.get(MODULE_ID).api.worldInfo(); }
-  applyWorldSettings(values) { return game.modules.get(MODULE_ID).api.applyWorldSettings(values); }
+  applyWorldSettings(values, options) { return game.modules.get(MODULE_ID).api.applyWorldSettings(values, options); }
   importAzgaarText(text, fileName, options) { return game.modules.get(MODULE_ID).api.importAzgaarText(text, fileName, options); }
   async generateWorld(options) {
     const out = await game.modules.get(MODULE_ID).api.generateTestWorld(options);

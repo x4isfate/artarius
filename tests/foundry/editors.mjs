@@ -459,6 +459,12 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       const btn=modal()?.querySelector('[data-life="'+action+'"]');
       assert(btn,"нет кнопки "+action);btn.click();await settle();
     };
+    // Второй игрок видел карту до новых объектов: для него всё дальше — новое.
+    const asPlayer=async fn=>{
+      try{game.user=game.users.get("p2");b.emit();await settle();return await fn()}
+      finally{game.user=gm;b.emit();await settle()}
+    };
+    await asPlayer(()=>{});
     const made=[];
     for(const [kind,name,type] of [["object","Переправа демиурга","marker"],["area","Земли демиурга","area-vow"],["line","Тропы демиурга","road"]]){
       s.inspect([4,3]);if(kind==="line")s.inspectToggle([4,4]);
@@ -478,6 +484,10 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       board.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,pointerId:3}));
     };
     assert(!document.querySelector(".ax-node"),"остались плавающие кнопки");
+    assert(!indicator(),"1.6.3: своё показано как новое");
+    // Дальше те же объекты поставил другой игрок.
+    await b.atlas.updateEmbeddedDocuments("JournalEntryPage",made.map(({id})=>({_id:id,"system.author":"p1"})));
+    b.emit();await settle();
     assert(indicator(),"нет нового объекта");
     const badge=indicator();
     assert(badge.node.parent===layer.renderer.markAnchors.get(id)?.node,"уведомление не прикреплено к метке");
@@ -543,13 +553,22 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     modal().querySelector("input").value="Защита переправы";await choose("status");
     await settle();assert(s.states.get(id).system.statuses.some(o=>o.name==="Защита переправы"),"не добавлен статус");
     card().close();await settle();
-    try{
-      game.user=game.users.get("p2");b.emit();await settle();
+    const changed=()=>signals.entries.some(e=>e.item.id===id&&e.kind==="changed");
+    await asPlayer(async()=>{
       assert(indicator(),"прочтение одного пользователя скрыло объект от другого");
       await search();card().close();await settle();
-    }finally{game.user=gm;b.emit();await settle()}
-    assert(signals.entries.some(e=>e.item.id===id&&e.kind==="changed"),"нет индикатора изменения");
-    await info([4,3]);
-    assert(win("right").querySelector(`[data-id="${id}"] .ax-read-state.ax-changed`),"изменения не показаны в Инфо");
+      assert(!indicator()&&!changed(),"прочитанный объект остался отмеченным");
+    });
+    s.edit(id,st=>{st.system.statuses.push({id:"st-later",name:"Мост достроен"})},{now:true});await settle();
+    assert(!changed(),"1.6.3: своя правка показана как чужая");
+    await asPlayer(async()=>{
+      assert(changed(),"нет индикатора изменения");
+      await info([4,3]);
+      assert(win("right").querySelector(`[data-id="${id}"] .ax-read-state.ax-changed`),"изменения не показаны в Инфо");
+      document.querySelector(".ax-tools [data-life=feed]").click();await settle();
+      await choose("allread");
+      modal()?.close();await settle();
+      assert(!signals.entries.some(e=>["new","changed"].includes(e.kind)),"1.6.3: «Отметить всё как просмотренное» оставило значки");
+    });
   });
 }

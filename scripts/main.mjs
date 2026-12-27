@@ -7,7 +7,7 @@ import FeatureModel from "./data/feature-model.mjs";
 import AspectModel from "./data/aspect-model.mjs";
 import NewsApp from "./apps/news-app.mjs";
 import * as store from "./data/store.mjs";
-import { getAtlas, ensureAtlas, upgradeAtlas, getClaims, getTypes, pageToState } from "./data/store.mjs";
+import { getAtlas, ensureAtlas, upgradeAtlas, syncOwnership, getClaims, getTypes, pageToState } from "./data/store.mjs";
 import HexLayer, { LAYER_NAME, runtime, inputDebug, boardElement } from "./canvas/hex-layer.mjs";
 import FoundryBackend, { isWorldScene, worldOf } from "./foundry-backend.mjs";
 import Studio from "./studio.mjs";
@@ -110,11 +110,11 @@ Hooks.once("init", () => {
     debugInput: (on = true) => { inputDebug.on = !!on; inputDebug.warned = false; return inputDebug.on; },
     generateTestWorld: options => generateTestWorld(options),
     openWorldSettings: () => openWorldSettings(),
-    applyWorldSettings: values => applyWorldSettings(values),
+    applyWorldSettings: (values, options) => applyWorldSettings(values, options),
     worldInfo: () => worldInfo(),
     importAzgaarText: (text, fileName, options) => importAzgaarText(text, fileName, options),
     /** Перестроить поле: resizeWorld({ cols, rows, size }). Элементы переносятся на новое поле. */
-    resizeWorld: (dims, scene = canvas.scene) => resizeWorld(scene, dims),
+    resizeWorld: (dims, scene = canvas.scene, options = {}) => resizeWorld(scene, dims, options),
     /** Размер поля текущей сцены: { cols, rows, size }. */
     sceneDims: (scene = canvas.scene) => sceneDims(scene),
     createWorldScene: options => createWorldScene(options),
@@ -132,7 +132,7 @@ Hooks.once("init", () => {
      */
     registerQuickAction: (idOrDef, action = {}) => {
       const def = typeof idOrDef === "object" ? idOrDef : { ...action, id: idOrDef };
-      if ( !def?.id ) throw new Error("artarius | registerQuickAction: нужен id");
+      if ( !def?.id ) throw new Error("artarius | registerQuickAction: id is required");
       if ( typeof def.label === "string" && game.i18n?.has?.(def.label) ) def.label = game.i18n.localize(def.label);
       EXTRA_ACTIONS.set(def.id, def);
       studio.changed("ui");
@@ -147,17 +147,18 @@ Hooks.once("init", () => {
 
 /**
  * Ошибки модуля видны на экране, а не только в консоли: при поломке у игрока сразу есть текст, который можно прислать.
- * Каждое сообщение показывается один раз за сессию.
+ * Каждая ошибка показывается один раз за сессию.
  */
 const shownErrors = new Set();
 function showModuleError(err) {
   const stack = String(err?.stack ?? "");
   if ( !stack.includes(`modules/${MODULE_ID}/`) ) return;
-  const msg = String(err?.message ?? err);
-  if ( shownErrors.has(msg) ) return;
-  shownErrors.add(msg);
   const at = /modules\/artarius\/([^\s)]+)/.exec(stack)?.[1] ?? "";
-  ui.notifications?.error(`Artarius: ${msg}${at ? ` (${at})` : ""}`, { permanent: true });
+  const message = `${err?.message ?? err}${at ? ` (${at})` : ""}`;
+  if ( shownErrors.has(message) ) return;
+  shownErrors.add(message);
+  console.error(`${MODULE_ID} |`, err);
+  ui.notifications?.error(game.i18n?.format("VMAP.Notify.error", { message }) ?? message, { permanent: true });
 }
 window.addEventListener("error", ev => showModuleError(ev.error));
 window.addEventListener("unhandledrejection", ev => showModuleError(ev.reason));
@@ -172,6 +173,7 @@ Hooks.once("ready", () => {
   const { backend, studio } = runtime;
   game.socket.on(SOCKET, onSocket);
   prepareMail();
+  guardPages(allAtlases());
   rememberClaimStatuses();
   const host = new FoundryHost({ onClose: name => runtime.ui?.windowClosed(name) });
   runtime.ui = new ArtariusUI(studio, backend, { host, project: screenPoint });
@@ -180,6 +182,8 @@ Hooks.once("ready", () => {
   Hooks.on("renderActorSheet",(sheet,html)=>addTrace(runtime.ui,sheet,html));
   Hooks.on("renderApplicationV2",(sheet,html)=>{if(sheet.document?.documentName==="Actor")addTrace(runtime.ui,sheet,html)});
   host.onDockChange = () => runtime.ui?.render();
+  // Прикреплённое окно открылось, закрылось или подвинулось: нижним панелям нужно новое место.
+  host.onLayout = () => runtime.ui?.placeBars();
   // Свёрнутая или развёрнутая боковая панель Foundry меняет край, к которому прижата правая панель.
   Hooks.on("renderSidebar", () => runtime.ui.life.fitSidebar());
   Hooks.on("collapseSidebar", () => {
@@ -217,7 +221,11 @@ Hooks.on("canvasPan", (board, position) => {
   board?.[LAYER_NAME]?.renderer?.setScale(position?.scale ?? board.stage?.scale?.x ?? 1);
 });
 
-Hooks.on("canvasTearDown",()=>{for(const d of document.querySelectorAll("dialog.art-life"))d.close()});
+Hooks.on("canvasTearDown", () => {
+  for ( const d of document.querySelectorAll("dialog.art-life") ) d.close();
+  // Недописанная правка карточки принадлежит этой сцене: записываем, пока её не сменили.
+  runtime.studio?.flush();
+});
 Hooks.on("canvasReady", async () => {
   const { backend, studio } = runtime;
   if ( !backend ) return;
@@ -235,9 +243,10 @@ Hooks.on("canvasReady", async () => {
   studio.box = null;
   studio.hudMenu = null;
   studio.clearHistory?.();
+  studio.flush();
   syncUI();
   if ( isWorldScene() && game.user.isGM ) {
-    const atlas = getAtlas(canvas.scene) ?? await ensureAtlas(canvas.scene);
+    const atlas = await ensureAtlas(canvas.scene);
     if ( await upgradeAtlas(atlas) ) await migrateAreas(atlas);
     // Превью в списке сцен: снимаем один раз, если его ещё нет. Дальше его обновляют импорт, генератор и кнопка.
     if ( !canvas.scene.thumb ) scheduleThumb(1500);
@@ -273,7 +282,7 @@ function sceneSwitcher(root) {
     },{once:true});
     toggle.append(logo);
   }
-  toggle.title=world?"Инструменты Foundry":"Карты Артария";
+  toggle.title=L(world?"ART.Controls.foundry":"ART.Controls.maps");
   toggle.setAttribute("aria-label",toggle.title);
   if(world){
     list.prepend(item);
@@ -322,8 +331,11 @@ function scheduleThumb(delay = 1200) {
 }
 Hooks.on("artarius.commit", onDirectCommit);
 
-Hooks.on("artarius.importAzgaar", () => scheduleThumb());
-Hooks.on("artarius.generate", () => scheduleThumb());
+// Новый мир и импорт заменяют элементы пачкой, мимо истории: старые шаги Ctrl+Z к новой карте не относятся.
+for ( const hook of ["artarius.importAzgaar", "artarius.generate"] ) Hooks.on(hook, () => {
+  runtime.studio?.clearHistory();
+  scheduleThumb();
+});
 
 /**
  * Области 0.2 → зоны на гексах. Свободный контур переходит в гексы под ним.
@@ -360,24 +372,29 @@ async function migrateAreas(atlas) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Ошибки модуля не должны пропадать молча                            */
-/* ------------------------------------------------------------------ */
-
-function reportError(err) {
-  const stack = String(err?.stack ?? "");
-  if ( !stack.includes(`modules/${MODULE_ID}/`) ) return;
-  console.error(`${MODULE_ID} |`, err);
-  ui.notifications?.error(game.i18n.format("VMAP.Notify.error", { message: err?.message ?? String(err) }), { permanent: true });
-}
-window.addEventListener("error", ev => reportError(ev.error));
-window.addEventListener("unhandledrejection", ev => reportError(ev.reason));
-
-/* ------------------------------------------------------------------ */
 /*  Данные поменялись: перерисовать                                    */
 /* ------------------------------------------------------------------ */
 
 const emit = () => runtime.backend?.emit();
 const isCurrentAtlas = journal => !!journal && journal === getAtlas(canvas?.scene);
+
+/**
+ * Права на страницы скрытых элементов: игрок не должен открыть их через журнал атласа.
+ * Сверяются, когда меняются видимость типов, игроки или владельцы персонажей. Пишет один мастер.
+ */
+const unguarded = new Set();
+let guardTimer = null;
+function guardPages(atlases) {
+  if ( !game.user.isGM || game.users.activeGM?.isSelf === false ) return;
+  for ( const atlas of atlases ) if ( atlas ) unguarded.add(atlas);
+  clearTimeout(guardTimer);
+  guardTimer = setTimeout(async () => {
+    const list = [...unguarded];
+    unguarded.clear();
+    for ( const atlas of list ) if ( game.journal.get(atlas.id) ) await syncOwnership(atlas).catch(err => console.error(`${MODULE_ID} | page ownership`, err));
+  }, 300);
+}
+const allAtlases = () => game.journal.filter(j => j.getFlag(MODULE_ID, "sceneId"));
 
 for ( const hook of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"] ) {
   Hooks.on(hook, page => { if ( page.type === FEATURE_TYPE ) emit(); });
@@ -399,11 +416,23 @@ Hooks.on("updateJournalEntryPage",(page,change,options,userId)=>{
   const atlas=game.journal.get(atlasId),row=atlas?.pages.get(id);
   if(!row)return;
   const st=pageToState(row);
-  if(publicFeature(st,getTypes(atlas)))recordEvents(atlas,[{id,kind:st.system.kind,what:"Обновлена статья",by:userId??game.user.id}]).catch(console.warn);
+  if(publicFeature(st,getTypes(atlas)))recordEvents(atlas,[{id,kind:st.system.kind,what:L("ART.Log.article"),by:userId??game.user.id}]).catch(console.warn);
 });
-Hooks.on("updateJournalEntry", journal => { if ( isCurrentAtlas(journal) ) emit(); });
+Hooks.on("updateJournalEntry", (journal, change) => {
+  if ( isCurrentAtlas(journal) ) emit();
+  if ( change.flags?.[MODULE_ID]?.types && journal.getFlag(MODULE_ID, "sceneId") ) guardPages([journal]);
+});
+// Личный журнал игрока удалили: мастер заводит новый, иначе игроку некуда отправлять заявки.
+Hooks.on("deleteJournalEntry", journal => {
+  if ( journal.getFlag(MODULE_ID, "privateFor") ) prepareMail();
+  emit();
+});
 Hooks.on("createJournalEntry", () => emit());
-Hooks.on("updateActor", () => emit());
+// Карте от персонажа нужны имя, портрет и владельцы. Хиты и ходы в бою её не касаются.
+Hooks.on("updateActor", (actor, change) => {
+  if ( ["name", "img", "ownership"].some(k => k in change) ) emit();
+  if ( "ownership" in change ) guardPages(allAtlases());
+});
 // Аспекты — предметы Foundry: их правка и папки перерисовывают окна.
 for ( const hook of ["createItem", "updateItem", "deleteItem"] ) {
   Hooks.on(hook, item => { if ( item.type === ASPECT_TYPE ) emit(); });
@@ -440,13 +469,14 @@ Hooks.on("updateScene", (scene, changes) => {
   } else if ( foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`) ) emit();
 });
 
-Hooks.on("createUser", prepareMail);
+Hooks.on("createUser", () => { prepareMail(); guardPages(allAtlases()); });
 Hooks.on("updateJournalEntry", (doc, change) => {
   const id = doc.getFlag(MODULE_ID, "privateFor");
   if (!id || (!game.user.isGM && game.user.id !== id) || game.settings.get(MODULE_ID,"mailboxes")?.[id] !== doc.id) return;
   const user = game.users.get(id);
   if (!user || !Object.keys(change.flags?.artarius ?? {}).some(k=>k !== "busy")) return;
   emit();
+  if (change.flags.artarius.types) guardPages(allAtlases());
   if (user.id === game.user.id) announceDecisions(user);
   if (game.user.isGM && change.flags.artarius.claims) autoApplyTrusted(user).catch(console.error);
 });
@@ -454,6 +484,7 @@ Hooks.on("updateUser", (user, changes) => {
   runtime.ui?.life?.refresh();
   // Закреплённый персонаж решает, демиург ли игрок, и кто видит скрытое.
   if ( "character" in changes ) emit();
+  if ( "character" in changes || "role" in changes ) guardPages(allAtlases());
   if ( !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`) ) return;
   emit();
   if ( user.isSelf ) announceDecisions(user);
@@ -628,9 +659,9 @@ async function openWorldSettings() {
       ${row("ART.Scene.gridColor", `<input type="color" name="gridColor" value="${esc(w.gridColor)}">`)}
       ${row("ART.Scene.gridAlpha", num("gridAlpha", w.gridAlpha, 0, 1, 0.05))}
       ${row("ART.World.style", `<select name="style">${["glass", "atlas", "flat"].map(v => `<option value="${v}" ${(w.style ?? "atlas") === v ? "selected" : ""}>${esc(L(`ART.World.style_${v}`))}</option>`).join("")}</select>`, "ART.World.styleHint")}
-      ${row("ART.World.glass", num("glass", w.glass ?? 74, 0, 100))}
+      <div class="art-glass-only">${row("ART.World.glass", num("glass", w.glass ?? 74, 0, 100))}
       ${row("ART.World.edgeMotifs", `<input type="checkbox" name="edgeMotifs" ${w.edgeMotifs ? "checked" : ""}>`)}
-      ${row("ART.World.glassMarks", `<select name="glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${(w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(L(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}
+      ${row("ART.World.glassMarks", `<select name="glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${(w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(L(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}</div>
       ${row("ART.World.rough", `<input type="checkbox" name="rough" ${w.rough ? "checked" : ""}>`, "ART.World.roughHint")}
       <p class="hint">${esc(L("ART.Scene.settingsHint"))}</p>`,
     ok: {
@@ -651,14 +682,20 @@ async function openWorldSettings() {
     rejectClose: false
   });
   if ( !result ) return;
-  await applyWorldSettings(result);
+  await applyWorldSettings(result, { ask: true });
 }
 
-/** Записать настройки мира: { dims: { cols, rows, size }, world: { baseColor, gridColor, gridAlpha, rough } }. */
-async function applyWorldSettings({ dims, world }, scene = canvas.scene) {
+/**
+ * Записать настройки мира: { dims: { cols, rows, size }, world: { baseColor, gridColor, gridAlpha, rough } }.
+ * ask — спросить, если на меньшем поле что-то пропадёт. Отказ возвращает false, тогда не меняется ничего.
+ */
+async function applyWorldSettings({ dims, world }, { ask = false } = {}) {
+  const scene = canvas.scene;
   if ( !scene || !game.user.isGM ) return;
   // Сначала поле: правка флагов тоже перерисовывает холст и сбила бы ожидание перерисовки после смены сетки.
-  if ( dims && await resizeWorld(scene, dims) ) ui.notifications.info(game.i18n.format("ART.World.resized", normalizeDims(dims)));
+  const resized = dims ? await resizeWorld(scene, dims, { ask }) : false;
+  if ( resized === null ) return false;
+  if ( resized ) ui.notifications.info(game.i18n.format("ART.World.resized", normalizeDims(dims)));
   if ( world ) {
     const settings = { ...worldOf(scene), ...world };
     if ( typeof world.rough === "boolean" ) settings.roughSet = true;

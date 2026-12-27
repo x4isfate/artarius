@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./harness/i18n.mjs";
 import { publicFeature,eventOf,credited } from "../scripts/data/chronicle.mjs";
 
 const types=[{id:"mark"},{id:"closed",visibility:{mode:"some",users:["u"]}}];

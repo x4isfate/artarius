@@ -9,6 +9,7 @@
  * на элементе, ложится внутрь этого аспекта.
  */
 import { BASE_STATUSES, BASE_ASPECTS } from "./statuses.mjs";
+import { baseEntry } from "./builtin-names.mjs";
 
 /** Простые значки на выбор (Font Awesome). Картинки из библиотеки и свои файлы — через общий выбор значка. */
 export const ASPECT_ICONS = [
@@ -251,8 +252,8 @@ export function baseItems() {
     }
   });
   return [
-    ...BASE_STATUSES.map(b => status(b)),
-    ...BASE_ASPECTS.flatMap(a => [
+    ...BASE_STATUSES.map(baseEntry).map(b => status(b)),
+    ...BASE_ASPECTS.map(baseEntry).flatMap(a => [
       { name: a.name, group: a.group ?? "", parentKey: "", system: { kind: "aspect", icon: a.icon ?? "", emoji: "", tint: true, color: "#8f7bb5", description: a.description ?? "", steps: 0, start: null, statusIds: [], parentId: "", key: a.key } },
       ...a.statuses.map(s => status({ ...s, group: a.group }, a.key))
     ])

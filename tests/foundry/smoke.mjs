@@ -1079,4 +1079,85 @@ await check("Витрувий: оба листа, смена темы, подс�
   }
 });
 
+/* 1.6.3: исправления по аудиту -------------------------------------------- */
+
+/** Ответить на вопросы «Да / Нет» заранее. Возвращает заданные вопросы. */
+const answering = async (answer, fn) => {
+  const D = foundry.applications.api.DialogV2;
+  const real = D.confirm, asked = [];
+  D.confirm = async o => { asked.push(o.content); return answer; };
+  try { await fn(); } finally { D.confirm = real; }
+  return asked;
+};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+await check("1.6.3: страница скрытого элемента закрыта от игроков, у открытого доступ прежний", async () => {
+  const s = api().studio, atlas = api().getAtlas(scene);
+  await s._commit([{ action: "create", id: "secretsecret0001", state: { id: "secretsecret0001", name: "Тайник", text: "секрет",
+    system: { kind: "object", typeId: "city", geometry: { cell: [1, 1], ...hexAt([1, 1]) }, visibility: { mode: "gm", users: [] } } } }]);
+  const page = atlas.pages.get("secretsecret0001");
+  assert(page.ownership?.default === 0 && page.ownership.p1 === 0, `права ${JSON.stringify(page.ownership)}`);
+  s.edit(page.id, st => { st.system.visibility = { mode: "some", users: ["p1"] }; });
+  await s.flush();
+  assert(page.ownership.default === 0 && page.ownership.p1 === -1 && page.ownership.p2 === 0, `выбранный игрок ${JSON.stringify(page.ownership)}`);
+  s.edit(page.id, st => { st.system.visibility = { mode: "all", users: [] }; });
+  await s.flush();
+  assert(page.ownership.default === -1 && page.ownership.p2 === -1, `открытый ${JSON.stringify(page.ownership)}`);
+  const plain = atlas.pages.find(p => p.id !== page.id && !p.getFlag("artarius", "guard"));
+  const types = atlas.getFlag("artarius", "types");
+  await atlas.update({ "flags.artarius.types": types.map(t => t.id === plain.system.typeId ? { ...t, visibility: { mode: "gm", users: [] } } : t) });
+  await wait(400);
+  assert(plain.ownership?.default === 0, "скрытый тип не закрыл страницы своих элементов");
+  await atlas.update({ "flags.artarius.types": types });
+  await wait(400);
+  assert(plain.ownership?.default === -1, "открытый тип не вернул доступ");
+});
+
+await check("1.6.3: новый мир и меньшее поле спрашивают, отказ ничего не меняет", async () => {
+  const b = api().backend, atlas = api().getAtlas(scene);
+  const ids = atlas.pages.map(p => p.id).join();
+  const asked = await answering(false, async () => {
+    assert(await b.generateWorld({ seed: "no", clear: true, ask: true }) === null, "мир создан после отказа");
+    assert(await b.applyWorldSettings({ dims: { cols: 6, rows: 5, size: scene.grid?.size ?? 100 }, world: { baseColor: "#010203" } }, { ask: true }) === false, "поле перестроено после отказа");
+  });
+  assert(asked.length === 2 && asked.every(q => /\d/.test(q)), `вопросы: ${asked.join(" / ")}`);
+  assert(atlas.pages.map(p => p.id).join() === ids, "элементы пропали");
+  assert(scene.getFlag("artarius", "world").baseColor !== "#010203", "настройки записаны после отказа");
+});
+
+await check("1.6.3: после нового мира Ctrl+Z не трогает старые шаги", async () => {
+  const s = api().studio;
+  s._remember({ label: "update", undo: async () => { throw new Error("старый шаг"); }, redo: async () => {} });
+  await api().generateTestWorld({ seed: "again", realmCount: 1, clear: true });
+  await F.settle();
+  assert(s._history.length === 0, "история осталась");
+});
+
+await check("1.6.3: копия сцены получает свой атлас, правки копии оригинал не меняют", async () => {
+  const atlas = api().getAtlas(scene);
+  const twin = new F.Scene({ ...scene.toObject(), _id: "sc1copy", name: "Мир (копия)" });
+  game.scenes.set(twin.id, twin);
+  assert(api().getAtlas(twin) === null, "копия смотрит в чужой атлас");
+  const [own, again] = await Promise.all([api().ensureAtlas(twin), api().ensureAtlas(twin)]);
+  assert(own === again && own !== atlas, "атлас копии не создан или создан дважды");
+  assert(own.pages.size === atlas.pages.size, "элементы не скопированы");
+  const first = own.pages.contents[0];
+  await own.updateEmbeddedDocuments("JournalEntryPage", [{ _id: first.id, name: "Только копия" }]);
+  assert(atlas.pages.get(first.id)?.name !== "Только копия", "правка копии попала в оригинал");
+  assert(api().getAtlas(twin) === own && api().getAtlas(scene) === atlas, "атласы перепутались");
+  game.scenes.delete(twin.id);
+  await own.delete();
+});
+
+await check("1.6.3: удалённый журнал заявок игрока создаётся заново", async () => {
+  await prepareMail();
+  const old = mailbox(p1);
+  assert(old, "журнала не было");
+  await old.delete();
+  await prepareMail();
+  const now = mailbox(p1);
+  assert(now && now.id !== old.id, "новый журнал не создан");
+  assert(F.notes.some(([, t]) => t.includes("был удалён")), "мастеру не сказали");
+});
+
 window.__done = true;

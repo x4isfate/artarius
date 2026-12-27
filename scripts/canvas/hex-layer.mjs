@@ -246,7 +246,7 @@ export default class HexLayer extends InteractionLayer {
       const p = scenePoint(ev, el);
       if ( ev.button === 2 ) { down = { right: true, x: ev.clientX, y: ev.clientY }; return; }
       if ( ev.button !== 0 ) return;
-      const hit = !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && this.renderer.signals.hit(p);
+      const hit = s.tool === "select" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && this.renderer.signals.hit(p);
       if(hit){
         last=null;
         down={signal:hit,alpha:hit.node.alpha,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId};
@@ -299,7 +299,8 @@ export default class HexLayer extends InteractionLayer {
         }
         return;
       }
-      if(!down)hover(ev.target===el&&s?.tool&&this._owns()?this.renderer.signals.hit(scenePoint(ev,el)):null);
+      // Гербы и значки ловят щелчок только в «Осмотре»: кистью, метками и линиями работают прямо поверх них.
+      if(!down)hover(ev.target===el&&s?.tool==="select"&&this._owns()?this.renderer.signals.hit(scenePoint(ev,el)):null);
       if ( !s?.tool || !this._owns() ) return;
       if ( ev.target !== el && !down ) {
         // Курсор ушёл с холста на окно: подсветку гекса снять.
@@ -345,6 +346,8 @@ export default class HexLayer extends InteractionLayer {
     add(window, "keydown", ev => {
       if(down?.signal&&ev.key==="Escape"){cancelSignal();ev.stopPropagation();return}
       if ( ev.target?.matches?.("input, textarea, select, [contenteditable]") ) return;
+      // Открыто окно, которое ждёт ответа, или работают внутри страницы мира: клавиши карте не достаются.
+      if ( ev.target?.closest?.("dialog[open]") || document.querySelector("dialog.art-life[open], dialog:modal") ) return;
       if ( !runtime.studio?.tool ) return;
       const s = runtime.studio;
       const ctrl = ev.ctrlKey || ev.metaKey;
@@ -361,7 +364,7 @@ export default class HexLayer extends InteractionLayer {
       // эти клавиши наши, а не панели макросов Foundry.
       const digit = /^Digit([1-6])$/.exec(ev.code);
       if ( digit && !ctrl && !ev.altKey && !ev.shiftKey ) { own(); s.setMode(MODES[Number(digit[1]) - 1]); return; }
-      if ( ev.key === "Enter" && runtime.studio.tool === "line" ) {
+      if ( ev.key === "Enter" && runtime.studio.tool === "line" && !ev.target?.matches?.("button, a, summary") ) {
         ev.preventDefault();
         runtime.studio.finishLine();
       }

@@ -62,13 +62,19 @@ export function inspectSeals(s, sum, life) {
   const badge=life?.readBadges();
   // Start with the realm at twelve o'clock, then follow the GM's layer order.
   items.sort((a, b) => Number(b.layer === "politics") - Number(a.layer === "politics"));
+  // With marks on the hex the centre belongs to them, and the number takes a place of its own in the ring.
+  const slots = items.length + (sum.marks?.length ? 1 : 0);
+  const at = n => {
+    const angle = 2 * Math.PI * n / slots;
+    return `--dx:${Math.sin(angle).toFixed(5)};--dy:${(-Math.cos(angle)).toFixed(5)}`;
+  };
   const buttons = items.map(({ id, label, art, shown }, i) => {
-    const angle = 2 * Math.PI * i / items.length;
     return `<button type="button" class="art-seal-btn" data-action="hudDetails" data-id="${esc(id)}"
       data-layer-on="${shown}" aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${s.rightOpen && s.openId === id}"
-      style="--dx:${Math.sin(angle).toFixed(5)};--dy:${(-Math.cos(angle)).toFixed(5)}">${art}${badge?.(id)??""}</button>`;
+      style="${at(i)}">${art}${badge?.(id)??""}</button>`;
   }).join("");
-  return `<div class="art-seals" data-count="${items.length}"><span class="art-seal-count">${items.length}</span>${buttons}</div>`;
+  const count = slots > items.length ? ` art-seal-aside" style="${at(items.length)}` : "";
+  return `<div class="art-seals" data-count="${slots}"><span class="art-seal-count${count}">${items.length}</span>${buttons}</div>`;
 }
 
 // Return the vertical extent to keep clear of the quick inspection toolbar.

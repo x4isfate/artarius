@@ -52,6 +52,9 @@ export function markerType(type, emoji) {
   };
 }
 
+/** Все известные типы маркеров: по ним узнаются встроенные названия. */
+export const MARKER_TYPES = [...Object.keys(MARKER_NAMES), ""].map(type => markerType(type));
+
 /** Войска: сухопутные и флот, без состава. */
 export const ARMY_TYPES = [
   { id: "army", kind: "object", name: "Армия", folder: ARMY_FOLDER, style: { icon: "modules/artarius/assets/icons/crossed-swords.svg", color: "#e05a4a", size: 0.5, labelSize: 13, shape: "shield" } },

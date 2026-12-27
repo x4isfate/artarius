@@ -109,12 +109,23 @@ export default class FoundryHost {
     return { left: Math.max(0, Math.round(edge - width - 6)), top: 6, width, height: Math.max(200, window.innerHeight - 12) };
   }
 
+  /** Правый край свободной карты: до прикреплённого окна, если оно открыто, иначе весь экран. */
+  freeRight() {
+    let right = window.innerWidth;
+    for ( const [name, on] of Object.entries(this.docked) ) {
+      const w = this.windows[name];
+      if ( on && w?.rendered && !w.minimized && Number.isFinite(w.position?.left) ) right = Math.min(right, w.position.left);
+    }
+    return Math.max(0, right);
+  }
+
   _dock(name) {
     const w = this.windows[name];
     if ( !w?.rendered ) return;
     this._docking = true;
     try { w.setPosition(this._dockPos(name)); } finally { this._docking = false; }
     w.element?.classList.add("art-docked");
+    this.onLayout?.();
   }
 
   /** Прикрепить окно к правому краю или открепить. */
@@ -204,6 +215,7 @@ export default class FoundryHost {
 
   _closed(name) {
     this.titles[name] = null;
+    if ( this.docked[name] ) this.onLayout?.();
     if ( this._closing.delete(name) ) return;
     this.onClose?.(name);
   }

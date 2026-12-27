@@ -72,6 +72,11 @@ export default class AzgaarApp extends ApplicationV2 {
   /** @override */
   async _renderHTML() {
     const o = this.importOptions;
+    // Ширина в гексах набиралась для другой сцены.
+    if ( this.sceneId !== canvas.scene?.id ) {
+      this.sceneId = canvas.scene?.id;
+      o.cols = null;
+    }
     const parts = Object.keys(AZGAAR_PARTS).map(k => `<label class="art-check"><input type="checkbox" data-part="${k}" ${o.parts[k] ? "checked" : ""}> ${esc(L(`VMAP.Azgaar.part.${k}`))}</label>`).join("");
     const div = document.createElement("div");
     div.className = "artarius-azgaar";
@@ -119,7 +124,7 @@ export default class AzgaarApp extends ApplicationV2 {
     this.busy = true;
     this.render();
     try {
-      await importAzgaarText(await file.text(), file.name, this.importOptions);
+      await importAzgaarText(await file.text(), file.name, { ...this.importOptions, ask: true });
     } finally {
       this.busy = false;
       this.render();
@@ -146,6 +151,7 @@ export async function importAzgaarText(text, fileName = "", options = {}) {
   const problem = validateAzgaar(data);
   if ( problem ) { ui.notifications.error(L(`VMAP.Azgaar.error.${problem}`)); return null; }
   const result = await importAzgaar(data, scene, options);
+  if ( !result ) return null;
   ui.notifications.info(game.i18n.format("VMAP.Azgaar.done", result.stats));
   return result;
 }
@@ -154,20 +160,29 @@ export async function importAzgaarText(text, fileName = "", options = {}) {
  * Импорт выгрузки Azgaar на гексы сцены. Есть в API для макросов.
  * options: { parts, replace, fit, cols }. fit — подогнать поле сцены под пропорции карты,
  * cols — сколько гексов по ширине (по умолчанию как сейчас).
+ * ask — сначала спросить, если на сцене что-то удалится (так делают окна). Отказ возвращает null.
  */
-export async function importAzgaar(data, scene = canvas.scene, { parts = AZGAAR_PARTS, replace = true, fit = false, cols = null } = {}) {
+export async function importAzgaar(data, scene = canvas.scene, { parts = AZGAAR_PARTS, replace = true, fit = false, cols = null, ask = false } = {}) {
   if ( !game.user.isGM ) throw new Error(L("VMAP.Azgaar.gmOnly"));
   if ( scene !== canvas.scene ) throw new Error(L("VMAP.Azgaar.noScene"));
   // Поле под пропорции карты: ширина в гексах как задано, высота по карте.
-  if ( fit && data?.info?.width && data?.info?.height ) {
-    const d = sceneDims(scene);
-    const c = Math.round(cols || d.cols);
-    await resizeWorld(scene, { cols: c, rows: rowsForAspect(c, data.info.height / data.info.width, d.size), size: d.size });
+  const d = sceneDims(scene);
+  const c = Math.round(cols || d.cols);
+  const dims = fit && data?.info?.width && data?.info?.height
+    ? { cols: c, rows: rowsForAspect(c, data.info.height / data.info.width, d.size), size: d.size }
+    : null;
+  if ( ask ) {
+    const { gone, cut } = dims ? lossesOf(scene, dims) : { gone: [], cut: [] };
+    const ids = new Set([...(replace && getAtlas(scene)?.pages || [])].filter(p => p.type === FEATURE_TYPE && p._source.system?.ext?.azgaar).map(p => p.id));
+    const lost = cut.filter(id => !ids.has(id)).length;
+    for ( const id of gone ) ids.add(id);
+    if ( !(await askLosses({ gone: ids.size, cut: lost }, lost ? "ART.World.resizeAsk" : "VMAP.Azgaar.replaceAsk")) ) return null;
   }
+  if ( dims ) await resizeWorld(scene, dims);
   const api = game.modules.get(MODULE_ID).api;
   const grid = api.backend.grid;
   const rect = canvas.dimensions.sceneRect;
-  const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
+  const atlas = await ensureAtlas(scene);
   const built = buildAzgaarFeatures(data, {
     rect, parts, hexes: grid.allCells(), center: grid.center, cellAt: grid.cellAt,
     newId: () => foundry.utils.randomID()

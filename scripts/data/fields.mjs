@@ -87,14 +87,6 @@ export const RAMPS = {
   pop: [[0, "#f3e3f4"], [5, "#c98bd3"], [30, "#7a2e93"], [100, "#3b0b52"]]
 };
 
-/** Подпись значения для подсказки. */
-export function fieldLabel(id, value) {
-  if ( value === null || value === undefined ) return "";
-  if ( id === "temp" ) return `${Math.round(value)} °C`;
-  if ( id === "pop" ) return value >= 1 ? `${Math.round(value)} тыс.` : `${Math.round(value * 1000)}`;
-  return String(Math.round(value));
-}
-
 /**
  * Поля для генератора: высота 0–100 (море ниже 20), температура от широты и высоты,
  * осадки из влажности, население по местности.

@@ -5,6 +5,7 @@ import { resolveStyleOf } from "../canvas/style.mjs";
 import { describeOp } from "./describe.mjs";
 import { isHidden } from "../data/access.mjs";
 import { getAtlas, atlasStates, getTypes, getLayers, pageToState } from "../data/store.mjs";
+import { localTypes, localLayers } from "../data/localize.mjs";
 
 /**
  * Сообщения о карте в чате: новая заявка (мастеру, со звуком), принятая заявка
@@ -22,7 +23,7 @@ const enabled = () => game.settings.get(MODULE_ID, "chatChanges");
 
 function ctxFor(scene) {
   const atlas = getAtlas(scene);
-  const types = getTypes(atlas), layers = getLayers(atlas);
+  const types = localTypes(getTypes(atlas)), layers = localLayers(getLayers(atlas));
   return {
     types,
     t: (k, d) => (d ? F(k, d) : L(k)),
@@ -126,7 +127,7 @@ function publicRows(before, after, types) {
 async function publish(scene, changes, entries=[]) {
   if (!scene || !game.user.isGM) return;
   const log=[];
-  const atlas = getAtlas(scene), types = getTypes(atlas);
+  const atlas = getAtlas(scene), types = localTypes(getTypes(atlas));
   for (const { id, before, chat = true } of changes) {
     const page = atlas?.pages.get(id);
     const after = page ? pageToState(page) : null;
@@ -205,13 +206,13 @@ const directEvents=new Map();
 function logDirect(atlas,before,page){
   let group=directEvents.get(atlas);
   if(!group){
-    group={events:[],types:getTypes(atlas)};directEvents.set(atlas,group);
+    group={events:[],types:localTypes(getTypes(atlas))};directEvents.set(atlas,group);
     queueMicrotask(()=>directEvents.delete(atlas));
   }
   const event=historyOf(before,page?pageToState(page):null,group.types);
   if(!event)return;
   group.events.push(event);
-  if(group.events.length===1)recordEvents(atlas,group.events).catch(console.warn);
+  if(group.events.length===1)recordEvents(atlas,group.events,{fold:true}).catch(console.warn);
 }
 export function onDirectCommit(op, { scene, direct, before, source } = {}) {
   if (!direct || !game.user.isGM || !scene || source === "template") return;

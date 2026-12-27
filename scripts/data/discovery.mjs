@@ -1,13 +1,27 @@
 // Count objects, not the number of crests or historical edits.
-export function latestByObject(rows) {
+/** What a reader has seen of a history row: a coalesced row keeps its key and raises rev. */
+export const rowMark = row => row.rev ? row.key + "." + row.rev : row.key;
+
+/** Newest meaningful row per object, rows go from new to old. Own changes are no news for the reader. */
+export function latestByObject(rows, reader = null) {
   const latest = new Map();
-  for (const row of rows) if (!row.visual && !latest.has(row.id)) latest.set(row.id,row.key);
+  for (const row of rows) {
+    if (row.visual || (reader && row.by === reader)) continue;
+    if (!latest.has(row.id)) latest.set(row.id,{mark:rowMark(row),date:row.date ?? 0,made:0});
+    if (row.created) latest.get(row.id).made = row.date ?? 0;
+  }
   return latest;
 }
 
-export function indicator(id,latest,read) {
-  if (!Object.hasOwn(read,id)) return "new";
-  return read[id] === (latest.get(id) ?? "-") ? "" : "changed";
+/**
+ * "new": someone else created the object after the reader's starting point.
+ * "changed": it changed since the reader opened it, or since the starting point.
+ */
+export function indicator(id,latest,read,{since = 0,created = 0} = {}) {
+  const row = latest.get(id);
+  if (Object.hasOwn(read,id)) return !row || read[id] === row.mark ? "" : "changed";
+  if (Math.max(created,row?.made ?? 0) > since) return "new";
+  return row && row.date > since ? "changed" : "";
 }
 
 // Stable map-space bins: panning must not shuffle the counters.
@@ -44,4 +58,20 @@ export function visibleEdge(points,width,height) {
     if(cost<score){score=cost;best={x,y};}
   }
   return best;
+}
+
+/**
+ * Hex for an automatic crest: the closest one to the start that holds no mark and no other crest.
+ * When every hex is taken, the start hex is returned with free = false.
+ */
+export function crestSpot(cells,start,busy,center) {
+  if(!start||!cells.length)return null;
+  const from=center(start);
+  let best=null,dist=Infinity;
+  for(const cell of cells) {
+    if(busy.has(cell[0]+","+cell[1]))continue;
+    const p=center(cell),d=(p.x-from.x)**2+(p.y-from.y)**2;
+    if(d<dist-1e-6){best=cell;dist=d}
+  }
+  return best?{cell:best,free:true}:{cell:start,free:false};
 }

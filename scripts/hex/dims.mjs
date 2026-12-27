@@ -47,6 +47,28 @@ export function rowsForAspect(cols, aspect, size = 100) {
   return clamp(rows, DIM_LIMITS.rows, 28);
 }
 
+/**
+ * Что пропадёт, если поле станет dims.cols × dims.rows: { gone: [id], cut: [id] }.
+ * gone — зоны и метки целиком за новым краем, cut — зоны, которые потеряют часть гексов.
+ * cells — гексы поля до перестройки. Считает по тем же правилам, что и remapFeatures.
+ */
+export function resizeLosses(states, { cells, dims }) {
+  const gone = [], cut = [];
+  if ( !cells.length ) return { gone, cut };
+  const [i0, j0] = minCell(cells);
+  const inside = ([i, j]) => i >= i0 && j >= j0 && i - i0 < dims.rows && j - j0 < dims.cols;
+  for ( const s of states.values() ) {
+    const g = s.system?.geometry ?? {};
+    if ( s.system?.kind === "area" ) {
+      const own = g.cells ?? [];
+      const left = own.filter(inside).length;
+      if ( !left ) gone.push(s.id);
+      else if ( left < own.length ) cut.push(s.id);
+    } else if ( s.system?.kind === "object" && g.cell && !inside(g.cell) ) gone.push(s.id);
+  }
+  return { gone, cut };
+}
+
 const minCell = cells => cells.reduce((m, [i, j]) => [Math.min(m[0], i), Math.min(m[1], j)], [Infinity, Infinity]);
 
 /**

@@ -495,7 +495,7 @@
 #artarius-hud .art-hud-count { margin-left: 8px; color: #ffcf8a; font-weight: 700; }
 
 /* Окно подробностей гекса: по содержимому, а не на полэкрана. */
-.artarius-part-right:not(.art-sized) .window-content { max-height: 75vh; }
+.artarius-part-right:not(.art-sized):not(.art-docked) .window-content { max-height: 75vh; }
 
 /* Макет C (0.7.0): список слева, правка справа ----------------------- */
 .artarius .art-split { display: grid; grid-template-columns: minmax(130px, 38%) 1fr; gap: 10px; align-items: start; }
@@ -619,7 +619,7 @@
 }
 
 /* 0.6.0: слои у названия сцены, как панель «Слои» в Azgaar */
-#artarius-layerbar { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 65; pointer-events: none; max-width: calc(100vw - 32px); }
+#artarius-layerbar { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 65; pointer-events: none; max-width: var(--art-free, calc(100vw - 32px)); }
 #artarius-layerbar[hidden] { display: none; }
 #artarius-layerbar > * { pointer-events: auto; }
 #artarius-layerbar .art-lb-toggle {
@@ -769,6 +769,11 @@
   #artarius-layerbar .art-mode > span, #artarius-layerbar .art-mode kbd { display: none; }
   #artarius-layerbar .art-mode.art-lb-toggle > span { display: none; }
 }
+/* Рядом открыто прикреплённое окно, и полная панель не помещается. */
+#artarius-layerbar.art-narrow .art-mode > span:not(.art-badge), #artarius-layerbar.art-narrow .art-mode kbd { display: none; }
+#artarius-layerbar.art-narrow .art-mode .art-preset { max-width: 90px; }
+#artarius-bar.art-narrow, #artarius-brushbar.art-narrow { width: max-content; max-width: var(--art-free); }
+#artarius-bar.art-narrow .art-bar-in, #artarius-brushbar.art-narrow .art-brush-in { flex-wrap: wrap; }
 
 /* Палитра типов плитками (макет Г). */
 .artarius .art-type-tiles { display: flex; flex-direction: column; gap: 4px; }
@@ -810,7 +815,7 @@
 /* «Удалено · Отменить» */
 #artarius-toast {
   position: fixed; left: 50%; bottom: 124px; transform: translateX(-50%); z-index: 70;
-  display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 10px; max-width: min(560px, var(--art-free, calc(100vw - 32px)));
   padding: 6px 6px 6px 14px; border-radius: 8px; border: 1px solid var(--art-line-2);
   background: rgba(24, 21, 18, 0.97); color: var(--art-ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
   animation: art-pop 0.15s ease-out;
@@ -1090,6 +1095,12 @@
 .artarius-news .art-news-new { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; background: #e8c27a; color: #141217; border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
 .artarius-news .art-news-foot { display: flex; align-items: center; gap: 10px; justify-content: space-between; border-top: 1px solid rgba(232, 214, 195, 0.18); padding-top: 8px; }
 .artarius-news .art-news-foot .art-btn { width: auto; }
+.artarius-news .art-news-foot .art-check { flex-direction: row; align-items: center; gap: 7px; }
+
+/* Настройки витража нужны только стилю «Витраж». */
+.art-glass-only { display: contents; }
+.artarius-dialog:not(:has(select[name="style"] option[value="glass"]:checked)) .art-glass-only,
+.artarius .art-acc:not(:has([data-wf="settings.style"] option[value="glass"]:checked)) .art-glass-only { display: none; }
 
 .artarius input[type="range"] { accent-color: var(--art-accent, #c9573f); }
 
