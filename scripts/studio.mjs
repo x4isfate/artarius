@@ -325,7 +325,8 @@ export default class Studio {
    * точку линии второй раз не ставим, гекс осмотра не открываем.
    */
   pointerDown(point, { shift = false, alt = false, ctrl = false, dragStart = false } = {}) {
-    if (this.listEditor && this.states.has(this.listEditor)) return;
+    // Открыта правка элемента из списка: щелчок по карте её заканчивает и работает как обычно.
+    if ( this.listEditor && this.states.has(this.listEditor) ) this.closeListEditor();
     const cell = this.grid.cellAt(point);
     const inside = this.grid.inBounds(cell);
     if(!dragStart)this.inspectPoint=inside&&this.tool==="select"?{x:point.x,y:point.y}:null;
@@ -550,7 +551,7 @@ export default class Studio {
     if ( this.hudMenu ) { this.hudMenu = null; this.changed("ui"); return true; }
     if ( this.folderMenu || this.aspectPick ) { this.folderMenu = null; this.aspectPick = null; this.changed("ui"); return true; }
     if ( this.markSel.size ) { this.markSel.clear(); this.changed("ui"); this.changed("overlay"); return true; }
-    if (this.listEditor) { this.listEditor = null; this.changed("ui"); return true; }
+    if (this.listEditor) { this.closeListEditor(); return true; }
     if ( this.typeForm ) { this.typeForm = null; this.changed("ui"); return true; }
     if ( this.hudOpen ) { this.closeHud(); return true; }
     if ( this.line.points.length ) { this.clearLine(); return true; }
@@ -578,6 +579,7 @@ export default class Studio {
   async attach(cells = this.selectedCells()) {
     if ( !cells.length ) return this.backend.notify("warn", this.t("ART.Zone.noCells"));
     const { states, types, layers } = this;
+    const restore = this._keepForm("zone");
     let ops;
     if ( this.zone.target && this.zone.target !== "new" && states.has(this.zone.target) ) {
       ops = attachOps({ states, types, layers, cells, target: this.zone.target });
@@ -602,10 +604,17 @@ export default class Studio {
       this.zone.target = id;
       this._resetForm("zone");
     }
-    await this._commit(ops);
-    for ( const c of cells ) this.selection.delete(cellKey(c));
+    // Не записалось — выделение и форма остаются, чтобы не набирать заново.
+    if ( await this._commit(ops) || !ops.length ) for ( const c of cells ) this.selection.delete(cellKey(c));
+    else restore();
     this.changed("ui");
     this.changed("overlay");
+  }
+
+  /** Запомнить форму инструмента: возвращает функцию, которая ставит её обратно, если запись не прошла. */
+  _keepForm(slot) {
+    const kept = plainClone(this[slot]);
+    return () => { Object.assign(this[slot], kept); };
   }
 
   /**
@@ -625,10 +634,11 @@ export default class Studio {
     const text = this.zone.text?.trim();
     if ( text ) state.text = text;
     const decorated = this._decorate(state, "zone");
+    const restore = this._keepForm("zone");
     this.zone.target = id;
     this._resetForm("zone");
-    await this._commit([{ action: "create", id, state: decorated }]);
-    this.backend.notify("info", this.t("ART.Zone.createdEmpty", { name: state.name }));
+    if ( await this._commit([{ action: "create", id, state: decorated }]) ) this.backend.notify("info", this.t("ART.Zone.createdEmpty", { name: state.name }));
+    else restore();
     this.changed("ui");
   }
 
@@ -643,8 +653,7 @@ export default class Studio {
     const layer = this.typeById(this.zone.typeId)?.layerId ?? "overlay";
     const ops = detachOps({ states: this.states, types: this.types, cells, zoneId: target })
       .filter(op => target || (this.inScope(layerIdOf(this.states.get(op.id), this.layerTypes)) && (this.zone.scope || layerIdOf(this.states.get(op.id), this.layerTypes) === layer)));
-    for ( const c of cells ) this.selection.delete(cellKey(c));
-    if ( ops.length ) await this._commit(ops);
+    if ( !ops.length || await this._commit(ops) ) for ( const c of cells ) this.selection.delete(cellKey(c));
     this.changed("ui");
     this.changed("overlay");
   }
@@ -661,8 +670,7 @@ export default class Studio {
     if ( !cells.length ) return this.backend.notify("warn", this.t("ART.Zone.noCells"));
     const ops = detachOps({ states: this.states, types: this.types, cells, layerId: this.zone.detachLayer || null });
     if ( !ops.length ) return this.backend.notify("info", this.t("ART.Zone.nothingToDetach"));
-    await this._commit(ops);
-    this.selection.clear();
+    if ( await this._commit(ops) ) this.selection.clear();
     this.changed("ui");
     this.changed("overlay");
   }
@@ -680,20 +688,20 @@ export default class Studio {
   /*  Метка                                                             */
   /* ---------------------------------------------------------------- */
 
-  async placeMarks(cells = this.selectedCells()) {
+  /** blank — метка без имени, описания и аспектов из окна «Метки»: так ставит быстрое меню гекса. */
+  async placeMarks(cells = this.selectedCells(), { blank = false } = {}) {
     if ( !cells.length ) return this.backend.notify("warn", this.t("ART.Mark.noCells"));
     if ( !this.typeById(this.mark.typeId) ) return this.backend.notify("warn", this.t("ART.Mark.noType"));
     const ops = markOps({
-      cells, typeId: this.mark.typeId, name: this.mark.name.trim(), types: this.types,
+      cells, typeId: this.mark.typeId, name: blank ? "" : this.mark.name.trim(), types: this.types,
       center: this.grid.center, newId: () => this.backend.newId()
     });
     const text = this.mark.text?.trim();
-    for ( const op of ops ) if ( op.action === "create" ) {
+    if ( !blank ) for ( const op of ops ) if ( op.action === "create" ) {
       if ( text ) op.state.text = text;
       op.state = this._decorate(op.state, "mark");
     }
-    await this._commit(ops);
-    for ( const c of cells ) this.selection.delete(cellKey(c));
+    if ( await this._commit(ops) ) for ( const c of cells ) this.selection.delete(cellKey(c));
     this.changed("ui");
     this.changed("overlay");
   }
@@ -771,17 +779,29 @@ export default class Studio {
   async deleteMarks(ids = [...this.markSel]) {
     const list = ids.map(id => this.stateOf(id)).filter(s => s?.system.kind === "object");
     if ( !list.length ) return;
-    for ( const s of list ) {
-      this._pending?.delete(s.id);
-      this.markSel.delete(s.id);
-      if ( this.openId === s.id ) this.openId = null;
-    }
     this.hudMenu = null;
-    await this._commit(list.map(s => ({ action: "delete", id: s.id, name: s.name })), { label: "delete" });
-    const name = list.length === 1 ? (list[0].name || this.t("ART.Card.unnamed")) : "";
-    this.showToast(list.length === 1 ? this.t("ART.Mark.deletedOne", { name }) : this.t("ART.Mark.deletedMany", { n: list.length }), { undo: true });
+    const gone = await this._deleteFeatures(list);
+    if ( gone.length ) this.showToast(gone.length === 1
+      ? this.t("ART.Mark.deletedOne", { name: shortName(gone[0].name || this.t("ART.Card.unnamed")) })
+      : this.t("ART.Mark.deletedMany", { n: gone.length }), { undo: true });
     this.changed("ui");
     this.changed("overlay");
+  }
+
+  /**
+   * Удалить элементы и вернуть те, что удалились на самом деле: часть могли не пустить права или отказ записи.
+   * Недописанная правка сначала сохраняется, иначе Ctrl+Z вернул бы элемент без неё.
+   */
+  async _deleteFeatures(list) {
+    if ( list.some(s => this._pending?.has(s.id)) ) await this.flush();
+    const saved = await this._commit(list.map(s => ({ action: "delete", id: s.id, name: s.name })), { label: "delete" });
+    const ids = new Set((saved || []).map(op => op.id));
+    for ( const id of ids ) {
+      this._pending?.delete(id);
+      this.markSel.delete(id);
+      if ( this.openId === id ) this.openId = null;
+    }
+    return list.filter(s => ids.has(s.id));
   }
 
   /** Сменить тип всем выбранным меткам одной записью. */
@@ -794,11 +814,31 @@ export default class Studio {
       const next = plainClone(s);
       next.system.typeId = typeId;
       ops.push({ action: "update", id, state: next });
-      this._pending?.delete(id);
     }
-    await this._commit(ops);
+    await this._commitOver(ops);
     this.changed("ui");
     this.changed("overlay");
+  }
+
+  /** Записать правки, которые уже содержат то, что ждало записи у тех же элементов. Не прошло — ждавшее остаётся ждать. */
+  async _commitOver(ops) {
+    const held = new Map();
+    for ( const { id } of ops ) if ( this._pending?.has(id) ) {
+      held.set(id, this._pending.get(id));
+      this._pending.delete(id);
+    }
+    const saved = await this._commit(ops);
+    const ids = new Set((saved || []).map(op => op.id));
+    let back = false;
+    for ( const [id, state] of held ) if ( !ids.has(id) && !this._pending.has(id) ) {
+      this._pending.set(id, state);
+      back = true;
+    }
+    if ( back ) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = setTimeout(() => this.flush(), 400);
+    }
+    return saved;
   }
 
   /** Корзина на панели гекса: удалить выбранные метки, одну метку гекса сразу или открыть список, что удалить. */
@@ -841,7 +881,8 @@ export default class Studio {
     this._recentTypes = [typeId, ...(this._recentTypes ?? []).filter(id => id !== typeId)].slice(0, 5);
     this.noteRecentType("object", typeId);
     this.hudMenu = null;
-    await this.markHere();
+    // Имя и описание, забытые в окне «Метки», к быстрой метке не относятся.
+    await this.markHere({ blank: true });
   }
 
   /**
@@ -918,11 +959,14 @@ export default class Studio {
       op.state = this._decorate(op.state, "line");
       ops = [op];
     }
+    const restore = this._keepForm("line");
     this.line.points = [];
     this.line.cells = [];
     this._resetForm("line");
-    await this._commit(ops);
-    if ( join ) this.backend.notify("info", this.t("ART.Line.joined", { name: join.keep.name || this.t("ART.Card.unnamed") }));
+    const saved = await this._commit(ops);
+    // Не записалось — точки остаются на карте, если новую линию ещё не начали.
+    if ( !saved && !this.line.points.length ) restore();
+    if ( saved && join ) this.backend.notify("info", this.t("ART.Line.joined", { name: join.keep.name || this.t("ART.Card.unnamed") }));
     this.changed("ui");
     this.changed("overlay");
   }
@@ -1102,6 +1146,8 @@ export default class Studio {
     if ( !type ) return;
     if ( !f.id ) type.id = this.backend.newId();
     const prevType = f.id ? plainClone(this.typeById(f.id)) : null;
+    // Личный тип игрока и после правки мастера остаётся у игрока.
+    if ( prevType?.personal ) type.personal = prevType.personal;
     // Элементы со своими значениями тех же полей (1.2): окно спрашивает, сбросить ли и их.
     const ov = f.id ? this.typeFormOverrides(f) : { list: [] };
     let resets = [];
@@ -1121,8 +1167,7 @@ export default class Studio {
       redo: () => this.backend.saveType(plainClone(savedType))
     };
     // Одна запись Ctrl+Z на тип и снятые правки элементов.
-    if ( resets.length ) await this._commit(resets, { label: "type", extra: typeUndo });
-    else this._remember({ label: "type", ...typeUndo });
+    if ( !resets.length || !(await this._commit(resets, { label: "type", extra: typeUndo })) ) this._remember({ label: "type", ...typeUndo });
     const slot = { area: "zone", object: "mark", line: "line" }[f.kind];
     this[slot].typeId = type.id;
     if ( slot === "zone" ) this.zone.target = "new";
@@ -1258,31 +1303,37 @@ export default class Studio {
     const rest = layers.filter(l => l.id !== id);
     const to = rest.find(l => l.id === "overlay")?.id ?? rest[0].id;
     const types = this.types.filter(t => t.kind === "area" && (t.layerId ?? "overlay") === id);
-    const zones = [...this.states.values()].filter(z => z.system.kind === "area" && z.system.layerId === id);
     const ask = this.t("ART.Layer.deleteAsk", { name: layer.name, n: types.length, to: rest.find(l => l.id === to).name });
     if ( !(await this.backend.confirm(ask)) ) return;
-    for ( const t of types ) if ( this.canEditType(t) ) await this.backend.saveType({ ...t, layerId: to });
-    // Линии и метки (1.1) удалённого слоя остаются без слоя.
-    for ( const t of this.types.filter(x => x.kind !== "area" && x.layerId === id) ) {
-      if ( !this.canEditType(t) ) continue;
-      const { personal, layerId, ...rest2 } = t;
-      await this.backend.saveType(rest2);
-    }
-    if ( zones.length ) {
-      await this._commit(zones.map(z => ({ action: "update", id: z.id, state: { ...z, system: { ...z.system, layerId: to } } })));
-    }
-    // Папки в удалённом слое (1.2) остаются без слоя.
-    const folders = this.folders();
-    if ( folders.some(f => f.layerId === id) ) {
-      await this.backend.setFolders?.(folders.map(f => {
-        if ( f.layerId !== id ) return f;
-        const { layerId, ...next } = f;
-        return next;
-      }));
-    }
-    await this.backend.setLayers(rest);
+    await this.flush();
+    // Зоны и их типы уходят в соседний слой, метки, линии и папки (1.1, 1.2) остаются без слоя.
+    const without = ({ layerId, ...x }) => x;
+    const move = x => x.kind === "area" ? { ...x, layerId: to } : without(x);
+    const oldTypes = this.types.filter(t => (types.some(x => x.id === t.id) || (t.kind !== "area" && t.layerId === id)) && this.canEditType(t)).map(plainClone);
+    const newTypes = oldTypes.map(move);
+    const oldFolders = this.folders().map(plainClone);
+    const newFolders = oldFolders.map(f => f.layerId === id ? without(f) : f);
+    const ops = [...this.states.values()].filter(s => s.system.layerId === id)
+      .map(s => ({ action: "update", id: s.id, state: { ...plainClone(s), system: { ...plainClone(s.system), layerId: s.system.kind === "area" ? to : "" } } }));
+    const write = async (list, dirs, next) => {
+      for ( const t of list ) await this.backend.saveType(plainClone(t));
+      if ( oldFolders.some(f => f.layerId === id) ) await this.backend.setFolders?.(plainClone(dirs));
+      await this.backend.setLayers(plainClone(next));
+    };
+    // Одна запись Ctrl+Z на всё: слой возвращается вместе со своими типами, папками и элементами.
+    const extra = { undo: () => write(oldTypes, oldFolders, layers), redo: () => write(newTypes, newFolders, rest) };
+    if ( ops.length && !(await this._commit(ops, { label: "layer", extra })) ) return;
+    await extra.redo();
+    if ( !ops.length ) this._remember({ label: "layer", subject: layer.name, ...extra });
     if ( this.layersOpen ) return this.pickLayer(to);
     this.settingsPick(to);
+  }
+
+  /** Закончить правку элемента, открытую из списка окна: набранное записывается. */
+  closeListEditor() {
+    this.listEditor = null;
+    this.flush();
+    this.changed("ui");
   }
 
   pickType(kind, id) {
@@ -1406,10 +1457,10 @@ export default class Studio {
   }
 
   /** Поставить метку выбранного типа на осматриваемый гекс. */
-  async markHere() {
+  async markHere({ blank = false } = {}) {
     if ( !this.inspected ) return;
     this._ensureType("mark", "object");
-    await this.placeMarks(this.inspectCells());
+    await this.placeMarks(this.inspectCells(), { blank });
   }
 
   /** Добавить осматриваемый гекс в зону, выбранную в инструменте «Зона». */
@@ -1538,41 +1589,71 @@ export default class Studio {
 
   /** Поменять элемент: fn получает копию состояния и правит её. Запись с задержкой, чтобы не дёргать базу на каждую букву. */
   edit(id, fn, { now = false } = {}) {
-    const base = this._pending?.get(id) ?? this.states.get(id);
+    const base = this.stateOf(id);
     if ( !base ) return;
     const state = plainClone(base);
     fn(state);
     this._pending ??= new Map();
     this._pending.set(id, state);
+    this._pendingScene = this.backend.sceneId;
     clearTimeout(this._saveTimer);
     if ( now ) return this.flush();
     this._saveTimer = setTimeout(() => this.flush(), 400);
   }
 
-  /** Записать отложенные правки карточки. */
+  /**
+   * Записать отложенные правки карточки. Если запись сорвалась (нет связи, занят журнал), правки остаются
+   * и уходят повторно сами: через 5 секунд, потом реже, но не реже раза в минуту. Возвращает null, пока не записаны.
+   */
   async flush() {
     clearTimeout(this._saveTimer);
+    // Прошлая запись ещё идёт: новая ждёт её, иначе правки перепутаются.
+    while ( this._flushing ) await this._flushing;
     if ( !this._pending?.size ) return;
-    const ops = [...this._pending.values()].map(state => ({ action: "update", id: state.id, state }));
+    // Правки с другой сцены писать уже некуда.
+    if ( this._pendingScene !== this.backend.sceneId ) return this.dropPending();
+    this._flushing = this._flush();
+    return this._flushing;
+  }
+
+  async _flush() {
+    const batch = this._saving = new Map(this._pending);
     this._pending.clear();
-    await this._commit(ops);
+    let saved;
+    try { saved = await this._commit([...batch.values()].map(state => ({ action: "update", id: state.id, state })), { quiet: !!this._retry }); }
+    finally { this._saving = this._flushing = null; }
+    if ( saved === null && this._pendingScene === this.backend.sceneId ) {
+      for ( const [id, state] of batch ) if ( !this._pending.has(id) ) this._pending.set(id, state);
+      this._retry = Math.min(60000, (this._retry || 2500) * 2);
+      clearTimeout(this._saveTimer);
+      this._saveTimer = setTimeout(() => this.flush(), this._retry);
+      this._saveTimer?.unref?.();
+      this.changed("ui");
+      return null;
+    }
+    this._retry = 0;
     this.changed("ui");
+    return saved;
+  }
+
+  /** Забыть незаписанные правки: их отменили или сцена сменилась. */
+  dropPending() {
+    clearTimeout(this._saveTimer);
+    this._pending?.clear();
+    this._retry = 0;
   }
 
   /** Состояние для показа: отложенная правка, если есть. */
   stateOf(id) {
-    return this._pending?.get(id) ?? this.states.get(id) ?? null;
+    return this._pending?.get(id) ?? this._saving?.get(id) ?? this.states.get(id) ?? null;
   }
 
   async deleteFeature(id) {
     const s = this.stateOf(id);
     if ( !s ) return;
     // Без вопроса «точно удалить?»: Ctrl+Z вернёт.
-    this._pending?.delete(id);
-    this.markSel.delete(id);
-    if ( this.openId === id ) this.openId = null;
-    await this._commit([{ action: "delete", id, name: s.name }]);
-    this.showToast(this.t("ART.Card.deleted", { name: s.name || this.t("ART.Card.unnamed") }), { undo: true });
+    const [gone] = await this._deleteFeatures([s]);
+    if ( gone ) this.showToast(this.t("ART.Card.deleted", { name: shortName(gone.name || this.t("ART.Card.unnamed")) }), { undo: true });
     this.changed("ui");
     this.changed("overlay");
   }
@@ -1613,8 +1694,10 @@ export default class Studio {
   }
 
   panTo(id) {
-    const pt = this.pointOf(this.stateOf(id));
+    const st = this.stateOf(id);
+    const pt = this.pointOf(st);
     if ( pt ) this.backend.panTo(pt);
+    else if ( st ) this.backend.notify("info", this.t("ART.Zone.offMap", { name: st.name || this.t("ART.Card.unnamed") }));
   }
 
   /** Из справочника: карта едет к элементу, его гекс в осмотре, справа раскрыта его карточка. */
@@ -1625,7 +1708,7 @@ export default class Studio {
     const cell = st.system.kind === "area" ? zoneCells(st)[0]
       : st.system.kind === "object" ? markCell(st, this.grid.cellAt)
       : pt ? this.grid.cellAt(pt) : null;
-    if ( pt ) this.backend.panTo(pt);
+    this.panTo(id);
     if ( cell && this.grid.inBounds(cell) ) {
       this.inspected = [cell[0], cell[1]];
       this.selection.clear();
@@ -1647,11 +1730,11 @@ export default class Studio {
   }
 
   addStatus(id, path) {
-    this.edit(id, s => this._list(s, path).push({ id: randomId(), name: "", value: null, max: null }), { now: true });
+    return this.edit(id, s => this._list(s, path).push({ id: randomId(), name: "", value: null, max: null }), { now: true });
   }
 
   removeStatus(id, path, n) {
-    this.edit(id, s => this._list(s, path).splice(n, 1), { now: true });
+    return this.edit(id, s => this._list(s, path).splice(n, 1), { now: true });
   }
 
   /** Шаг уровня статуса или аспекта. Пустой уровень становится 1. */
@@ -1729,7 +1812,7 @@ export default class Studio {
 
   /** Демиурги элемента. У игрока такая правка уходит мастеру заявкой, даже у доверенного. */
   setDemiurges(id, ids) {
-    this.edit(id, s => { setDemiurges(s.system, ids); }, { now: true });
+    return this.edit(id, s => { setDemiurges(s.system, ids); }, { now: true });
   }
 
   /** Отметить или снять одного демиурга. */
@@ -1741,11 +1824,11 @@ export default class Studio {
   }
 
   addAspect(id) {
-    this.edit(id, s => s.system.aspects.push({ id: randomId(), name: "", description: "", value: null, max: null, statuses: [] }), { now: true });
+    return this.edit(id, s => s.system.aspects.push({ id: randomId(), name: "", description: "", value: null, max: null, statuses: [] }), { now: true });
   }
 
   removeAspect(id, n) {
-    this.edit(id, s => s.system.aspects.splice(n, 1), { now: true });
+    return this.edit(id, s => s.system.aspects.splice(n, 1), { now: true });
   }
 
   /** Поле элемента из карточки. field — "name", "text", "demiurge", "color", "typeId" или путь статуса. */
@@ -1778,7 +1861,7 @@ export default class Studio {
         return this.changeZoneType(id, this.typeById(value));
       }
     }
-    this.edit(id, s => {
+    return this.edit(id, s => {
       if ( field === "name" ) s.name = value;
       else if ( field === "text" ) s.text = value;
       else if ( field === "demiurge" ) setDemiurges(s.system, Array.isArray(value) ? value : (value ? [value] : []));
@@ -1953,7 +2036,7 @@ export default class Studio {
     const rows=this._entries(ids);
     if(rows.length!==ids.length || rows.some(({claim})=>this.reviewVersions?.has(claim.id)&&this.reviewVersions.get(claim.id)!==(claim.revision??0))){
       this.changed("ui");
-      throw Error("Заявка обновлена. Сверьте изменения и подтвердите просмотр.");
+      throw Error(this.t("ART.Queue.changedReview"));
     }
     return rows;
   }
@@ -2044,7 +2127,7 @@ export default class Studio {
   // Only expose text, never the undo callbacks or the underlying document data.
   historySummary() {
     const describe = ({ label, subject }) => {
-      const title = ["create", "delete", "update", "type"].includes(label) ? this.t("ART.Ruby." + label) : label;
+      const title = ["create", "delete", "update", "type", "layer", "folder"].includes(label) ? this.t("ART.Ruby." + label) : label;
       return [title || this.t("ART.Ruby.update"), subject].filter(Boolean).join(" · ");
     };
     return { previous: this._history.slice(-12).reverse().map(describe), next: this._redo.slice(-12).reverse().map(describe) };
@@ -2055,31 +2138,49 @@ export default class Studio {
 
   /** Ctrl+Z: отменить последний шаг (метки, зоны, линии, типы, статусы). */
   async undo() {
-    await this.flush();
+    // Последняя правка так и не записалась: Ctrl+Z отменяет её.
+    if ( this._retry && this._pending?.size ) {
+      this.dropPending();
+      this.changed("ui");
+      return true;
+    }
+    if ( await this.flush() === null ) return false;
     const e = this._history.pop();
     if ( !e ) { this.backend.notify("info", this.t("ART.Undo.nothing")); return false; }
     this.toast = null;
-    await e.undo();
-    this._redo.push(e);
-    this.markSel.clear();
-    this.changed("ui");
-    this.changed("overlay");
-    return true;
+    return this._step(e, "undo", this._history, this._redo);
   }
 
   /** Ctrl+Shift+Z или Ctrl+Y: вернуть отменённое. */
   async redo() {
     const e = this._redo.pop();
     if ( !e ) return false;
-    await e.redo();
-    this._history.push(e);
-    this.changed("ui");
-    this.changed("overlay");
-    return true;
+    return this._step(e, "redo", this._redo, this._history);
   }
 
-  /** extra — { undo, redo } записи, которые идут той же строкой Ctrl+Z (правка типа вместе с элементами, 1.1). */
-  async _commit(ops, { record = true, label = "", extra = null } = {}) {
+  /** Шаг истории. Запись сорвалась — шаг остаётся, чтобы повторить; отказ в правах — шаг выбрасывается. */
+  async _step(entry, way, from, to) {
+    let done;
+    try { done = await entry[way](); }
+    catch(err) {
+      console.error(`artarius | ${way}`, err);
+      this.backend.notify("error", String(err?.message ?? err));
+      done = null;
+    }
+    if ( done === null ) from.push(entry);
+    else if ( done !== false ) to.push(entry);
+    if ( way === "undo" && done ) this.markSel.clear();
+    this.changed("ui");
+    this.changed("overlay");
+    return done !== null && done !== false;
+  }
+
+  /**
+   * Записать правки. extra — { undo, redo } записи, которые идут той же строкой Ctrl+Z (правка типа вместе с элементами, 1.1).
+   * Возвращает список записанных правок; false, если их не пустили; null, если запись сорвалась; undefined, если писать нечего.
+   * quiet — о повторном сбое не сообщать.
+   */
+  async _commit(ops, { record = true, label = "", extra = null, quiet = false } = {}) {
     ops = (ops ?? []).filter(Boolean);
     if ( !ops.length ) return;
     const source = extra || label === "type" ? "template" : "object";
@@ -2087,7 +2188,8 @@ export default class Studio {
     const me = this.backend.userId;
     // Созданное игроком получает демиургом его персонажа (нет персонажа — демиургов нет).
     const hero = this.backend.isGM ? "" : (this.backend.characterId?.() ?? "");
-    for ( const op of ops ) {
+    // Ctrl+Z возвращает удалённое как было: автор и демиурги у него уже свои.
+    if ( record ) for ( const op of ops ) {
       if ( op.action !== "create" || !op.state?.system || this.states.has(op.id) ) continue;
       if ( !op.state.system.author && me ) op.state.system.author = me;
       // Время создания: по нему «На карте» сортирует «сначала новые» (1.1).
@@ -2102,8 +2204,15 @@ export default class Studio {
         this.backend.notify("warn", this.t("ART.Perm.denied", { what }));
       }
       ops = allowed;
-      if ( !ops.length ) return;
+      if ( !ops.length ) return false;
     }
+    let entry = null, done = null;
+    const lost = this._redo;
+    const forget = () => {
+      const n = this._history.indexOf(entry);
+      if ( n >= 0 ) this._history.splice(n, 1);
+      if ( entry && !this._redo.length ) this._redo = lost;
+    };
     if ( record ) {
       // Обратные операции считаем до записи, пока прежнее состояние ещё на месте.
       const inverse = ops.map(op => {
@@ -2114,26 +2223,46 @@ export default class Studio {
         return { action: "update", id: op.id, state: plainClone(before) };
       }).filter(Boolean).reverse();
       const redo = ops.map(op => plainClone(op));
-      this._remember({
+      // Отменяем и повторяем только то, что записалось: часть правок могли не пустить.
+      const again = list => this._commit(list.filter(op => !done || done.has(op.id)).map(plainClone), { record: false, extra, label });
+      entry = {
         label: label || ops[0].action,
         subject: ops.length > 1 ? String(ops.length) : ops[0].state?.name || this.states.get(ops[0].id)?.name,
-        undo: async () => { await this._commit(inverse.map(plainClone), { record: false, extra, label }); await extra?.undo(); },
-        redo: async () => { await extra?.redo(); await this._commit(redo.map(plainClone), { record: false, extra, label }); }
-      });
+        undo: async () => {
+          const saved = await again(inverse);
+          if ( saved === null || saved === false ) return saved;
+          await extra?.undo();
+          return true;
+        },
+        redo: async () => {
+          await extra?.redo();
+          const saved = await again(redo);
+          if ( saved !== null && saved !== false ) return true;
+          await extra?.undo();
+          return saved;
+        }
+      };
+      this._remember(entry);
     }
     try {
-      const saved = await this.backend.commitOps(ops, { source });
-      if (saved === false || saved?.skipped?.length === ops.length) {
-        if (record) this._history.pop();
+      const result = await this.backend.commitOps(ops, { source });
+      const skipped = new Set((result?.skipped ?? []).map(x => x.op.id));
+      const saved = result === false ? [] : ops.filter(op => !skipped.has(op.id));
+      if ( !saved.length ) {
+        forget();
         return false;
       }
-      if (record && ops.some(op => op.action === "create")) this.hintHidden(ops);
-      return true;
+      done = new Set(saved.map(op => op.id));
+      if ( record && saved.some(op => op.action === "create") ) this.hintHidden(saved);
+      return saved;
     } catch(err) {
       // Запись не прошла: и отменять нечего.
-      if ( record ) this._history.pop();
-      console.error("artarius | commit", err);
-      this.backend.notify("error", String(err?.message ?? err));
+      forget();
+      if ( !quiet ) {
+        console.error("artarius | commit", err);
+        this.backend.notify("error", this.t("ART.Undo.failed", { message: String(err?.message ?? err) }));
+      }
+      return null;
     }
   }
 }
@@ -2143,6 +2272,11 @@ Object.assign(Studio.prototype, StudioKit, StudioV11, StudioV12, StudioV121);
 
 /** Сколько шагов помнит Ctrl+Z. */
 const HISTORY_LIMIT = 100;
+
+/** Имя для короткого сообщения: длинное обрезается, чтобы не вытеснить само действие. */
+function shortName(name, max = 40) {
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
+}
 
 /** Глубокая копия без Foundry. */
 function plainClone(x) {

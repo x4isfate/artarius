@@ -93,6 +93,21 @@ export function visibleStates(states, userId, isGM = false, actorIds = null, typ
   return out;
 }
 
+/** Право страницы журнала «как у журнала» (INHERIT в Foundry). */
+export const PAGE_INHERIT = -1;
+
+/**
+ * Права на страницу элемента в журнале-атласе. users — [{ id, actorIds }], только игроки.
+ * Скрытый элемент закрыт для всех, кроме тех, кто видит его на карте: журнал открыт игрокам на чтение,
+ * и без этого скрытую метку можно было прочитать прямо в нём.
+ */
+export function pageOwnership(state, types, users) {
+  const hidden = isHidden(state, types);
+  const out = { default: hidden ? 0 : PAGE_INHERIT };
+  for ( const u of users ) out[u.id] = !hidden || canSee(state, u.id, false, u.actorIds, types) ? PAGE_INHERIT : 0;
+  return out;
+}
+
 /** Менять «Кто видит» может мастер или игрок, чей персонаж — демиург элемента. */
 export function canEditVisibility(state, { isGM = false, actorIds = null } = {}) {
   return isGM || isDemiurge(state, actorIds);

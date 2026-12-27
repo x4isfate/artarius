@@ -5,7 +5,7 @@ import { LIBRARY_FOLDERS } from "../../scripts/data/library.mjs";
  * заявки ждут решения мастера, ходы передаёт мастер.
  */
 import { STARTER_TYPES, STARTER_LAYERS, CLAIM_STATUS } from "../../scripts/constants.mjs";
-import { addToDraft, draftOps, applyOps, buildApplyPlan, conflictOf, randomId } from "../../scripts/review/ops.mjs";
+import { addToDraft, draftOps, applyOps, buildApplyPlan, conflictOf, randomId, settleOps } from "../../scripts/review/ops.mjs";
 import { mergeTypes, personalTypesUsed } from "../../scripts/data/world.mjs";
 import HexMath from "../../scripts/hex/hexmath.mjs";
 import { visibleStates, permsFor } from "../../scripts/data/access.mjs";
@@ -176,9 +176,18 @@ export default class MemoryBackend {
     } else {
       let d = this.flags[this.me].draft;
       for ( const op of ops ) d = addToDraft(d, { ...op, baseRev: d[op.id]?.baseRev ?? this.revOf(op.id) ?? null });
-      this.flags[this.me].draft = d;
+      // Как в store.setDraft: правки, которые вернули всё как было, в черновике не остаются.
+      this.flags[this.me].draft = {};
+      for ( const op of settleOps(draftOps(d), this._draftBase()) ) this.flags[this.me].draft[op.id] = op;
     }
     this.emit();
+  }
+
+  /** Что игрок правит: атлас вместе с его открытыми заявками. */
+  _draftBase() {
+    const open = this.flags[this.me].claims.filter(c => ["pending", "check", "rolled"].includes(c.status)).flatMap(c => c.ops);
+    const base = applyOps(this.atlasStates(), open);
+    return id => base.get(id);
   }
 
   _applyPlan(plan) {
@@ -186,9 +195,12 @@ export default class MemoryBackend {
     for ( const id of plan.delete ) this.atlas.delete(id);
   }
 
+  /** Личный тип игрока мастер правит у его автора. */
+  _typesPool(personal) { return !this.isGM ? this.flags[this.me].types : (this.flags[personal]?.types ?? this.atlasTypes); }
+
   async saveType(type) {
     const { personal, ...clean } = type;
-    const list = this.isGM ? this.atlasTypes : this.flags[this.me].types;
+    const list = this._typesPool(personal);
     const n = list.findIndex(t => t.id === clean.id);
     if ( n >= 0 ) list[n] = clean; else list.push(clean);
     this.emit();
@@ -197,7 +209,7 @@ export default class MemoryBackend {
   async saveTypes(list) {
     for ( const t of list ) {
       const { personal, ...clean } = t;
-      const pool = this.isGM ? this.atlasTypes : this.flags[this.me].types;
+      const pool = this._typesPool(personal);
       const n = pool.findIndex(x => x.id === clean.id);
       if ( n >= 0 ) pool[n] = clean; else pool.push(clean);
     }
@@ -205,8 +217,10 @@ export default class MemoryBackend {
   }
 
   async deleteType(id) {
-    if ( this.isGM ) this.atlasTypes = this.atlasTypes.filter(t => t.id !== id);
-    else this.flags[this.me].types = this.flags[this.me].types.filter(t => t.id !== id);
+    if ( this.isGM ) {
+      this.atlasTypes = this.atlasTypes.filter(t => t.id !== id);
+      for ( const f of Object.values(this.flags) ) f.types = f.types.filter(t => t.id !== id);
+    } else this.flags[this.me].types = this.flags[this.me].types.filter(t => t.id !== id);
     this.emit();
   }
 

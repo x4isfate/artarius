@@ -8,7 +8,7 @@ import { getAtlas, ensureAtlas, getAtlasTypes, getLayers, setTypes, setLayers, a
 import { generateWorld, withResourceTypes, withNeutralTypes, GEN_DEFAULTS } from "../gen/mapgen.mjs";
 import { upgradedTypesAndLayers } from "../data/store.mjs";
 import { esc } from "../ui/dom.mjs";
-import { resizeWorld, sceneDims } from "./world-size.mjs";
+import { resizeWorld, sceneDims, lossesOf, askLosses } from "./world-size.mjs";
 import { worldOf } from "../foundry-backend.mjs";
 
 const L = k => game.i18n.localize(k);
@@ -67,7 +67,7 @@ export async function openGenerator() {
     rejectClose: false
   });
   if ( !result ) return;
-  const out = await generateTestWorld(result);
+  const out = await generateTestWorld({ ...result, ask: true });
   if ( out ) ui.notifications.info(game.i18n.format("ART.Gen.done", { ...out.stats, seed: out.seed }));
   return out;
 }
@@ -77,14 +77,24 @@ export async function openGenerator() {
  * options: { seed, water, mountains, resources, realmCount, realms?, clear, cols?, rows?, size?, rough? }.
  * cols, rows, size — размер поля: сцена перестраивается до генерации. rough — неровные берега.
  * realms — свои державы [{ name, color?, demiurge? }]; без них по державе на игрока.
+ * ask — сначала спросить, если на сцене что-то удалится (так делают окна). Отказ возвращает null.
  */
 export async function generateTestWorld(options = {}) {
   if ( !game.user.isGM ) throw new Error(L("ART.Gen.gmOnly"));
   let scene = canvas.scene;
+  const d = sceneDims(scene);
+  const dims = { cols: options.cols ?? d.cols, rows: options.rows ?? d.rows, size: options.size ?? d.size };
+  const doomed = p => p.type === FEATURE_TYPE && (options.clear || p._source.system?.ext?.artariusGen);
+  if ( options.ask ) {
+    const { gone, cut } = lossesOf(scene, dims);
+    const ids = new Set([...(getAtlas(scene)?.pages ?? [])].filter(doomed).map(p => p.id));
+    const lost = cut.filter(id => !ids.has(id)).length;
+    for ( const id of gone ) ids.add(id);
+    if ( !(await askLosses({ gone: ids.size, cut: lost }, lost ? "ART.World.resizeAsk" : "ART.Gen.clearAsk")) ) return null;
+  }
   // Сначала поле нужного размера: генератор заполняет всё, что есть на сцене.
   if ( options.cols || options.rows || options.size ) {
-    const d = sceneDims(scene);
-    await resizeWorld(scene, { cols: options.cols ?? d.cols, rows: options.rows ?? d.rows, size: options.size ?? d.size });
+    await resizeWorld(scene, dims);
     scene = canvas.scene;
   }
   if ( options.rough !== undefined ) {
@@ -92,7 +102,7 @@ export async function generateTestWorld(options = {}) {
   }
   const api = game.modules.get(MODULE_ID).api;
   const grid = api.backend.grid;
-  const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
+  const atlas = await ensureAtlas(scene);
 
   let realms = options.realms;
   if ( !realms ) {
@@ -122,7 +132,7 @@ export async function generateTestWorld(options = {}) {
   await setTypes(atlas, withNeutralTypes(withResourceTypes(upgraded.types)));
   await setLayers(atlas, upgraded.layers);
 
-  const old = atlas.pages.filter(p => p.type === FEATURE_TYPE && (options.clear || p._source.system?.ext?.artariusGen)).map(p => p.id);
+  const old = atlas.pages.filter(doomed).map(p => p.id);
   for ( let i = 0; i < old.length; i += 200 ) {
     await applyPlan(atlas, { create: [], update: [], delete: old.slice(i, i + 200), skipped: [] });
   }

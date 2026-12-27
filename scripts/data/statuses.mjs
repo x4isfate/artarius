@@ -1,4 +1,6 @@
 import { iconPath } from "./icons.mjs";
+import { baseEntry } from "./builtin-names.mjs";
+
 /**
  * Базовые статусы меток и базовые аспекты. Свои статусы (с уровнем и без) остаются как были.
  * key связывает статус с базовым: по нему берётся значок. Чистый код без Foundry.
@@ -119,15 +121,17 @@ export function statusIcon(status) {
 
 /** Новый статус по базовому: уровень 1 у статусов с уровнем. */
 export function baseStatus(key, newId) {
-  const b = [...BASE_STATUSES, ...BASE_ASPECTS.flatMap(a => a.statuses)].find(x => x.key === key);
-  if ( !b ) return null;
+  const found = [...BASE_STATUSES, ...BASE_ASPECTS.flatMap(a => a.statuses)].find(x => x.key === key);
+  if ( !found ) return null;
+  const b = baseEntry(found);
   return { id: newId(), key: b.key, name: b.name, icon: b.icon, value: b.level ? 1 : (b.value ?? null), max: b.max ?? null };
 }
 
 /** Новый аспект по базовому вместе с его статусами. */
 export function baseAspect(key, newId) {
-  const b = BASE_ASPECTS.find(x => x.key === key);
-  if ( !b ) return null;
+  const found = BASE_ASPECTS.find(x => x.key === key);
+  if ( !found ) return null;
+  const b = baseEntry(found);
   return {
     id: newId(), key: b.key, name: b.name, description: b.description ?? "", icon: b.icon, value: null, max: null,
     statuses: b.statuses.map(s => ({ id: newId(), key: s.key, name: s.name, icon: s.icon, value: s.value ?? null, max: s.max ?? null }))

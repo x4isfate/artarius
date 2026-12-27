@@ -1,18 +1,18 @@
-.art-life{position:fixed;inset:0;margin:auto;padding:0;width:min(510px,94vw);height:fit-content;max-height:91vh;background:#25191f;color:#f9e6c6;border:1px solid #c89759;border-radius:9px;box-shadow:0 12px 52px #100911a6;font:15px/1.42 "Segoe UI",sans-serif;overflow:auto;color-scheme:dark}
-.art-life::backdrop{background:#140e1838}
+.art-life{position:fixed;inset:0;margin:auto;padding:0;width:min(510px,94vw);height:fit-content;max-height:91vh;background:#25191f;color:#f9e6c6;border:1px solid #c89759;border-radius:9px;box-shadow:0 12px 52px #100911a6;font:15px/1.42 var(--art-serif,Georgia,serif);overflow:auto;color-scheme:dark}
+.art-life-shade{position:fixed;inset:0;background:#140e1838}
 .art-life>header,.al-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .art-life>header{justify-content:space-between;padding:9px 16px}
 .art-life>header{font:bold 20px Georgia;border-bottom:1px solid #b07a4d;color:#ffe1a2;position:sticky;top:0;z-index:7}
 .art-life>header strong{flex:1;overflow-wrap:anywhere}
 .art-life .al-body{display:flex;flex-direction:column;gap:12px;padding:18px}
-.art-life button,.al-overlay button,.art-qi-bar button.al-hud,.al-trace{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #97664e;background:#39252b;color:#ffedc8;cursor:pointer;font:600 14px/1.3 "Segoe UI";padding:8px 11px;width:auto;height:auto;border-radius:5px;text-shadow:none;margin:0;white-space:normal;overflow-wrap:anywhere}
+.art-life button,.al-overlay button,.art-qi-bar button.al-hud,.al-trace{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #97664e;background:#39252b;color:#ffedc8;cursor:pointer;font:600 14px/1.3 var(--art-serif,Georgia,serif);padding:8px 11px;width:auto;height:auto;border-radius:5px;text-shadow:none;margin:0;white-space:normal;overflow-wrap:anywhere}
 .art-life :is(button:hover,button.al-main),.al-overlay button:hover{background:#872b3e;color:#ffe6bb;border-color:#ffc06d}
 .art-life .al-body>:is(label,section,blockquote,p,h3){margin:0;color:#ffe4b9;overflow-wrap:anywhere}
 .art-life :is(p,blockquote){white-space:pre-wrap}
 .art-life section{padding:14px;background:#160f155e;border:1px solid #694343;border-radius:6px}
 .art-life section b{display:flex;align-items:center;gap:6px;color:#ffda8f}
 .art-life small{color:#dabf9f;font-size:13px}
-.art-life :is(textarea,select,input){background:#170f14;color:#fae3c3;padding:8px;width:100%;height:auto;border:1px solid #886046;border-radius:5px;font:15px "Segoe UI"}
+.art-life :is(textarea,select,input){background:#170f14;color:#fae3c3;padding:8px;width:100%;height:auto;border:1px solid #886046;border-radius:5px;font:15px var(--art-serif,Georgia,serif)}
 .art-life textarea{min-height:110px;resize:vertical}.art-life .al-row>*{flex:1}
 .al-overlay{position:fixed;inset:0;pointer-events:none;z-index:25}
 .al-overlay button{position:absolute;pointer-events:auto;box-shadow:0 2px 6px #170f1580}
@@ -40,6 +40,9 @@
 .art-life .art-shape-sw{fill:#25181d;stroke:currentColor;stroke-width:1.6;width:26px;height:26px}
 .art-life input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
 .art-life .ax-results section{margin:6px 0;padding:9px}
+.art-life .ax-filters>*{flex:0 1 auto;overflow-wrap:normal}
+.art-life .ax-filters label{display:inline-flex;align-items:center;gap:7px;margin-right:6px}
+.art-life .ax-filters input{flex:none}
 .ax-results p{margin:3px 0 7px}
 .ax-results .al-row button:first-child{flex:3;justify-content:start}
 .art-life>header,.artarius.art-read-page>header{

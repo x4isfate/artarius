@@ -4,9 +4,11 @@
  * и накладка (выделение, курсор, призраки, начатая линия).
  */
 import { largestComponent, labelPath, placeLetters, fitFontSize } from "../geometry/label-path.mjs";
+import { Boxes, bestShift } from "../geometry/label-spread.mjs";
 import { GlassSheets, GlassTerrain, markerFrame, zoomLevel } from "./glass.mjs";
 import { shapePoints, markPaint } from "../data/mark-shape.mjs";
 import { MapSignals } from "./map-signals.mjs";
+import { L } from "../i18n.mjs";
 import { visibleZoneCells, boundaryEdges, labelCell, layerIdOf, lineLayerOf, markLayerOf, zoneCells } from "../data/world.mjs";
 import { COAST_DEFAULTS } from "../constants.mjs";
 import { resolveStyleOf } from "./style.mjs";
@@ -110,6 +112,8 @@ export default class HexRenderer {
     this._zoneCache = new Map();
     this._lineCache = new Map();
     this._markCache = new Map();
+    /** Растёт с каждой построенной или убранной фигурой: по нему видно, что подписи пора развести заново. */
+    this._rev = 0;
     this._terrain = null;
     /** Контейнеры слоёв (0.9.9): у каждого слоя своя прозрачность и размытие. id → Container. */
     this._zoneBoxes = new Map();
@@ -147,6 +151,7 @@ export default class HexRenderer {
       if ( e ) this._drop(e.objs.map(([o]) => o));
       e = { key, objs: build().filter(([o]) => o) };
       cache.set(id, e);
+      this._rev++;
     }
     used.add(id);
     for ( const [o, box] of e.objs ) box.addChild(o);
@@ -158,6 +163,7 @@ export default class HexRenderer {
       if ( used.has(id) ) continue;
       this._drop(e.objs.map(([o]) => o));
       cache.delete(id);
+      this._rev++;
     }
   }
 
@@ -369,6 +375,49 @@ export default class HexRenderer {
     this._drawDecor(show, world);
     this._applyDetail();
     this.signals.rebind();
+    this.spreadLabels();
+  }
+
+  /**
+   * Подписи зон уходят с меток, их подписей, гербов и друг с друга на свободное место внутри своей зоны.
+   * Считается заново, только когда на карте что-то построили или убрали либо сменились гербы.
+   */
+  spreadLabels() {
+    const key = `${this._rev}|${this.signals.rev}`;
+    if ( !this.labels.visible || this._spreadKey === key ) return;
+    this._spreadKey = key;
+    const r = this.grid.radius, boxes = new Boxes(r * 2);
+    for ( const { slot } of this.markAnchors?.values() ?? [] ) boxes.add(slot.x, slot.y, slot.d * 0.9, slot.d * 0.9);
+    for ( const { x, y, r: d } of this.markCounters ?? [] ) boxes.add(x, y, d * 2, d * 2);
+    for ( const { area, pos } of this.signals.items ) if ( area ) boxes.add(pos.x, pos.y, r * 0.85, r * 0.85);
+    for ( const t of this.markLabels.children ) boxes.add(t.x, t.y, t.width * 0.96, t.height * 0.75);
+    for ( const t of this.lineLabels.children ) {
+      const c = Math.abs(Math.cos(t.rotation)), s = Math.abs(Math.sin(t.rotation));
+      const w = t.width * 0.9, h = t.height * 0.7;
+      boxes.add(t.x, t.y, (w * c) + (h * s), (w * s) + (h * c));
+    }
+    for ( const label of this.zoneLabels.children ) {
+      const { home, cells, letters } = label.spread ?? {};
+      if ( !home ) continue;
+      const parts = letters ?? [{ x: home.x, y: home.y, w: label.width * 0.96, h: label.height * 0.75 }];
+      let shifts, outside;
+      if ( letters ) {
+        // Изогнутая надпись держится своей дуги: сдвигается вверх или вниз, пока буквы остаются в зоне или у самого её края.
+        const own = new Set(cells.map(c => `${c[0]},${c[1]}`));
+        const edge = r * 0.35;
+        const out = (dx, dy) => letters.filter(p => !own.has(this.grid.cellAt({ x: p.x + dx, y: p.y + dy - (Math.sign(dy) * edge) }).join())).length / letters.length;
+        const base = out(0, 0);
+        outside = (dx, dy) => Math.max(0, out(dx, dy) - base);
+        shifts = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].flatMap(k => [[0, -k * r], [0, k * r]]);
+      } else {
+        const near = cells.map(c => this.grid.center(c)).map(p => [p.x - home.x, p.y - home.y])
+          .sort((a, b) => Math.hypot(...a) - Math.hypot(...b)).slice(0, 14);
+        shifts = near.flatMap(([dx, dy]) => [0, -0.62, 0.62, -1.05, 1.4].map(k => [dx, dy + (k * r)]));
+      }
+      const [dx, dy] = bestShift(parts, shifts, boxes, r, outside);
+      label.position.set((letters ? 0 : home.x) + dx, (letters ? 0 : home.y) + dy);
+      for ( const p of parts ) boxes.add(p.x + dx, p.y + dy, p.w, p.h);
+    }
   }
 
   /** Контейнер слоя: прозрачность и размытие из настроек слоя (0.9.9). */
@@ -529,7 +578,7 @@ export default class HexRenderer {
     }
     this.decor.addChild(g);
     const km = Number(world.hexKm);
-    const text = km > 0 ? `${Math.round(km * n)} ${world.distanceUnit || "км"}` : `${n} гексов`;
+    const text = km > 0 ? `${Math.round(km * n)} ${world.distanceUnit || L("ART.View.km")}` : L("ART.View.hexes", { n });
     const t = makeLabel(text, Math.round(this.grid.radius * 0.42), "#f6efe2");
     t.position.set(x + (len / 2), y - (this.grid.radius * 0.35));
     this.decor.addChild(t);
@@ -891,12 +940,14 @@ export default class HexRenderer {
           t.rotation = at[i].angle;
           box.addChild(t);
         });
+        box.spread = { home: { x: 0, y: 0 }, cells, letters: at.map((p, i) => ({ x: p.x, y: p.y, w: Math.max(size * 0.5, widths[i]), h: size * 0.9 })) };
         return box;
       }
     }
     const p = this.grid.center(labelCell(cells, this.grid.center));
     const t = makeLabel(state.name, Math.round(style.labelSize * scale), style.labelColor, style.labelFont);
     t.position.set(p.x, p.y);
+    t.spread = { home: { x: p.x, y: p.y }, cells };
     return t;
   }
 
@@ -1052,6 +1103,7 @@ export default class HexRenderer {
       tile.destroy();
       this.markTiles.delete(key);
     }
+    this.markCounters = [...cells.values()].filter(g => g.count > 1).map(g => counterAt(g, this.grid.radius));
     for ( const group of cells.values() ) if ( group.count > 1 ) this._drawCounter(group);
   }
 

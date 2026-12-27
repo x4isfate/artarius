@@ -35,7 +35,7 @@ Hooks.once("artarius.init", api => {
 ## Сцена и инструменты
 
 - `isWorldScene(scene?)`: включён ли на сцене режим Артария. `worldOf(scene?)`: настройки мира сцены (`enabled`, `baseColor`, `gridColor`, `gridAlpha`, `rough` — неровные берега).
-- `sceneDims(scene?)`: размер поля `{ cols, rows, size }`. `resizeWorld({ cols, rows, size }, scene?)`: перестроить поле; зоны и метки переезжают, линии растягиваются, гексы за краем пропадают.
+- `sceneDims(scene?)`: размер поля `{ cols, rows, size }`. `resizeWorld({ cols, rows, size }, scene?)`: перестроить поле; зоны и метки переезжают, линии растягиваются, гексы за краем пропадают. С третьим аргументом `{ ask: true }` спросит мастера, если что-то пропадёт; при отказе вернёт `null`.
 - `debugInput(on)`: писать в консоль каждое нажатие мыши на холсте (инструмент, активная группа, точка, гекс).
 - `createWorldScene({ name, cols, rows, size })`: новая сцена с гекс-сеткой. Без аргумента спрашивает мастера.
 - `setTool(tool)`: `"select" | "zone" | "mark" | "line"`, `null` убирает инструменты.
@@ -93,9 +93,9 @@ await page.update({ "system.ext.my-module": { morale: 7 } });
 
 `openGuide()`, `openWorldSettings()`, `openAzgaar()`, `openAzgaarGenerator()`, `openGenerator()`.
 
-`generateTestWorld({ seed, water, mountains, resources, realmCount, realms, clear, cols, rows, size, rough })` создаёт тестовый мир без окна. `cols`, `rows`, `size` перестраивают поле до генерации, `rough` включает неровные берега. `realms` — свои державы `[{ name, color, demiurge }]`, без них по державе на игрока. После генерации вызывается хук `artarius.generate` с `{ scene, atlas, built, removed }`. Элементы генератора помечены `system.ext.artariusGen = { seed, kind }`.
+`generateTestWorld({ seed, water, mountains, resources, realmCount, realms, clear, cols, rows, size, rough })` создаёт тестовый мир без окна. `cols`, `rows`, `size` перестраивают поле до генерации, `rough` включает неровные берега. `realms` — свои державы `[{ name, color, demiurge }]`, без них по державе на игрока. После генерации вызывается хук `artarius.generate` с `{ scene, atlas, built, removed }`. Элементы генератора помечены `system.ext.artariusGen = { seed, kind }`. `ask: true` спрашивает мастера перед удалением прежних элементов, при отказе вернётся `null`.
 
-`importAzgaar(data, scene, { parts, replace, fit, cols })` импортирует разобранный JSON из Azgaar без окна, например из макроса. `parts`: `{ terrain, states, provinces, burgs, rivers, routes }`. `fit: true` подгоняет поле под пропорции карты: `cols` гексов по ширине, высота по карте.
+`importAzgaar(data, scene, { parts, replace, fit, cols })` импортирует разобранный JSON из Azgaar без окна, например из макроса. `parts`: `{ terrain, states, provinces, burgs, rivers, routes }`. `fit: true` подгоняет поле под пропорции карты: `cols` гексов по ширине, высота по карте. `ask: true` спрашивает перед заменой элементов, при отказе вернётся `null`.
 
 ## Вид карты
 

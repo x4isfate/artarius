@@ -2,10 +2,10 @@ import { publicFeature, recordEvents } from "../data/chronicle.mjs";
 import { MODULE_ID, CLAIM_STATUS } from "../constants.mjs";
 import {
   getAtlas, ensureAtlas, getDraft, setDraft, getClaims, setClaims, revOf, applyPlan, atlasStates,
-  getTypes, getAtlasTypes, setTypes, ownedActorIds, pageToState, revise
+  getTypes, getAtlasTypes, setTypes, ownedActorIds, pageToState, revise, draftBase
 } from "../data/store.mjs";
 import { isCell, personalTypesUsed } from "../data/world.mjs";
-import { addToDraft, draftOps, buildApplyPlan, conflictOf, randomId } from "./ops.mjs";
+import { addToDraft, draftOps, buildApplyPlan, conflictOf, randomId, settleOps } from "./ops.mjs";
 import { postClaimSubmitted, postClaimsApplied } from "./chat.mjs";
 import { mailbox, writePersonal } from "./mailbox.mjs";
 import { needsGMApproval, canSee } from "../data/access.mjs";
@@ -58,8 +58,12 @@ export function claimConflicts(claim, atlas = getAtlas(game.scenes.get(claim.sce
 /** Отправить черновик сцены заявкой. */
 export async function submitDraft({ title = "", note = "" } = {}, scene = canvas.scene) {
   const draft = getDraft(game.user, scene.id);
-  const ops = draftOps(draft);
-  if ( !ops.length ) return ui.notifications.warn(L("VMAP.Claims.emptyDraft"));
+  const ops = settleOps(draftOps(draft), draftBase(scene.id, getClaims(game.user)));
+  if ( !ops.length ) {
+    // Мастер уже внёс то же самое: сдавать нечего, черновик пустеет.
+    if ( draftOps(draft).length ) await setDraft({}, game.user, scene.id);
+    return ui.notifications.warn(L("VMAP.Claims.emptyDraft"));
+  }
   const claim = {
     id: randomId(), sceneId: scene.id,
     title: title.trim() || L("VMAP.Claims.untitled"),
@@ -79,9 +83,9 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
 /** Отдельное вмешательство не захватывает несвязанные правки черновика. */
 export async function intervene(scene,st,note,actorId,cell=null) {
   const atlas=getAtlas(scene);
-  if(!note.trim()||game.user.isGM||!publicFeature(atlasStates(atlas).get(st.id),getTypes(atlas)))throw Error("Объект недоступен");
-  if(actorId&&!ownedActorIds(game.user).includes(actorId))throw Error("Демиург недоступен");
-  const claim={id:randomId(),sceneId:scene.id,baseRev:revOf(atlas,st.id),objectId:st.id,actorId,...(isCell(cell)?{cell:[...cell]}:{}),title:"Вмешательство · "+st.name,note:note.trim(),ops:[],status:CLAIM_STATUS.pending,createdAt:Date.now()};
+  if(!note.trim()||game.user.isGM||!publicFeature(atlasStates(atlas).get(st.id),getTypes(atlas)))throw Error(L("ART.Queue.noObject"));
+  if(actorId&&!ownedActorIds(game.user).includes(actorId))throw Error(L("ART.Queue.noDemiurge"));
+  const claim={id:randomId(),sceneId:scene.id,baseRev:revOf(atlas,st.id),objectId:st.id,actorId,...(isCell(cell)?{cell:[...cell]}:{}),title:game.i18n.format("ART.Queue.intervention",{name:st.name}),note:note.trim(),ops:[],status:CLAIM_STATUS.pending,createdAt:Date.now()};
   await setClaims([...getClaims(game.user),claim],game.user);
   notifyGM("submitted",{userId:game.user.id,claimId:claim.id});
   await postClaimSubmitted(claim,scene).catch(console.warn);
@@ -94,7 +98,7 @@ export async function returnToDraft(claimId, user = game.user) {
   const claim = claims.find(c => c.id === claimId);
   if ( !claim || claim.objectId ) return;
   let draft = getDraft(user, claim.sceneId);
-  if (claim.ops.some(op=>draft[op.id])) throw Error("Сначала завершите правки этого объекта в черновике.");
+  if (claim.ops.some(op=>draft[op.id])) throw Error(L("ART.Queue.draftBusy"));
   for ( const op of claim.ops ) draft = addToDraft(draft, op);
   await writePersonal(user, {
     [`flags.${MODULE_ID}.claims`]: claims.filter(c => c.id !== claimId || claim.status === CLAIM_STATUS.rejected),
@@ -104,19 +108,19 @@ export async function returnToDraft(claimId, user = game.user) {
 
 export async function reviseClaim(snapshot, title, note) {
   const claims=getClaims(), c=claims.find(x=>x.id===snapshot.id);
-  if (!c || JSON.stringify(c)!==JSON.stringify(snapshot)) throw Error("Заявка обновилась. Откройте её снова.");
+  if (!c || JSON.stringify(c)!==JSON.stringify(snapshot)) throw Error(L("ART.Queue.reopen"));
   if(c.status===CLAIM_STATUS.rejected){
     const copy={...c,id:randomId(),createdAt:Date.now(),previous:c.id};
     delete copy.decidedAt; delete copy.comment;
     claims.push(copy);
     return reviseAndSave(copy);
   }
-  if(!isOpen(c)) throw Error("Решение уже принято");
+  if(!isOpen(c)) throw Error(L("ART.Queue.decided"));
   return reviseAndSave(c);
   function reviseAndSave(row) {
     row.title=title.trim()||c.title;
     row.note=note.trim();
-    if(row.objectId&&!row.note) throw Error("Опишите вмешательство");
+    if(row.objectId&&!row.note) throw Error(L("ART.Queue.needNote"));
     revise(row);
     return setClaims(claims);
   }
@@ -175,7 +179,7 @@ export function planFor(entries, atlas, { force = false } = {}) {
   return buildApplyPlan(draftOps(merged), id => revOf(atlas, id), { force });
 }
 
-const stale = () => Error("Заявка или объект изменились. Проверьте свежую версию в очереди перед решением.");
+const stale = () => Error(L("ART.Queue.stale"));
 export function checkCurrent(entries) {
   for (const entry of entries) {
     const {user,claim}=entry;
@@ -189,15 +193,15 @@ export function checkCurrent(entries) {
 let decisions=Promise.resolve();
 function decide(entries,fn) {
   if (!game.user.isGM || !entries.length) return;
-  if (!isActiveGM()) throw Error("Решение принимает активный мастер");
+  if (!isActiveGM()) throw Error(L("ART.Queue.activeGM"));
   const task=decisions.then(async()=>{
     checkCurrent(entries);
     const boxes=new Set(entries.map(e=>mailbox(e.user)));
-    if (boxes.has(null)) throw Error("Закрытый журнал недоступен");
+    if (boxes.has(null)) throw Error(L("ART.Mail.unavailable"));
     const held=[];
     try {
       for (const box of boxes) {
-        if (box.getFlag(MODULE_ID,"busy")>Date.now()) throw Error("Решение уже обрабатывается");
+        if (box.getFlag(MODULE_ID,"busy")>Date.now()) throw Error(L("ART.Queue.busy"));
         await box.setFlag(MODULE_ID,"busy",Date.now()+60000);
         held.push(box);
       }
@@ -222,7 +226,7 @@ async function accept(entries, { ask = true } = {}) {
     const actors=ownedActorIds(user),types=getTypes(atlas);
     for(const op of claim.ops){
       const key=claim.sceneId+"/"+op.id;
-      if(seen.has(key))throw Error("Две заявки на один объект. Разберите их по очереди.");
+      if(seen.has(key))throw Error(L("ART.Queue.twice"));
       seen.add(key);
       const old=atlas.pages.get(op.id);
       if(old&&!canSee(pageToState(old),user.id,false,actors,types))throw stale();
@@ -232,10 +236,10 @@ async function accept(entries, { ask = true } = {}) {
     const c=entry.claim;
     if(!c.objectId)continue;
     if(!ask||entries.length!==1||!entry.resolution){
-      ui.notifications.warn("Разберите вмешательство отдельно через кнопку «Итог»");return;
+      ui.notifications.warn(L("ART.Queue.useVerdict"));return;
     }
     const scene=game.scenes.get(c.sceneId),atlas=getAtlas(scene);
-    if(!scene||!atlas||!publicFeature(atlasStates(atlas).get(c.objectId),getTypes(atlas)))throw Error("Объект недоступен");
+    if(!scene||!atlas||!publicFeature(atlasStates(atlas).get(c.objectId),getTypes(atlas)))throw Error(L("ART.Queue.noObject"));
   }
   const bases = new Map(), applied = new Map();
   const bySceneId = Map.groupBy?.(entries, e => e.claim.sceneId) ?? groupBy(entries, e => e.claim.sceneId);

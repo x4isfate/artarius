@@ -4,6 +4,8 @@
  * Чистый код без Foundry.
  */
 
+import { inRussian } from "./builtin-names.mjs";
+
 export const ICON_ROOT = "modules/artarius/assets/icons";
 
 /** Раздел → [имя файла, подпись для поиска]. */
@@ -82,10 +84,14 @@ export const ICON_LIBRARY = {
 
 export const iconPath = name => `${ICON_ROOT}/${name}.svg`;
 
+/** Имя файла английское и уже говорит, что на значке: «hill-fort» → «Hill fort». */
+const fromFile = name => { const s = name.replace(/-\d+$/, "").replaceAll("-", " "); return s[0].toUpperCase() + s.slice(1); };
+
 /** Все значки списком: { path, name, label, category }. */
 export function allIcons() {
+  const ru = inRussian();
   return Object.entries(ICON_LIBRARY).flatMap(([category, list]) =>
-    list.map(([name, label]) => ({ path: iconPath(name), name, label, category })));
+    list.map(([name, label]) => ({ path: iconPath(name), name, label: ru ? label : fromFile(name), category })));
 }
 
 /** Значок из встроенной библиотеки (его можно красить без потерь). */
@@ -99,6 +105,6 @@ export function searchIcons(query) {
   const aliases = { castle: "город", "military-fort": "крепость", "greek-temple": "святилище", "flying-flag": "отметка" };
   const norm = s => s.toLowerCase().replaceAll("ё", "е");
   const normalized = norm(q);
-  const matches = all.filter(i => norm(i.label).includes(normalized) || i.name.includes(q) || aliases[i.name]?.includes(q));
+  const matches = all.filter(i => norm(i.label).includes(normalized) || i.name.includes(q.replaceAll(" ", "-")) || aliases[i.name]?.includes(q));
   return matches.sort((a, b) => Number(aliases[b.name] === q) - Number(aliases[a.name] === q));
 }

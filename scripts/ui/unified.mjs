@@ -7,7 +7,7 @@
  * Методы примешиваются к ArtariusUI (см. конец panels.mjs). Кнопки — через data-action,
  * обработчики в unifiedActions(); tools/check-buttons.mjs сверяет их с разметкой.
  */
-import { esc, icon } from "./dom.mjs";
+import { esc, icon, hyphenate } from "./dom.mjs";
 import { inspectSeals, zoneSeal } from "./zone-seals.mjs";
 import { colorField, iconImg } from "./panels.mjs";
 import { zoneCells, layerIdOf, lineLayerOf, markCell } from "../data/world.mjs";
@@ -17,6 +17,7 @@ import { hasField } from "../data/fields.mjs";
 import { FOLDER_COLORS, COAST_DEFAULTS } from "../constants.mjs";
 import { ASPECT_ICONS, searchItems, stepsLabel, statusIdsOf, aspectsWith, isImageIcon, hasEntryLike } from "../data/aspects.mjs";
 import { statusIcon, BASE_STATUSES, BASE_ASPECTS } from "../data/statuses.mjs";
+import { baseEntry } from "../data/builtin-names.mjs";
 import { shapeFrame, markPaint } from "../data/mark-shape.mjs";
 import { canNest } from "../data/folders.mjs";
 import { markerFrame, terrainRow } from "../canvas/glass.mjs";
@@ -124,7 +125,7 @@ export const UnifiedUI = {
     const chip = layer ? `<span class="art-fh-layer" title="${esc(this.t("ART.FolderLayer.chip", { name: layer.name }))}">${icon("layer-group")}</span>` : "";
     const head = `<div class="art-fh${menuOn ? " hov" : ""}" style="--c:${esc(g.color || "#777")}"${drag}${drop}>
       <button type="button" class="art-fh-fold" data-action="folderFold" data-kind="${kind}" data-id="${esc(g.id)}" aria-expanded="${open}">
-        ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(g.name)}</span>${chip} <span class="art-cnt">${total}</span></button>
+        ${icon(open ? "chevron-down" : "chevron-right")}<i class="art-fd"></i><span class="art-fh-name">${esc(hyphenate(g.name))}</span>${chip} <span class="art-cnt">${total}</span></button>
       ${canMenu ? `<button type="button" class="art-icon-btn art-fh-menu${menuOn ? " active" : ""}" data-action="folderMenu" data-kind="${kind}" data-id="${esc(g.id)}"
         title="${esc(this.t("ART.Folder.menu"))}" aria-label="${esc(this.t("ART.Folder.menu"))}">${icon("ellipsis-vertical")}</button>` : ""}</div>`;
     if ( !menuOn ) return head;
@@ -200,7 +201,7 @@ export const UnifiedUI = {
     // Плитку мастер тянет в другую папку или на место среди соседей (1.2).
     const drag = s.canDragType(t) ? ` draggable="true" data-drag-type="${esc(t.id)}" data-kind="${kind}"` : "";
     return `<div class="art-ut-wrap"${drag}><button type="button" class="art-ut${on ? " on" : ""}" data-action="pickType" data-kind="${kind}" data-id="${esc(t.id)}"
-      title="${esc(t.name)}${t.personal ? ` · ${esc(this.t("ART.Type.personal"))}` : ""}">${this.uTypeIcon(t)}<span>${mark(t.name, this._uQuery)}</span></button>${pen}</div>`;
+      title="${esc(t.name)}${t.personal ? ` · ${esc(this.t("ART.Type.personal"))}` : ""}">${this.uTypeIcon(t)}<span>${this._uQuery ? mark(t.name, this._uQuery) : esc(hyphenate(t.name))}</span></button>${pen}</div>`;
   },
 
   /**
@@ -620,6 +621,18 @@ export const UnifiedUI = {
     s.pickType(kind, id);
   },
 
+  /** Открыть правку элемента в списке окна его инструмента, без гекса на карте. */
+  editInList(id) {
+    const s = this.studio;
+    const st = s.stateOf(id);
+    if ( !st ) return;
+    s.setTool({ area: "zone", object: "mark", line: "line" }[st.system.kind], { toggle: false });
+    this.visitType(st.system.kind, st.system.typeId);
+    this.mapTab = st.system.kind;
+    s.listEditor = id;
+    s.changed("ui");
+  },
+
   /** «Убрать гексы из зон»: свёрнуто под кнопками окна зон. */
   uDetach() {
     const s = this.studio;
@@ -726,12 +739,12 @@ export const UnifiedUI = {
       return `<div class="art-lrow${s.layerSel === id ? " on" : ""}${on ? "" : " off"}"${dragAttr}>
         <button type="button" class="art-icon-btn" data-action="toggleLayer" data-id="${esc(id)}" aria-pressed="${on}" ${disabled ? "disabled" : ""}
           title="${esc(hint || this.t(on ? "ART.Layer.hide" : "ART.Layer.show"))}">${icon(on ? "eye" : "eye-slash")}</button>
-        <button type="button" class="art-lrow-main" data-action="pickLayer" data-id="${esc(id)}">${color ? `<i class="art-fd" style="--c:${esc(color)}"></i>` : ic ? icon(ic) : ""}
+        <button type="button" class="art-lrow-main" data-action="pickLayer" data-id="${esc(id)}" title="${esc(name)}">${color ? `<i class="art-fd" style="--c:${esc(color)}"></i>` : ic ? icon(ic) : ""}
           <span>${esc(name)}</span>${note !== "" ? `<small>${esc(note)}</small>` : ""}</button></div>`;
     };
     const fields = this.backend.fields?.();
-    const layerRow = l => row(l.id, l.name, { note: String((counts.get(l.id) ?? 0) + (marksIn.get(l.id) ?? 0)), color: l.color || "", drag: true });
-    const marksIn = s.layerMarkCounts();
+    const layerRow = l => row(l.id, l.name, { note: String((counts.get(l.id) ?? 0) + (inLayer.get(l.id) ?? 0)), color: l.color || "", drag: true });
+    const inLayer = s.layerItemCounts();
     const zoneRows = this.uFolders("layer", layerRow, () => true, { rows: true });
     const viewGroups = VIEW_GROUPS.map(gid => {
       const defs = VIEW_PART_DEFS.filter(d => d.group === gid);
@@ -879,7 +892,7 @@ export const UnifiedUI = {
     this._uQuery = q.trim().toLowerCase();
     const found = new Set(searchItems(all, q).map(a => a.id));
     const tiles = this.uFolders("aspect", a => `<div class="art-ut-wrap"><button type="button" class="art-ut${a.id === s.aspectSel ? " on" : ""}" data-action="pickAspect" data-id="${esc(a.id)}"
-        draggable="true" data-drag-aspect="${esc(a.id)}" title="${esc(`${a.name} · ${stepsLabel(a, (k, d) => this.t(k, d))}\n${this.t("ART.Aspect.dragTile")}`)}">${this.uAspectPlate(a)}<span class="art-ut-name">${mark(a.name, q)}</span>
+        draggable="true" data-drag-aspect="${esc(a.id)}" title="${esc(`${a.name} · ${stepsLabel(a, (k, d) => this.t(k, d))}\n${this.t("ART.Aspect.dragTile")}`)}">${this.uAspectPlate(a)}<span class="art-ut-name">${q ? mark(a.name, q) : esc(hyphenate(a.name))}</span>
         ${a.system?.kind === "aspect" ? `<i class="art-ut-kind" title="${esc(this.t("ART.Aspect.kindAspect"))}"></i>` : ""}</button></div>`,
       a => found.has(a.id));
     this._uQuery = "";
@@ -1049,7 +1062,7 @@ export const UnifiedUI = {
     const bar = `<div class="art-qi-bar${asp ? " art-qi-has-asp" : ""}"><div class="art-qi-row">
       ${terrain && sum.cells === 1 ? this.uTypeIcon(terrain) : ""}
       <span class="art-qi-what" title="${esc(facts.join(" · "))}">${what}</span><span class="art-qi-sep"></span>
-      ${this.life?`<button class="art-qbtn" data-action="quickCreate" title="Быстрое создание" type="button">+</button>`:""}
+      ${this.life?`<button class="art-qbtn" data-action="quickCreate" title="${esc(this.t("ART.Life.quick"))}" aria-label="${esc(this.t("ART.Life.quick"))}" type="button">+</button>`:""}
       ${btn("hudMark", "location-dot", this.t("ART.Hud.markPick"), m?.kind === "type")}
       ${btn("hudZone", "draw-polygon", this.t("ART.Hud.zoneAdd"), m?.kind === "zone")}
       ${btn("hudLine", "route", this.t("ART.Hud.line"))}
@@ -1169,7 +1182,8 @@ export const UnifiedUI = {
     const keyOf = x => (x.itemId ? s.aspectById(x.itemId)?.system?.key : "") || x.key || "";
     const have = new Set([...(st.system.statuses ?? []), ...(st.system.aspects ?? []), ...(st.system.aspects ?? []).flatMap(a => a.statuses ?? [])]
       .flatMap(x => [keyOf(x), String(x.name ?? "").trim().toLowerCase()]).filter(Boolean));
-    const quickOne = (b, kind) => {
+    const quickOne = (base, kind) => {
+      const b = baseEntry(base);
       if ( have.has(b.key) || have.has(b.name.toLowerCase()) ) return "";
       const item = items.find(i => i.system?.key === b.key && i.system?.kind === kind);
       const name = item?.name ?? b.name;

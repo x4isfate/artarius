@@ -34,9 +34,8 @@ export const StudioV121 = {
       fn(style, this.typeById(st.system.typeId)?.style ?? {});
       next.system.style = style;
       ops.push({ action: "update", id: st.id, state: next });
-      this._pending?.delete(st.id);
     }
-    await this._commit(ops);
+    await this._commitOver(ops);
     this.changed("ui");
     this.changed("overlay");
   },

@@ -18,6 +18,7 @@ import { VIEW_PART_DEFS, isShown } from "../data/view.mjs";
 import { placeSeals } from "./zone-seals.mjs";
 import { hasField } from "../data/fields.mjs";
 import { RECIPES } from "../gen/pieces.mjs";
+import { recipeLabel } from "../data/builtin-names.mjs";
 
 import { ICON_LIBRARY, allIcons, searchIcons, iconPath } from "../data/icons.mjs";
 import { MARK_SHAPES, shapeSwatch, shapeOf } from "../data/mark-shape.mjs";
@@ -349,13 +350,19 @@ export default class ArtariusUI {
       if ( el.dataset.wf ) {
         // Поля вкладки «Мир»: запоминаем набранное, чтобы перерисовка окна его не стёрла.
         const [form, ...rest] = el.dataset.wf.split(".");
-        (this.wf ??= { settings: {}, azgaar: {}, gen: {} })[form][rest.join(".")] = el.type === "checkbox" ? el.checked : el.value;
+        this._wfState()[form][rest.join(".")] = el.type === "checkbox" ? el.checked : el.value;
         return;
       }
       if ( el.dataset.wfFile ) {
         if ( ev.type !== "change" ) return;
         const file = el.files?.[0];
-        if ( file ) file.text().then(text => { this.azgaarFile = { name: file.name, text }; this.render(); });
+        const scene = this.backend.sceneId;
+        if ( file ) file.text().then(text => {
+          if ( scene !== this.backend.sceneId ) return;
+          this._wfState();
+          this.azgaarFile = { name: file.name, text };
+          this.render();
+        });
         return;
       }
       if ( el.dataset.change ) {
@@ -529,24 +536,23 @@ export default class ArtariusUI {
       sceneThumb: () => this.backend.updateThumb?.({ quiet: false }),
       azgaarGenerator: () => this.backend.openAzgaarGenerator?.(),
       wfSettings: () => this._wfRun("settings", async () => {
-        await this.backend.applyWorldSettings?.(this._wfValues("settings"));
-        this.wf.settings = {};
+        if ( await this.backend.applyWorldSettings?.(this._wfValues("settings"), { ask: true }) !== false ) this.wf.settings = {};
       }),
       wfImport: () => this._wfRun("azgaar", async () => {
         const f = this.azgaarFile;
         if ( !f ) return;
-        const done = await this.backend.importAzgaarText?.(f.text, f.name, this._wfValues("azgaar"));
+        const done = await this.backend.importAzgaarText?.(f.text, f.name, { ...this._wfValues("azgaar"), ask: true });
         if ( done ) this.azgaarFile = null;
       }),
       wfGenerate: () => this._wfRun("gen", async () => {
-        await this.backend.generateWorld?.(this._wfValues("gen"));
+        if ( !(await this.backend.generateWorld?.({ ...this._wfValues("gen"), ask: true })) ) return;
         this.wfSeed = null;
         delete this.wf.gen.seed;
       }),
       // Новый мир одной кнопкой: случайное зерно и рецепт, остальное по умолчанию, сцена очищается.
       wfQuickWorld: () => this._wfRun("quick", async () => {
         const v = this._wfValues("gen");
-        await this.backend.generateWorld?.({ ...v, seed: Math.floor(Math.random() * 1e9).toString(36), recipe: "", clear: true });
+        await this.backend.generateWorld?.({ ...v, seed: Math.floor(Math.random() * 1e9).toString(36), recipe: "", clear: true, ask: true });
       }),
       azgaar: () => this.backend.openAzgaar?.(),
       // Панель на гексе
@@ -1019,13 +1025,15 @@ export default class ArtariusUI {
   _placeHud() {
     const s = this.studio;
     if ( !s.inspected ) return;
+    // Меню гекса держится на открытой части карты, а не под прикреплённым справа окном.
+    const wide = this._freeRight();
     let box;
     try {
       // Несколько гексов: панель обнимает их все, а не последний, чтобы кнопки не закрывали выбор.
       // A stationary selection must not project thousands of vertices on every frame.
       if(s.multi){
         const p=this.project({x:0,y:0}),q=this.project({x:100,y:100});
-        const camera=[p.x,p.y,q.x,q.y,innerWidth,innerHeight,s.selection.size].join();
+        const camera=[p.x,p.y,q.x,q.y,this._freeRight(),innerHeight,s.selection.size].join();
         if(this._hudAt&&this._selectionCamera===camera)return;
         this._selectionCamera=camera;
       }else this._selectionCamera=null;
@@ -1037,17 +1045,17 @@ export default class ArtariusUI {
         x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);
         pts.push(p);
       }
-      const big=s.multi&&(x1-x0>innerWidth*.45||y1-y0>innerHeight*.45);
-      const edge=big?visibleEdge(pts,innerWidth,innerHeight):null;
+      const big=s.multi&&(x1-x0>wide*.45||y1-y0>innerHeight*.45);
+      const edge=big?visibleEdge(pts,wide,innerHeight):null;
       box = edge?[edge.x,edge.y,0,0]:[Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2), Math.round((x1 - x0) / 2), Math.round((y1 - y0) / 2)];
     } catch { return; }
     const cursor=!s.multi&&s.inspectPoint&&s.grid.cellAt(s.inspectPoint).join()===s.inspected.join()?this.project(s.inspectPoint):null;
-    const key = [...box,cursor?.x,cursor?.y,window.innerWidth,window.innerHeight].join();
+    const key = [...box,cursor?.x,cursor?.y,wide,window.innerHeight].join();
     if ( key === this._hudAt ) return;
     this._hudAt = key;
     const [x, y, hw, hh] = box;
     const st = this.hud.style;
-    const outside = x + hw < 0 || x - hw > window.innerWidth || y + hh < 0 || y - hh > window.innerHeight;
+    const outside = x + hw < 0 || x - hw > wide || y + hh < 0 || y - hh > window.innerHeight;
     st.visibility = outside ? "hidden" : "";
     if (outside) return;
     st.left = `${x}px`;
@@ -1057,11 +1065,11 @@ export default class ArtariusUI {
     const bar = this.hud.querySelector(".art-qi-bar");
     if (!bar) return;
     const menu = this.hud.querySelector(".art-hud-menu");
-    const right = window.innerWidth - 8, bottom = window.innerHeight - 8;
+    const right = wide - 8, bottom = window.innerHeight - 8;
     const fit = (v, max) => Math.max(8, Math.min(v, max));
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
     const seals = this.hud.querySelector(".art-seals");
-    const extent = placeSeals(seals, x, y, hw, hh, bh, window.innerWidth, window.innerHeight);
+    const extent = placeSeals(seals, x, y, hw, hh, bh, wide, window.innerHeight);
     const below = y - extent - bh < 16 && y < window.innerHeight / 2;
     const top = fit(below ? y + extent + 8 : y - extent - bh - 8, bottom - bh);
     if (seals?.classList.contains("art-seal-strip")) {
@@ -1167,16 +1175,46 @@ export default class ArtariusUI {
    */
   _placeLayerbar() {
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const right = this._freeRight();
     let y = vh - BAR_BOTTOM;
     const hot = document.getElementById("hotbar")?.getBoundingClientRect?.();
     if ( hot && hot.height && hot.top > vh / 2 && hot.top < vh ) y = Math.min(y, hot.top - BAR_GAP);
     for ( const el of [this.brushbar, this.bar, this.layerbar, this.toastEl] ) {
       if ( !el || el.hidden ) continue;
+      this._centerBar(el, right);
       const h = el.offsetHeight || 44;
       el.style.top = `${Math.max(BAR_GAP, Math.round(y - h))}px`;
       el.style.bottom = "auto";
       y -= h + BAR_GAP;
     }
+  }
+
+  /** Правый край свободной карты: прикреплённое справа окно не в счёт. */
+  _freeRight() { return this.host?.freeRight?.() ?? window.innerWidth; }
+
+  /** Нижние панели встают заново, когда у карты поменялась свободная ширина. */
+  placeBars() {
+    if ( this._hidden ) return;
+    this._placeLayerbar();
+    this._hudAt = null;
+    if ( this._hudVisible() ) this._placeHud();
+  }
+
+  /**
+   * Панель стоит по центру экрана, пока её не закрывает прикреплённое окно. Дальше она сдвигается влево,
+   * а если и так не помещается — прячет подписи кнопок и переносит лишнее на вторую строку.
+   */
+  _centerBar(el, right) {
+    const st = el.style, wide = window.innerWidth;
+    el.classList.remove("art-narrow");
+    st.removeProperty("--art-free");
+    st.left = right < wide ? `${Math.round(right / 2)}px` : "";
+    if ( right >= wide ) return;
+    const free = right - (2 * BAR_GAP);
+    if ( el.offsetWidth > free || el.scrollWidth > free ) el.classList.add("art-narrow");
+    st.setProperty("--art-free", `${free}px`);
+    const half = el.offsetWidth / 2;
+    st.left = `${Math.round(Math.max(BAR_GAP + half, Math.min(wide / 2, right - BAR_GAP - half)))}px`;
   }
 
   /**
@@ -1407,7 +1445,7 @@ export default class ArtariusUI {
   renderWorldSection() {
     const info = this.backend.worldInfo?.();
     if ( !info ) return `<p class="art-empty">${esc(this.t("VMAP.Azgaar.noScene"))}</p>`;
-    const wf = this.wf ??= { settings: {}, azgaar: {}, gen: {} };
+    const wf = this._wfState();
     const open = this.wfOpen ??= new Set(["settings"]);
     const val = (form, name, def) => wf[form][name] ?? def;
     const num = (form, name, def, min, max, step = 1) => `<input type="number" data-wf="${form}.${name}" value="${esc(String(val(form, name, def)))}" min="${min}" max="${max}" step="${step}">`;
@@ -1427,9 +1465,9 @@ export default class ArtariusUI {
         ${row("ART.Scene.gridAlpha", num("settings", "gridAlpha", w.gridAlpha, 0, 1, 0.05))}</div>
       <label class="art-field"><span>${esc(this.t("ART.World.style"))}</span><select data-wf="settings.style">${["glass", "atlas", "flat"].map(v => `<option value="${v}" ${val("settings", "style", w.style ?? "atlas") === v ? "selected" : ""}>${esc(this.t(`ART.World.style_${v}`))}</option>`).join("")}</select></label>
       <p class="art-hint">${esc(this.t("ART.World.styleHint"))}</p>
-      ${row("ART.World.glass", num("settings", "glass", w.glass ?? 74, 0, 100))}
+      <div class="art-glass-only">${row("ART.World.glass", num("settings", "glass", w.glass ?? 74, 0, 100))}
       <label class="art-check">${check("settings", "edgeMotifs", w.edgeMotifs)} ${esc(this.t("ART.World.edgeMotifs"))}</label>
-      ${row("ART.World.glassMarks", `<select data-wf="settings.glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${val("settings", "glassMarks", w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(this.t(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}
+      ${row("ART.World.glassMarks", `<select data-wf="settings.glassMarks">${["auto", "marker", "badge", "model", "icon", "classic"].map(v => `<option value="${v}" ${val("settings", "glassMarks", w.glassMarks ?? "auto") === v ? "selected" : ""}>${esc(this.t(`ART.World.glassMarks_${v}`))}</option>`).join("")}</select>`)}</div>
       <label class="art-check">${check("settings", "rough", w.rough)} ${esc(this.t("ART.World.rough"))}</label>
       <p class="art-hint">${esc(this.t("ART.World.roughHint"))}</p>
       <div class="art-row-btns"><button type="button" class="art-btn art-accent" data-action="wfSettings">${icon("floppy-disk")} ${esc(this.t("ART.Save"))}</button>
@@ -1451,7 +1489,7 @@ export default class ArtariusUI {
       <div class="art-row-btns"><button type="button" class="art-btn art-accent" data-action="wfImport" ${file && !this.wfBusy ? "" : "disabled"}>
         ${icon(this.wfBusy === "azgaar" ? "spinner fa-spin" : "file-import")} ${esc(this.t("VMAP.Azgaar.doImport"))}</button></div>`;
     const seed = this.wfSeed ??= Math.floor(Math.random() * 1e9).toString(36);
-    const recipes = [["", this.t("ART.Gen.recipeAny")], ...RECIPES.map(r => [r.id, r.name])]
+    const recipes = [["", this.t("ART.Gen.recipeAny")], ...RECIPES.map(r => [r.id, recipeLabel(r)])]
       .map(([id, name]) => `<option value="${esc(id)}"${(val("gen", "recipe", "") === id) ? " selected" : ""}>${esc(name)}</option>`).join("");
     const gen = `<div class="art-row-btns"><button type="button" class="art-btn art-accent art-wide" data-action="wfQuickWorld" ${this.wfBusy ? "disabled" : ""}>
         ${icon(this.wfBusy === "quick" ? "spinner fa-spin" : "dice")} ${esc(this.t("ART.Gen.quick"))}</button></div>
@@ -1482,10 +1520,21 @@ export default class ArtariusUI {
     </div><p class="art-hint">${esc(this.t("ART.Settings.worldHint"))}</p>`;
   }
 
+  /** Набранное во вкладке «Мир» относится к одной сцене: на другой сцене поля снова показывают её настройки. */
+  _wfState() {
+    if ( !this.wf || this.wfScene !== this.backend.sceneId ) {
+      this.wfScene = this.backend.sceneId;
+      this.wf = { settings: {}, azgaar: {}, gen: {} };
+      this.azgaarFile = null;
+      this.wfSeed = null;
+    }
+    return this.wf;
+  }
+
   /** Поля вкладки «Мир» в виде настроек: значения из this.wf поверх того, что сейчас на сцене. */
   _wfValues(form) {
     const info = this.backend.worldInfo?.() ?? { dims: {}, world: {} };
-    const v = this.wf?.[form] ?? {};
+    const v = this._wfState()[form] ?? {};
     const n = (x, def) => (x === undefined || x === "" ? def : Number(x));
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     if ( form === "settings" ) return {
@@ -1762,9 +1811,9 @@ export default class ArtariusUI {
         <header><b>${esc(c.title)}</b><span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${c.status}`))}</span></header>
         ${c.comment ? `<p class="art-muted">${esc(c.comment)}</p>` : ""}
         <div class="art-row-btns">
-          ${this.life&&["pending","rejected","check","rolled"].includes(c.status)?`<button type="button" class="art-btn" data-action="reviseClaim" data-id="${esc(c.id)}">${c.status==="rejected"?"Новая версия":"Изменить"}</button>`:""}
-          ${!c.objectId && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${c.status==="rejected"?"Доработать":esc(this.t("ART.Queue.toDraft"))}</button>` : ""}
-          ${["applied", "rejected", "pending"].includes(c.status) ? `<button type="button" class="art-btn" data-action="dropClaim" data-id="${esc(c.id)}">${icon("trash")}</button>` : ""}
+          ${this.life&&["pending","rejected","check","rolled"].includes(c.status)?`<button type="button" class="art-btn" data-action="reviseClaim" data-id="${esc(c.id)}">${esc(this.t(c.status==="rejected"?"ART.Queue.newVersion":"ART.Ruby.edit"))}</button>`:""}
+          ${!c.objectId && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${esc(this.t(c.status==="rejected"?"ART.Queue.rework":"ART.Queue.toDraft"))}</button>` : ""}
+          ${["applied", "rejected", "pending"].includes(c.status) ? `<button type="button" class="art-btn" data-action="dropClaim" data-id="${esc(c.id)}" title="${esc(this.t("ART.Queue.dropMine"))}" aria-label="${esc(this.t("ART.Queue.dropMine"))}">${icon("trash")}</button>` : ""}
         </div></article>`).join("") : `<p class="art-empty">${esc(this.t("ART.Queue.noClaims"))}</p>`;
     return `<section class="art-block"><h4>${esc(this.t("ART.Queue.draft"))}</h4>${draft}</section>
       <section class="art-block"><h4>${esc(this.t("ART.Queue.mine"))}</h4>${claims}</section>`;
@@ -1792,13 +1841,13 @@ export default class ArtariusUI {
           <span class="art-muted">${esc(user.name)}</span>
           <span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${claim.status}`))}</span>${outcome}
         </header>
-        ${stale?`<p role="alert">Автор обновил заявку. Ниже новая версия.</p><button class="art-btn" type="button" data-action="reviewRevision" data-id="${esc(id)}" data-version="${esc(version)}">Проверил новую версию</button>`:""}
-        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}" data-cell="${isCell(claim.cell)?cellKey(claim.cell):""}">Открыть объект${isCell(claim.cell)?" · "+claim.cell.join(":"):""}</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
+        ${stale?`<p role="alert">${esc(this.t("ART.Queue.updated"))}</p><button class="art-btn" type="button" data-action="reviewRevision" data-id="${esc(id)}" data-version="${esc(version)}">${esc(this.t("ART.Queue.seenVersion"))}</button>`:""}
+        ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}" data-cell="${isCell(claim.cell)?cellKey(claim.cell):""}">${esc(this.t("ART.Queue.openObject"))}${isCell(claim.cell)?" · "+claim.cell.join(":"):""}</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
         <ul class="art-ops">${(claim.ops ?? []).map(op => this.renderClaimOp(op, base, conflicts[op.id])).join("")}</ul>
         <div class="art-row-btns">
           <button type="button" class="art-btn${s.previewIds.has(id) ? " active" : ""}" data-action="preview" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.preview"))}">${icon("eye")} ${esc(this.t("ART.Queue.highlight"))}</button>
           <button type="button" class="art-btn" data-action="claimGoTo" data-id="${esc(id)}">${icon("location-crosshairs")} ${esc(this.t("ART.Queue.goTo"))}</button>
-          <button type="button" class="art-btn art-accent" data-action="apply" ${stale?"disabled":""} data-id="${esc(id)}">${icon("check")} ${claim.objectId?"Итог":esc(this.t("ART.Queue.apply"))}</button>
+          <button type="button" class="art-btn art-accent" data-action="apply" ${stale?"disabled":""} data-id="${esc(id)}">${icon("check")} ${esc(this.t(claim.objectId?"ART.Queue.verdict":"ART.Queue.apply"))}</button>
           <button type="button" class="art-btn" data-action="reject" data-id="${esc(id)}">${icon("xmark")} ${esc(this.t("ART.Queue.reject"))}</button>
           ${claim.status === "pending" ? `<button type="button" class="art-btn" data-action="requestCheck" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.checkHint"))}">${icon("dice-six")}</button>` : ""}
         </div>

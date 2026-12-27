@@ -221,6 +221,7 @@ export const StudioKit = {
 
   /** Статус внутрь аспекта, который уже висит на элементе. */
   async attachIntoAspect(featureId, aspectN, itemId) {
+    await this.flush();
     const st = this.stateOf(featureId);
     const item = this.aspectById(itemId);
     const next = attachInto(st, Number(aspectN), item, () => this.backend.newId());
@@ -228,10 +229,9 @@ export const StudioKit = {
       if ( item ) this.backend.notify("info", this.t("ART.Aspect.already", { name: item.name }));
       return false;
     }
-    await this.flush();
-    await this._commit([{ action: "update", id: featureId, state: next }]);
+    const saved = await this._commit([{ action: "update", id: featureId, state: next }]);
     this.changed("ui");
-    return true;
+    return !!saved;
   },
 
   /* ---------------------------------------------------------------- */
@@ -326,7 +326,6 @@ export const StudioKit = {
     for ( const t of items ) {
       if ( !this.canEditType(t) ) continue;
       const next = clone(t);
-      delete next.personal;
       if ( folderId ) next.folder = folderId; else delete next.folder;
       await this.backend.saveType(next);
     }
@@ -605,15 +604,15 @@ export const StudioKit = {
         });
       }
     }
+    await this.flush();
     const items = this.aspects();
     const ops = [];
     for ( const st of this.states.values() ) {
       const next = linkEntries(st, items);
       if ( next ) ops.push({ action: "update", id: st.id, state: next });
     }
-    await this.flush();
-    if ( ops.length ) await this._commit(ops, { label: this.t("ART.Aspect.collect") });
-    this.showToast?.(this.t("ART.Aspect.collected", { n: loose.length, m: ops.length }), { undo: ops.length > 0 });
+    const saved = ops.length ? await this._commit(ops, { label: this.t("ART.Aspect.collect") }) : [];
+    if ( saved ) this.showToast?.(this.t("ART.Aspect.collected", { n: loose.length, m: saved.length }), { undo: saved.length > 0 });
     this.changed("ui");
   },
 
@@ -622,6 +621,7 @@ export const StudioKit = {
 
   /** Повесить предмет на зону, метку или линию. */
   async attachAspect(featureId, itemId) {
+    await this.flush();
     const item = this.aspectById(itemId);
     const st = this.stateOf(featureId);
     if ( !item || !st ) return false;
@@ -630,11 +630,10 @@ export const StudioKit = {
       this.backend.notify("info", this.t("ART.Aspect.already", { name: item.name }));
       return false;
     }
-    await this.flush();
-    await this._commit([{ action: "update", id: featureId, state: next }]);
-    this.showToast?.(this.t("ART.Aspect.attached", { name: item.name, to: st.name || this.t("ART.Card.unnamed") }), { undo: true });
+    const saved = await this._commit([{ action: "update", id: featureId, state: next }]);
+    if ( saved ) this.showToast?.(this.t("ART.Aspect.attached", { name: item.name, to: st.name || this.t("ART.Card.unnamed") }), { undo: true });
     this.changed("ui");
-    return true;
+    return !!saved;
   },
 
   async detachAspect(featureId, itemId) {
@@ -753,10 +752,13 @@ export const StudioKit = {
   },
 
   /** Сколько меток в каждом слое: Map id слоя → число (1.1). */
-  layerMarkCounts() {
+  layerMarkCounts() { return this.layerItemCounts(["object"]); },
+
+  /** Сколько меток и линий лежит в каждом слое. Зоны считаются отдельно, по справочнику. */
+  layerItemCounts(kinds = ["object", "line"]) {
     const out = new Map();
     for ( const s of this.states.values() ) {
-      if ( s.system.kind !== "object" ) continue;
+      if ( !kinds.includes(s.system.kind) ) continue;
       const lid = lineLayerOf(s, this.layerTypes);
       if ( lid ) out.set(lid, (out.get(lid) ?? 0) + 1);
     }

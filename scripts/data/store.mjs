@@ -4,7 +4,8 @@ import { personal as privateValue, writePersonal } from "../review/mailbox.mjs";
 import { MODULE_ID, FEATURE_TYPE, STARTER_TYPES, STARTER_LAYERS, CLAIM_STATUS } from "../constants.mjs";
 
 const OPEN_STATUSES = [CLAIM_STATUS.pending, CLAIM_STATUS.check, CLAIM_STATUS.rolled];
-import { addToDraft, draftOps, applyOps, buildApplyPlan } from "../review/ops.mjs";
+import { addToDraft, draftOps, applyOps, buildApplyPlan, settleOps } from "../review/ops.mjs";
+import { isHidden, pageOwnership } from "./access.mjs";
 import { mergeTypes } from "./world.mjs";
 import { resolveStyleOf } from "../canvas/style.mjs";
 
@@ -22,27 +23,67 @@ export const ATLAS_VERSION = 4;
 /*  Атлас                                                            */
 /* ---------------------------------------------------------------- */
 
-/** Атлас сцены или null. */
+/** Сцена, для которой заведён атлас, если она ещё есть в мире. */
+const ownerScene = atlas => game.scenes.get(atlas?.getFlag(MODULE_ID, "sceneId")) ?? null;
+
+/**
+ * Атлас сцены или null. Копия сцены хранит во флаге id чужого атласа: пока жив оригинал,
+ * такой атлас ей не принадлежит. Если оригинал удалён, атлас переходит к копии.
+ */
 export function getAtlas(scene = canvas?.scene) {
   if ( !scene ) return null;
   const id = scene.getFlag(MODULE_ID, "atlas");
   const byId = id ? game.journal.get(id) : null;
-  if ( byId ) return byId;
+  if ( byId && [null, scene].includes(ownerScene(byId)) ) return byId;
   return game.journal.find(j => j.getFlag(MODULE_ID, "sceneId") === scene.id) ?? null;
 }
+
+/** Атласы, которые создаются прямо сейчас: два вызова подряд не заводят два журнала. */
+const creating = new Map();
 
 /** Атлас сцены; если его нет, мастер его создаёт. */
 export async function ensureAtlas(scene = canvas?.scene) {
   if ( !scene ) return null;
   const existing = getAtlas(scene);
-  if ( existing ) return existing;
+  if ( existing ) {
+    // Атлас удалённой сцены теперь принадлежит этой.
+    if ( game.user.isGM && existing.getFlag(MODULE_ID, "sceneId") !== scene.id ) await existing.setFlag(MODULE_ID, "sceneId", scene.id);
+    return existing;
+  }
   if ( !game.user.isGM ) return null;
-  const atlas = await JournalEntry.implementation.create({
-    name: game.i18n.format("VMAP.Atlas.name", { scene: scene.name }),
+  if ( !creating.has(scene.id) ) creating.set(scene.id, createAtlas(scene).finally(() => creating.delete(scene.id)));
+  return creating.get(scene.id);
+}
+
+async function createAtlas(scene) {
+  const name = game.i18n.format("VMAP.Atlas.name", { scene: scene.name });
+  const source = game.journal.get(scene.getFlag(MODULE_ID, "atlas"));
+  const atlas = source ? await copyAtlas(source, scene, name) : await JournalEntry.implementation.create({
+    name,
     ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
     flags: { [MODULE_ID]: { sceneId: scene.id, types: STARTER_TYPES, folders: LIBRARY_FOLDERS, layers: STARTER_LAYERS, version: ATLAS_VERSION } }
   });
   await scene.setFlag(MODULE_ID, "atlas", atlas.id);
+  return atlas;
+}
+
+/** Копия атласа для копии сцены: те же элементы и статьи, но свой журнал и новый счёт раундов. */
+async function copyAtlas(source, scene, name) {
+  const copy = async (journal, flags, relink = html => html) => {
+    const { _id, ...data } = journal.toObject();
+    for ( const page of data.pages ?? [] ) if ( page.text?.content ) page.text.content = relink(page.text.content);
+    return JournalEntry.implementation.create({
+      ...data, ...(flags.sceneId ? { name } : { name: `${game.i18n.localize("ART.Article.book")} · ${name}` }),
+      flags: { ...data.flags, [MODULE_ID]: { ...data.flags?.[MODULE_ID], ...flags } }
+    }, { keepEmbeddedIds: true });
+  };
+  const atlas = await copy(source, { sceneId: scene.id, round: 1, events: [] });
+  const relink = html => html.replaceAll(`JournalEntry.${source.id}.`, `JournalEntry.${atlas.id}.`);
+  const texts = atlas.pages.filter(p => (p.text?.content ?? "") !== relink(p.text?.content ?? ""))
+    .map(p => ({ _id: p.id, "text.content": relink(p.text.content) }));
+  if ( texts.length ) await atlas.updateEmbeddedDocuments("JournalEntryPage", texts);
+  const articles = game.journal.find(j => j.getFlag(MODULE_ID, "articlesFor") === source.id);
+  if ( articles ) await copy(articles, { articlesFor: atlas.id }, relink);
   return atlas;
 }
 
@@ -133,17 +174,19 @@ export async function setLayers(atlas, layers) {
  */
 export async function saveType(type, scene = canvas?.scene) {
   const { personal, ...clean } = type;
-  if ( game.user.isGM ) {
-    const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
-    const types = getAtlasTypes(atlas);
-    const n = types.findIndex(t => t.id === clean.id);
-    if ( n >= 0 ) types[n] = clean; else types.push(clean);
-    return setTypes(atlas, types);
+  // Личный тип игрока мастер правит там же, где он лежит: в журнале его автора.
+  const owner = game.user.isGM ? game.users.get(personal) : game.user;
+  if ( owner && !owner.isGM ) {
+    const mine = foundry.utils.deepClone(privateValue(owner, "types") ?? []);
+    const n = mine.findIndex(t => t.id === clean.id);
+    if ( n >= 0 ) mine[n] = clean; else mine.push(clean);
+    return writePersonal(owner, { [`flags.${MODULE_ID}.types`]: mine });
   }
-  const mine = foundry.utils.deepClone(privateValue(game.user, "types") ?? []);
-  const n = mine.findIndex(t => t.id === clean.id);
-  if ( n >= 0 ) mine[n] = clean; else mine.push(clean);
-  return writePersonal(game.user, { [`flags.${MODULE_ID}.types`]: mine });
+  const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
+  const types = getAtlasTypes(atlas);
+  const n = types.findIndex(t => t.id === clean.id);
+  if ( n >= 0 ) types[n] = clean; else types.push(clean);
+  return setTypes(atlas, types);
 }
 
 /** Записать сразу несколько типов (1.2). Мастер — одним обновлением атласа, игрок — свои личные. */
@@ -153,6 +196,9 @@ export async function saveTypes(list, scene = canvas?.scene) {
     for ( const t of list ) await saveType(t, scene);
     return;
   }
+  for ( const t of list ) if ( t.personal ) await saveType(t, scene);
+  list = list.filter(t => !t.personal);
+  if ( !list.length ) return;
   const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
   const types = getAtlasTypes(atlas);
   for ( const t of list ) {
@@ -163,15 +209,17 @@ export async function saveTypes(list, scene = canvas?.scene) {
   return setTypes(atlas, types);
 }
 
-/** Удалить тип (мастер — из атласа, игрок — свой личный). */
+/** Удалить тип. Мастер — из атласа и из личных типов игроков (иначе тип тут же вернулся бы оттуда), игрок — свой личный. */
 export async function deleteType(id, scene = canvas?.scene) {
-  if ( game.user.isGM ) {
-    const atlas = getAtlas(scene);
-    if ( atlas ) await setTypes(atlas, getAtlasTypes(atlas).filter(t => t.id !== id));
-    return;
+  const holders = game.user.isGM ? personalTypes().filter(p => p.types.some(t => t.id === id)).map(p => game.users.get(p.userId)).filter(u => u && !u.isGM) : [game.user];
+  for ( const user of holders ) {
+    const left = (privateValue(user, "types") ?? []).filter(t => t.id !== id);
+    await writePersonal(user, { [`flags.${MODULE_ID}.types`]: left });
   }
-  const mine = (privateValue(game.user, "types") ?? []).filter(t => t.id !== id);
-  return writePersonal(game.user, { [`flags.${MODULE_ID}.types`]: mine });
+  if ( !game.user.isGM ) return;
+  const atlas = getAtlas(scene);
+  const types = getAtlasTypes(atlas);
+  if ( atlas && types.some(t => t.id === id) ) await setTypes(atlas, types.filter(t => t.id !== id));
 }
 
 /** Итоговый вид элемента (см. canvas/style.mjs). */
@@ -187,6 +235,17 @@ export function getDraft(user = game.user, sceneId = canvas?.scene?.id) {
   return Object.fromEntries(list.map(op => [op.id, op]));
 }
 
+/** Что лежит в атласе сцены сейчас, поверх — уже поданные заявки claims: с этим сверяются черновик и заявка. */
+export function draftBase(sceneId, claims = []) {
+  const atlas = getAtlas(game.scenes.get(sceneId));
+  const sent = new Map(claims.filter(c => c.sceneId === sceneId && OPEN_STATUSES.includes(c.status)).flatMap(c => c.ops ?? []).map(op => [op.id, op.state]));
+  return id => {
+    if ( sent.has(id) ) return sent.get(id);
+    const page = atlas?.pages.get(id);
+    return page?.type === FEATURE_TYPE ? pageToState(page) : undefined;
+  };
+}
+
 export async function setDraft(draft, user = game.user, sceneId = canvas?.scene?.id) {
   const claims = getClaims(user);
   const touched = new Set();
@@ -195,12 +254,12 @@ export async function setDraft(draft, user = game.user, sceneId = canvas?.scene?
       !c.objectId && c.ops.some(o => o.id === op.id));
     if (!claim) continue;
     const merged = addToDraft(Object.fromEntries(claim.ops.map(o => [o.id,o])), op);
-    claim.ops = draftOps(merged);
+    claim.ops = settleOps(draftOps(merged), draftBase(sceneId));
     touched.add(op.id);
     revise(claim);
   }
   return writePersonal(user, {
-    [`flags.${MODULE_ID}.drafts.${sceneId}`]: draftOps(draft).filter(op=>!touched.has(op.id)),
+    [`flags.${MODULE_ID}.drafts.${sceneId}`]: settleOps(draftOps(draft).filter(op=>!touched.has(op.id)), draftBase(sceneId, claims)),
     ...(touched.size ? {[`flags.${MODULE_ID}.claims`]:claims.filter(c=>c.objectId || c.ops?.length || c.article || !OPEN_STATUSES.includes(c.status))} : {})
   });
 }
@@ -315,8 +374,12 @@ export async function applyPlan(atlas, plan) {
     text: { content: s.text ?? "", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML },
     system: s.system
   });
-  if ( plan.create.length ) await atlas.createEmbeddedDocuments("JournalEntryPage", plan.create.map(toPage), { keepId: true });
+  const guard = guardFor(atlas);
+  if ( plan.create.length ) await atlas.createEmbeddedDocuments("JournalEntryPage", plan.create.map(s => ({ ...toPage(s), ...guard(s) })), { keepId: true });
   if ( plan.update.length ) {
+    // Права раньше текста: у спрятанного элемента новое описание не должно мелькнуть в открытом журнале.
+    const rights = plan.update.map(s => guard(s, atlas.pages.get(s.id))).filter(Boolean);
+    if ( rights.length ) await atlas.updateEmbeddedDocuments("JournalEntryPage", rights);
     // На сервер уходит только то, что поменялось. Где из объекта что-то убрали, страница пишется целиком.
     const partial = [], whole = [];
     for ( const s of plan.update ) {
@@ -331,6 +394,39 @@ export async function applyPlan(atlas, plan) {
   }
   if ( plan.delete.length ) await atlas.deleteEmbeddedDocuments("JournalEntryPage", plan.delete);
   return plan;
+}
+
+/**
+ * Права на страницы скрытых элементов. Возвращает функцию (state, page) → что дописать странице или null.
+ * Открытые страницы, которые модуль не закрывал сам (флаг guard), остаются как есть: их права мог поменять мастер.
+ */
+function guardFor(atlas) {
+  const types = getTypes(atlas);
+  let users = null;
+  return (state, page = null) => {
+    const hidden = isHidden(state, types);
+    const guarded = !!page?.getFlag(MODULE_ID, "guard");
+    if ( !hidden && !guarded ) return null;
+    users ??= game.users.filter(u => !u.isGM).map(u => ({ id: u.id, actorIds: ownedActorIds(u) }));
+    const want = pageOwnership(state, types, users);
+    const now = page?._source.ownership ?? {};
+    const changed = hidden !== guarded || Object.entries(want).some(([k, v]) => now[k] !== v);
+    if ( page && !changed ) return null;
+    return { ...(page ? { _id: page.id } : {}), ownership: want, flags: { [MODULE_ID]: { guard: hidden } } };
+  };
+}
+
+/** Сверить права на страницы атласа: видимость элементов и типов, персонажи игроков могли поменяться. Возвращает, сколько страниц поправлено. */
+export async function syncOwnership(atlas) {
+  if ( !atlas || !game.user.isGM ) return 0;
+  const guard = guardFor(atlas);
+  const updates = [];
+  for ( const page of atlas.pages ) {
+    const patch = page.type === FEATURE_TYPE ? guard(pageToState(page), page) : null;
+    if ( patch ) updates.push(patch);
+  }
+  for ( let i = 0; i < updates.length; i += 200 ) await atlas.updateEmbeddedDocuments("JournalEntryPage", updates.slice(i, i + 200));
+  return updates.length;
 }
 
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);

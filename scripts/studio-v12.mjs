@@ -75,8 +75,8 @@ export const StudioV12 = {
       undo: async () => { if ( prevFolders ) await this.backend.setFolders?.(clone(prevFolders)); if ( prevTypes.length ) await write(prevTypes); },
       redo: async () => { if ( nextFolders ) await this.backend.setFolders?.(clone(nextFolders)); if ( next.length ) await write(next); }
     };
-    if ( ops.length ) await this._commit(ops, { label, extra });
-    else this._remember({ label, ...extra });
+    // Типы уже записаны: даже если правки элементов не прошли, Ctrl+Z их вернёт.
+    if ( !ops.length || !(await this._commit(ops, { label, extra })) ) this._remember({ label, ...extra });
   },
 
   /* ---------------------------------------------------------------- */

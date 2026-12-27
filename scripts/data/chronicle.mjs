@@ -3,6 +3,7 @@ import { isCell } from "./world.mjs";
 import { isHidden } from "./access.mjs";
 import { randomId, formatStatus } from "../review/ops.mjs";
 import { esc } from "../ui/dom.mjs";
+import { L } from "../i18n.mjs";
 
 export function publicFeature(st, types) {
   return !!st && !isHidden(st,types) && types.some(t=>t.id===st.system.typeId && !["gm","some"].includes(t.visibility?.mode));
@@ -20,38 +21,60 @@ function levels(st){
   const read=x=>[formatStatus(x),...(x.statuses??[]).flatMap(read)];
   return [...(st.system.statuses??[]),...(st.system.aspects??[])].flatMap(read).filter(Boolean).sort();
 }
+// A change is a list of parts {k, a?, b?}: a and b are the values before and after.
+// The text is rendered from the parts, so several edits of one round fold into one line.
+function describe(parts){
+  return parts.map(({k,a,b})=>k==="levels"?(a||"—")+" → "+(b||"—"):k==="cells"&&a===b?L("ART.Log.border"):L("ART.Log."+k,{from:a,to:b})).join(" · ");
+}
+const eventText=parts=>({parts,what:describe(parts)});
+
+/** Fold the next edit of an object into the previous one. Null when the object is back to where it was. */
+export function foldEvent(prev,next){
+  const kept={...prev,...(next.cell?{cell:next.cell}:{to:next.to??prev.to}),name:next.name??prev.name};
+  if(prev.created)return kept;
+  const parts=prev.parts.map(p=>({...p}));
+  for(const p of next.parts){
+    const same=parts.find(x=>x.k===p.k);
+    if(same)same.b=p.b;else parts.push({...p});
+  }
+  const changed=parts.filter(p=>p.k==="cells"||p.a===undefined||p.a!==p.b);
+  const real=changed.filter(p=>p.k!=="style");
+  if(!changed.length)return null;
+  return {...kept,...eventText(real.length?real:changed),visual:!real.length,impact:!!(prev.impact||next.impact)};
+}
+
 export function eventOf(before,after,types,cell=null){
   if(!publicFeature(after,types)||(before&&!publicFeature(before,types)))return null;
   const kind=after.system.kind,now=footprint(after),old=before?footprint(before):[];
-  const what=[],from=old[Math.floor(old.length/2)],to=now[Math.floor(now.length/2)];
-  if(!before)what.push("Создание");
+  const parts=[],from=old[Math.floor(old.length/2)],to=now[Math.floor(now.length/2)];
+  if(!before)parts.push({k:"created"});
   else if(JSON.stringify(old)!==JSON.stringify(now)){
-    what.push(kind==="area"?"Территория · "+old.length+" → "+now.length+" гекс.":kind==="line"?"Изменён путь":"Перемещение");
+    parts.push(kind==="area"?{k:"cells",a:old.length,b:now.length}:{k:kind==="line"?"path":"moved"});
   }
   const was=before?levels(before):[],is=levels(after);
-  if(JSON.stringify(was)!==JSON.stringify(is))what.push((was.join(", ")||"—")+" → "+(is.join(", ")||"—"));
-  return what.length?{id:after.id,kind,...(isCell(cell)?{cell:[...cell]}:{from:from??null,to:to??null}),what:what.join(" · "),created:!before}:null;
+  if(JSON.stringify(was)!==JSON.stringify(is))parts.push({k:"levels",a:was.join(", "),b:is.join(", ")});
+  return parts.length?{id:after.id,kind,...(isCell(cell)?{cell:[...cell]}:{from:from??null,to:to??null}),...eventText(parts),created:!before}:null;
 }
 // The activity trace is deliberately narrower than the history. Never copy
 // arbitrary descriptions, links, art paths, private flags or draft text here.
 export function historyOf(before,after,types,cell) {
   if (!after) return publicFeature(before,types)
-    ? {id:before.id,kind:before.system.kind,what:"Удаление",deleted:true,name:before.name} : null;
+    ? {id:before.id,kind:before.system.kind,...eventText([{k:"deleted"}]),deleted:true,name:before.name} : null;
   if (!publicFeature(after,types) || (before && !publicFeature(before,types))) return null;
   const play=eventOf(before,after,types,cell);
   if (!before) return {...play,impact:true};
-  const what=play?[play.what]:[];
+  const parts=play?[...play.parts]:[];
   const diff=k=>JSON.stringify(before.system[k])!==JSON.stringify(after.system[k]);
-  if(before.name!==after.name)what.push("Название · "+before.name+" → "+after.name);
-  if(before.text!==after.text)what.push("Изменено описание");
-  if(diff("typeId"))what.push("Изменён тип");
-  if(diff("layerId"))what.push("Изменён слой");
-  if(diff("links"))what.push("Изменены связи");
-  if(diff("demiurges")||diff("demiurge"))what.push("Изменены демиурги");
-  if(!play&&(diff("statuses")||diff("aspects")))what.push("Изменены статусы или аспекты");
-  if(!what.length && !["style","sort","blend","ext","geometry"].some(diff))return null;
-  return {id:after.id,kind:after.system.kind,...play,impact:!!play,visual:!what.length,
-    what:what.length?what.join(" · "):"Изменено оформление"};
+  if(before.name!==after.name)parts.push({k:"name",a:before.name,b:after.name});
+  if(before.text!==after.text)parts.push({k:"text"});
+  if(diff("typeId"))parts.push({k:"type"});
+  if(diff("layerId"))parts.push({k:"layer"});
+  if(diff("links"))parts.push({k:"links"});
+  if(diff("demiurges")||diff("demiurge"))parts.push({k:"demiurges"});
+  if(!play&&(diff("statuses")||diff("aspects")))parts.push({k:"statuses"});
+  if(!parts.length && !["style","sort","blend","ext","geometry"].some(diff))return null;
+  return {id:after.id,kind:after.system.kind,...play,impact:!!play,visual:!parts.length,
+    ...eventText(parts.length?parts:[{k:"style"}])};
 }
 export function credited(entries,sceneId,id){
   const matches=entries.filter(e=>e.claim.sceneId===sceneId&&e.claim.ops?.some(o=>o.id===id)).sort((a,b)=>a.claim.createdAt-b.claim.createdAt);
@@ -72,15 +95,36 @@ export function events(atlas){
 let writing=Promise.resolve();
 function serialize(fn){
   const task=writing.then(fn);
-  writing=task.catch(err=>{console.error("Artarius | хроника",err);ui.notifications.warn("Не удалось сохранить хронику. Проверь права на журнал.")});
+  writing=task.catch(err=>{console.error("Artarius | хроника",err);ui.notifications.warn(L("ART.Log.failed"))});
   return task;
 }
-export function recordEvents(atlas,changes){
+// The whole list travels with every write, so its length matters.
+const MAX_EVENTS=2000;
+
+/** Add changes to the open round. With fold, one person's edits of one object stay one row of the round. */
+export function foldInto(list,changes,{round,by,fold=false,now=Date.now()}){
+  const out=[...list];
+  for(const change of changes){
+    const row={by,...change,round,key:randomId(),date:now,...(fold?{direct:true}:{})};
+    const n=out.findLastIndex(x=>x.id===row.id),last=out[n];
+    if(!fold||!last?.direct||last.by!==row.by||last.round!==round){out.push(row);continue}
+    // Made and removed, or removed and brought back by Ctrl+Z: nothing happened.
+    if((row.deleted&&last.created)||(last.deleted&&row.created)){out.splice(n,1);continue}
+    if(row.deleted||last.deleted){out.push(row);continue}
+    const next=foldEvent(last,row);
+    out.splice(n,1);
+    if(next)out.push({...next,date:now,rev:(last.rev??0)+1});
+  }
+  while(out.length>MAX_EVENTS){
+    const n=out.findIndex(x=>x.visual);
+    out.splice(Math.max(0,n),1);
+  }
+  return out;
+}
+export function recordEvents(atlas,changes,{fold=false}={}){
   if(!changes.length||!game.user.isGM)return writing;
   return serialize(async()=>{
-    const round=rounds(atlas);
-    const add=changes.map(change=>({by:game.user.id,...change,round,key:randomId(),date:Date.now()}));
-    await atlas.setFlag("artarius","events",[...pendingEvents(atlas),...add]);
+    await atlas.setFlag("artarius","events",foldInto(pendingEvents(atlas),changes,{round:rounds(atlas),by:game.user.id,fold}));
   });
 }
 
@@ -96,12 +140,12 @@ export function snapshot(atlas){
   return frame;
 }
 export function endRound(scene,title){
-  if(!game.user.isGM)throw Error("Только мастер завершает раунд");
+  if(!game.user.isGM)throw Error(L("ART.Log.gmOnly"));
   const atlas=getAtlas(scene),n=rounds(atlas);
   return serialize(async()=>{
-    if(!atlas||getAtlas(scene)!==atlas||n!==rounds(atlas))throw Error("Карта или раунд изменились");
+    if(!atlas||getAtlas(scene)!==atlas||n!==rounds(atlas))throw Error(L("ART.Log.stale"));
     const journal=book(atlas)??await JournalEntry.implementation.create({
-      name:"Летопись · "+scene.name,ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER},
+      name:L("ART.Life.feed")+" · "+scene.name,ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER},
       flags:{artarius:{historyOf:atlas.id}}
     });
     const types=getTypes(atlas),live=atlasStates(atlas);
@@ -109,9 +153,9 @@ export function endRound(scene,title){
     const deleted=new Map(pending.filter(x=>x.deleted&&!live.has(x.id)).map(x=>[x.id,x.name]));
     const items=pending.filter(x=>publicFeature(live.get(x.id),types)||deleted.has(x.id))
       .map(x=>deleted.has(x.id)?{...x,name:deleted.get(x.id),deleted:true}:x);
-    const name="Раунд "+n+(title?" · "+title:"");
+    const name=L("ART.Log.round",{n})+(title?" · "+title:"");
     const plain=x=>esc(x).replaceAll("@","＠").replaceAll("[[","［［");
-    const text=items.map(x=>"<p><b>"+plain(live.get(x.id)?.name??x.name)+"</b>"+(isCell(x.cell)?" · гекс "+x.cell.join(":"):"")+" · "+plain(x.what)+"</p>").join("");
+    const text=items.map(x=>"<p><b>"+plain(live.get(x.id)?.name??x.name)+"</b>"+(isCell(x.cell)?" · "+L("ART.Log.hex",{hex:x.cell.join(":")}):"")+" · "+plain(x.what)+"</p>").join("");
     const page={name,type:"text",text:{content:"<h2>"+plain(name)+"</h2>"+text,format:CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML},
       flags:{artarius:{chapter:n,events:items,frame:snapshot(atlas)}}};
     const old=chapters(atlas).find(p=>p.getFlag("artarius","chapter")===n);

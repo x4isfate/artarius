@@ -154,7 +154,8 @@
       },
       "fit": "Fit the scene to the map proportions",
       "cols": "Hexes across",
-      "fitHint": "The field height in hexes follows the Azgaar map so it does not stretch."
+      "fitHint": "The field height in hexes follows the Azgaar map so it does not stretch.",
+      "replaceAsk": "The import will replace elements: {gone}. Your edits to them will be lost, and Ctrl+Z can't bring them back. Continue?"
     }
   },
   "ART": {
@@ -216,7 +217,8 @@
       "fill": "Fill",
       "hiddenFields": "Other settings",
       "status": "Statuses",
-      "aspect": "Aspects"
+      "aspect": "Aspects",
+      "hiddenPage": "The GM has hidden this map element."
     },
     "Save": "Save",
     "Cancel": "Cancel",
@@ -302,7 +304,7 @@
       "settings": "World settings",
       "azgaar": "Import from Azgaar",
       "size": "Map size",
-      "sizeHint": "Hex width in pixels. Bigger hexes make a bigger map at the same Foundry zoom. Zones and marks move to the new field, lines are scaled.",
+      "sizeHint": "Hex width in pixels. Bigger hexes make the map larger at the same Foundry zoom. Zones and marks move to the new field, lines stretch. If the field shrinks, everything past its edge is deleted: you will be asked first.",
       "style": "Terrain look",
       "style_glass": "Paper and Glass",
       "glass": "Glass facets, %",
@@ -324,7 +326,8 @@
       "thumbHint": "Map snapshot for the Scenes list",
       "thumbDone": "Scene preview updated",
       "thumbFail": "Could not update the scene preview, see the console (F12)",
-      "azgaarWindow": "In a separate window"
+      "azgaarWindow": "In a separate window",
+      "resizeAsk": "Elements that will be deleted: {gone}. Zones that will lose some hexes: {cut}. Ctrl+Z can't bring them back. Continue?"
     },
     "Type": {
       "new": "New type",
@@ -369,7 +372,8 @@
       "noneFound": "No such zones.",
       "paintWith": "Paint with this zone",
       "nothingHere": "No zone of this mode here.",
-      "picked": "Brush: «{name}»"
+      "picked": "Brush: «{name}»",
+      "offMap": "“{name}” has no hexes, so there is nothing to show on the map. Add some in the Zones window."
     },
     "Mark": {
       "hint": "Select hexes by click or drag, pick a mark type and press Place. Each hex gets its own mark.",
@@ -467,7 +471,27 @@
       "goTo": "Go to",
       "diff": "Before and after",
       "was": "Before",
-      "now": "After"
+      "now": "After",
+      "newVersion": "New version",
+      "rework": "Rework",
+      "updated": "The author updated the claim. The new version is below.",
+      "seenVersion": "I have seen the new version",
+      "openObject": "Open the object",
+      "verdict": "Verdict",
+      "dropMine": "Delete the claim",
+      "intervention": "Intervention · {name}",
+      "noObject": "The object is unavailable.",
+      "noDemiurge": "This demiurge is not available to you.",
+      "draftBusy": "Finish your draft edits of this object first.",
+      "reopen": "The claim was updated. Open it again.",
+      "decided": "The decision has already been made.",
+      "needNote": "Describe the intervention.",
+      "stale": "The claim or the object has changed. Check the latest version in the queue before deciding.",
+      "activeGM": "The active GM makes the decision.",
+      "busy": "This claim is already being processed.",
+      "twice": "Two claims for one object. Resolve them one at a time.",
+      "useVerdict": "Resolve an intervention separately, with the Verdict button.",
+      "changedReview": "The claim was updated. Look at the new version and confirm you have seen it."
     },
     "Op": {
       "create": "{what} “{name}”: new",
@@ -533,7 +557,8 @@
       "recipe": "World recipe",
       "recipeAny": "Random",
       "neutral": "Neutral objects, %",
-      "neutralHint": "Ruins, lairs, groves, oases and other ownerless places. 0 turns them off."
+      "neutralHint": "Ruins, lairs, groves, oases and other ownerless places. 0 turns them off.",
+      "clearAsk": "The new world will delete elements from the scene: {gone}. Ctrl+Z can't bring them back. Continue?"
     },
     "Pattern": {
       "title": "Pattern",
@@ -582,7 +607,9 @@
       "windrose": "Wind rose",
       "scale": "Scale bar",
       "noData": "No data: import an Azgaar map or run the generator",
-      "coast": "Coastline"
+      "coast": "Coastline",
+      "km": "km",
+      "hexes": "hexes: {n}"
     },
     "Icons": {
       "search": "Search: castle, ore, temple…",
@@ -702,7 +729,8 @@
     "Undo": {
       "nothing": "Nothing to undo.",
       "undo": "Undo (Ctrl+Z)",
-      "redo": "Redo (Ctrl+Shift+Z)"
+      "redo": "Redo (Ctrl+Shift+Z)",
+      "failed": "Not saved: {message}"
     },
     "Keys": {
       "title": "Keys",
@@ -828,7 +856,9 @@
       "update": "Edit",
       "delete": "Delete",
       "type": "Type",
-      "redo": "Redo"
+      "redo": "Redo",
+      "layer": "Layer",
+      "folder": "Folder"
     },
     "Unified": {
       "selected": "Hexes selected",
@@ -1065,6 +1095,135 @@
         "object": "Marks",
         "line": "Lines"
       }
+    },
+    "Mail": {
+      "name": "Artarius · Claims · {name}",
+      "missing": "Your private claims journal is missing. Ask the GM to join the world: it is created automatically.",
+      "busy": "The GM is resolving a claim right now. Try again in a couple of seconds.",
+      "check": "Check the ownership of {name}'s claims journal: only the player and the GM should have access.",
+      "recreated": "The claims journal of {name} was deleted. A new one is created; old drafts and claims are gone.",
+      "unavailable": "The private claims journal is unavailable right now. Try again later.",
+      "failed": "Could not create private claims journals, see the console (F12)."
+    },
+    "Controls": {
+      "foundry": "Foundry tools",
+      "maps": "Artarius maps"
+    },
+    "Log": {
+      "article": "Article updated",
+      "created": "Created",
+      "deleted": "Deleted",
+      "cells": "Territory · {from} → {to} hexes",
+      "border": "Borders moved",
+      "path": "Path changed",
+      "moved": "Moved",
+      "name": "Name · {from} → {to}",
+      "text": "Description changed",
+      "type": "Type changed",
+      "layer": "Layer changed",
+      "links": "Links changed",
+      "demiurges": "Demiurges changed",
+      "statuses": "Statuses or aspects changed",
+      "style": "Look changed",
+      "failed": "Could not save the chronicle. Check the journal permissions.",
+      "gmOnly": "Only the GM ends a round.",
+      "stale": "The map or the round has changed. Open the chronicle again.",
+      "round": "Round {n}",
+      "hex": "hex {hex}"
+    },
+    "Life": {
+      "feed": "Chronicle",
+      "search": "Search",
+      "round": "Round {n}",
+      "rounds": "Rounds",
+      "saveFail": "The browser did not save your personal setting.",
+      "unseen": "New object",
+      "changed": "Changed",
+      "crestShape": "Crest shape",
+      "pointAt": "Point on hex {hex}",
+      "moveHere": "Move here",
+      "addCrest": "Add a crest",
+      "autoPoint": "Restore the automatic position",
+      "hexChanged": "This hex has changed. Open the object again.",
+      "alerts": "Alerts",
+      "crests": "Zone crests",
+      "feedTitle": "Round chronicle",
+      "searchTitle": "Search the map",
+      "favorites": "Favorites",
+      "hideSeen": "Hide what I have seen",
+      "allSeen": "Mark all as seen",
+      "events": "Events",
+      "noRows": "No entries",
+      "more": "Show more",
+      "newType": "New type",
+      "quick": "Quick create",
+      "pickType": "Choose a type.",
+      "finishLine": "Finish the line you started first.",
+      "onMap": "Continue on the map",
+      "myClaim": "My claim",
+      "resubmit": "Submit again",
+      "readyEntry": "Library entry",
+      "newEntry": "Name of a new entry",
+      "pickEntry": "Choose an entry.",
+      "needName": "Enter a name.",
+      "hexes": "{n} hexes",
+      "createHere": "Create…",
+      "page": "Object page",
+      "starOn": "★ In my places",
+      "starOff": "☆ Add to my places",
+      "claimGM": "Send a claim to the GM",
+      "history": "Object history",
+      "historyShort": "History",
+      "from": "From {hex}",
+      "to": "To {hex}",
+      "hex": "Hex {hex}",
+      "leaveStory": "Leave a testimony",
+      "noDemiurge": "None",
+      "storyHint": "Everyone will see this entry. The GM's verdict is kept separately.",
+      "claimTitle": "Claim",
+      "storyTitle": "Testimony",
+      "claimPh": "What do you want to achieve?",
+      "storyPh": "How do you remember it?",
+      "claimSend": "Send the claim",
+      "storySend": "Publish",
+      "needText": "Enter some text; the object must still be available.",
+      "hexGone": "This hex no longer belongs to the object. Choose another hex.",
+      "claimSent": "The claim was sent to the GM.",
+      "openScene": "Open the scene with the object of this claim.",
+      "verdict": "Public verdict for the chronicle",
+      "effect": "In-game change",
+      "noEffect": "Verdict only, no effect",
+      "addEntry": "Add · {name}",
+      "confirm": "Confirm",
+      "needVerdict": "Write a public verdict.",
+      "claimChanged": "The claim or the object has changed.",
+      "claimHexGone": "The hex of this claim no longer belongs to the object. Check the place with the player.",
+      "already": "The object already has this entry, or it was removed from the library.",
+      "noTrace": "No entries yet",
+      "trace": "Trace in the world",
+      "made": "Creation",
+      "influence": "Influence",
+      "world": "World chronicle",
+      "play": "Play",
+      "pause": "Pause",
+      "compareEdge": "Comparison divider",
+      "compareHint": "Left and right show objects visible to everyone. Drag the divider.",
+      "roundName": "Round title",
+      "endRound": "End the round",
+      "endAsk": "Close round {n}? The chapter with the map and public events becomes visible to everyone.",
+      "now": "Now · {n}",
+      "gear": "Object look",
+      "editArticle": "Edit the article",
+      "suggest": "Suggest a description",
+      "mapPoint": "Point on the map",
+      "recent": "Recent changes",
+      "compare": "Compare with the current world",
+      "worldNow": "Current world",
+      "descTitle": "Description · {name}",
+      "draftKept": "Saved to the draft. Send it from the claims panel.",
+      "claimSaved": "The claim is saved.",
+      "addStatus": "+ Status",
+      "addAspect": "+ Aspect"
     }
   }
 }
