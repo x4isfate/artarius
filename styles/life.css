@@ -14,7 +14,7 @@
 .art-life small{color:#dabf9f;font-size:13px}
 .art-life :is(textarea,select,input){background:#170f14;color:#fae3c3;padding:8px;width:100%;height:auto;border:1px solid #886046;border-radius:5px;font:15px "Segoe UI"}
 .art-life textarea{min-height:110px;resize:vertical}.art-life .al-row>*{flex:1}
-.al-overlay{position:fixed;inset:0;pointer-events:none;z-index:63}
+.al-overlay{position:fixed;inset:0;pointer-events:none;z-index:25}
 .al-overlay button{position:absolute;pointer-events:auto;box-shadow:0 2px 6px #170f1580}
 .al-overlay .al-all{top:68px;left:96px;background:#2c1922f5;border-color:#d6a168;color:#ffda93}
 .al-overlay button.al-gem{transform:translate(-50%,-50%) rotate(45deg);width:29px;height:29px;min-height:0;border:2px solid currentColor;padding:2px;box-shadow:0 0 0 2px #27101a,0 4px 9px #1e0f1880;background:#381d24;color:#ffda90}
@@ -33,7 +33,7 @@
 .art-life button.al-trace,.al-trace{font-size:12px;padding:4px 7px}
 
 /* Exploration: screen-size glyphs stay independent of map zoom. */
-.ax-map .ax-tools{position:absolute;top:68px;left:96px;display:flex;gap:4px}
+.ax-map .ax-tools{position:absolute;top:68px;left:96px;display:flex;gap:4px;z-index:4}
 .ax-map .ax-tools button{position:static;background:#301c22f5;color:#ffdd9e;padding:6px 10px}
 .ax-map button.ax-node{transform:translate(-50%,-50%);min-height:0;min-width:0;padding:0;width:19px;height:19px;gap:3px;border-radius:50%;font:700 15px/1 "Segoe UI";background:#291821;border:1px solid currentColor}
 .ax-map button.ax-node:hover{box-shadow:0 0 0 2px #ffe2a8;z-index:3}
@@ -51,12 +51,26 @@
 .art-life .ax-results section{margin:6px 0;padding:9px}
 .ax-results p{margin:3px 0 7px}
 .ax-results .al-row button:first-child{flex:3;justify-content:start}
-.art-life>header,.artarius.art-read-page>header,.ax-confirm{background:linear-gradient(90deg,#2c1722e8,transparent 58%,#23141dc9),center/auto 100% no-repeat url(../assets/ruby/actor-sun.svg),center/auto 100% url(../assets/ruby/actor-header.svg),#522330;color:#ffe4ad;text-shadow:0 1px 4px #160912,0 1px 2px #160912}
-.ax-confirm{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:5px}
+.art-life>header,.artarius.art-read-page>header{
+  background:linear-gradient(90deg,#1d1215 0%,#1d1215ef 23%,transparent 45% 59%,#1d1215e3 81%,#1d1215 100%),
+    url("../assets/ruby/sun.svg") center / auto 128% no-repeat,var(--art-well,#23151b);
+  color:#ffe4ad;text-shadow:0 1px 4px #160912,0 1px 2px #160912
+}
+.ax-confirm{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:4px;
+  background:#28181cf5;color:#ffefcf;border:1px solid #c39961}
 .ax-confirm button{width:auto;background:#291921;color:#ffe2b6;border:1px solid #b78456}
 .art-read-page .ax-compare{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;white-space:nowrap}
 .ax-compare input{flex:1;accent-color:#ffc06d}
-.art-read-page .ax-diff{background:linear-gradient(115deg,#c989232b,transparent 68%),linear-gradient(45deg,transparent 48%,#ffb54117 49%);box-shadow:inset 3px 0 #e8ab57;padding:6px}
+.art-read-page.ax-proposal::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:url("../assets/ruby/proposal-glass.svg") center / 100% 100% no-repeat;
+  opacity:var(--ax-glass,0)
+}
+.art-read-page .ax-changes{margin-bottom:18px;border-bottom:1px solid #95604e50;padding-bottom:12px}
+.art-read-page .ax-changes b{font:600 13px/1.6 sans-serif;color:#70432d}
+.art-read-page .ax-values{display:grid;overflow-wrap:anywhere;white-space:pre-line}
+.art-read-page .ax-values>span{grid-area:1/1;padding:2px 0 2px 10px;clip-path:inset(0 0 0 calc(100% - var(--ax-world)))}
+.art-read-page .ax-values>.ax-diff{clip-path:inset(0 var(--ax-world) 0 0);color:#741f38;box-shadow:inset 2px 0 #a94454}
 .art-read-page>header .art-btn{width:auto;min-width:28px;padding:4px 7px;background:#27161ddd}
 .art-read-page>header .art-btn i{margin:0}
 .art-read-page .ax-star{clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);background:linear-gradient(45deg,#672331 50%,#a73740);color:#ffd37d;font-size:17px}
@@ -72,4 +86,36 @@
 dialog.art-read-page>footer:empty{display:none}
 dialog.art-read-page>footer:has(.ax-compare){flex-wrap:wrap}
 .art-read-page .ax-compare{color:#ffe1b3}
-.art-read-page .ax-diff{color:#ffdc91;overflow-wrap:anywhere}
+#scene-controls-layers .ax-foundry-logo{display:block;width:72%;height:72%;margin:auto;object-fit:contain;pointer-events:none;border:0}
+.ax-read-state{display:inline-grid;place-items:center;flex:none;width:17px;height:17px;
+  border:1px solid currentColor;border-radius:50%;background:#291821;font:bold 13px/1 "Segoe UI",sans-serif}
+.ax-read-state.ax-new{color:#8edfff}
+.ax-read-state.ax-changed{color:#ffc469}
+#artarius-hud .art-seal-btn .ax-read-state{position:absolute;bottom:0;right:-4px;pointer-events:none}
+#artarius-hud .art-seal-strip .art-seal-btn{position:relative;left:auto;top:auto}
+
+/* Preserve the native rail and the user's Carolingian layout. */
+body.crlngn-ui:not(.crlngn-horiz-sidebar-tabs) #sidebar-tabs[style*="--ax-rail-shift"]{
+  translate:var(--ax-rail-shift) 0!important;transition-property:opacity,background-color!important
+}
+body.crlngn-ui #interface #ui-right #sidebar #sidebar-content #chat,
+body.crlngn-ui #interface #ui-right #sidebar #chat :is(.chat-log,.chat-scroll,.chat-form){
+  box-sizing:border-box;min-width:0;max-width:100%;
+}
+body.crlngn-ui #interface #ui-right #sidebar #chat :is(#chat-controls,.control-buttons,.chat-controls,.chat-form header),
+body.crlngn-ui #interface #ui-right #sidebar #chat-notifications :is(#chat-controls,.control-buttons){
+  background:#28181cf5!important;box-shadow:inset 0 1px #b58b5c77,inset 0 -1px #b58b5c77!important;
+}
+#scene-controls:has(.ax-switch) #scene-controls-tools.art-ruby-tools,
+#scene-controls #scene-controls-layers:has(.ax-switch) {
+  --tools-visible-opacity:1;
+  background:#28181ce8;box-shadow:0 0 0 1px #b98a5a;border-radius:4px;
+}
+#scene-controls #scene-controls-tools.art-ruby-tools button,
+#scene-controls #scene-controls-layers:has(.ax-switch) button:is([data-control="artarius"],.ax-switch button){
+  background:#28181cde;color:#fff0d9;border-color:transparent;box-shadow:inset 0 -1px #aa8259aa;
+}
+#scene-controls #scene-controls-tools.art-ruby-tools button:is(.active,[aria-pressed=true]),
+#scene-controls #scene-controls-layers [data-control="artarius"]:is(.active,[aria-selected=true]){
+  background:#922a37;color:#fff1c8;border-color:#ffc878;
+}

@@ -105,7 +105,10 @@ export async function enrichArticle(html, page, atlas, states) {
       if (target) {
         const a = document.createElement("a");
         a.dataset.articleId = target.id;
-        a.href = "#";
+        // An href (even "#") is a browser navigation target for Foundry's
+        // global link handlers. This link is handled entirely by the card.
+        a.setAttribute("role","link");
+        a.tabIndex = 0;
         a.textContent = target.name;
         frag.append(a);
       } else frag.append("…");

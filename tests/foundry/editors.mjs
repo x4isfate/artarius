@@ -198,7 +198,20 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     assert(!document.querySelector('[data-life="post"],.al-gem')&&!document.querySelector(".art-life").textContent.includes("Ищем строителей"),"старое намерение показано");
     await al("close");await cmd("star");
     assert(card().querySelector("[data-cmd=star]").getAttribute("aria-pressed")==="true","закладка не установлена");
-    card().querySelector(".art-article-text a").click(); await settle();
+    const internal=card().querySelector(".art-article-text a");
+    const external=document.createElement("a");
+    external.href="https://example.org/";
+    internal.after(external);
+    let externalHandled=false;
+    external.addEventListener("click",event=>{externalHandled=true;event.preventDefault()});
+    external.click();assert(externalHandled&&card().dataset.id===mark,"перехвачена внешняя ссылка");
+    assert(!internal.hasAttribute("href")&&internal.tabIndex===0,"ссылка откроет ещё одно окно Foundry");
+    let escaped=false;
+    const watch=e=>{if(e.target===internal)escaped=true};
+    document.addEventListener("click",watch);
+    internal.click(); await settle();
+    document.removeEventListener("click",watch);
+    assert(!escaped,"внутренний переход всплыл до обработчика Foundry");
     assert(card().dataset.id === realm && card().querySelector("aside [data-article-id]"), "нет перехода и обратной ссылки");
     await cmd("back"); await cmd("close");
     await show();
@@ -222,6 +235,13 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       const proposal=b.myClaims().find(c=>c.ops.some(o=>o.id===mark&&o.state?.text==="Уточнить место"));
       assert(proposal&&JSON.stringify(b.atlasStates().get(mark))===before,"текст вне очереди или без согласования");
       assert(card().querySelector(".ax-compare"),"нет сравнения версий");
+      const slider=card().querySelector(".ax-compare input");
+      const glass=()=>getComputedStyle(card(),"::after").opacity;
+      assert(glass()==="1"&&getComputedStyle(card().querySelector(".ax-diff")).backgroundColor==="rgba(0, 0, 0, 0)","не цельный витраж");
+      for (const value of [50,100,0]){
+        slider.value=value;slider.dispatchEvent(new Event("input"));
+        assert(+glass()===1-value/100,"неверная прозрачность сравнения");
+      }
       level = 2;
       await cmd("close"); await show();
       assert(card().textContent.includes("Следы") && !card().textContent.includes("Секрет"), "доступ читателя");
@@ -424,6 +444,50 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     s.clearSelection();s.closeHud();await settle();
     const id=made[0].id,indicator=()=>document.querySelector('.ax-node[data-id="'+id+'"].ax-new');
     assert(indicator(),"нет нового объекта");
+    for(const mode of ["zones","marks","lines","players","layers","select"]){
+      await click("layerbar",`[data-mode="${mode}"]`);
+      assert(indicator(),"нет уведомлений в режиме "+mode);
+    }
+    if(s.layersOpen)s.toggleLayers();
+    s.closeRight();
+    await info([4,3]);
+    for(const obj of made)assert(win("right").querySelector(`[data-id="${obj.id}"] .ax-read-state.ax-new`),"нет уведомления в Инфо: "+obj.name);
+    assert(indicator(),"осмотр гекса прочитал объект");
+    s.closeRight();s.clearSelection();s.closeHud();await settle();
+    const dock=document.getElementById("sidebar");
+    const original=dock.style.width, scale=canvas.stage.scale.x;
+    const tabs=document.createElement("nav"), panel=document.createElement("div");
+    tabs.id="sidebar-tabs";panel.id="sidebar-content";
+    tabs.style.cssText="position:absolute;left:-24px;top:0;width:40px;height:370px";
+    panel.innerHTML='<section id="chat" style="height:100vh"><button id="chat-controls">Чат</button></section>';
+    try {
+      const atPoint=(el)=>{
+        const r=el.getBoundingClientRect();
+        return document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).includes(el);
+      };
+      dock.style.width="93vw";await tick();await tick();
+      assert(!atPoint(indicator()),"ромб над панелью Foundry");
+      dock.style.width="60px";await tick();await tick();
+      assert(atPoint(indicator()),"ромб не вернулся при сужении");
+      canvas.stage.scale.set(.12);Hooks.callAll("canvasPan",canvas,{scale:.12});await settle();
+      const count=document.querySelector(".ax-count.ax-new");
+      assert(count&&atPoint(count),"не видно счётчика");
+      canvas.panned=null;
+      count.click();assert(canvas.panned?.scale>.12,"не работает переход по счётчику");
+      document.body.classList.add("crlngn-ui");
+      dock.append(tabs,panel);Hooks.callAll("renderSidebar");
+      for(const width of ["320px","440px","250px"]){
+        dock.style.width=width;await tick();await tick();
+        assert(tabs.getBoundingClientRect().right<=panel.getBoundingClientRect().left,"вкладки перекрывают чат");
+        assert(atPoint(tabs),"вкладки недоступны");
+      }
+      panel.hidden=true;Hooks.callAll("collapseSidebar");await tick();await tick();
+      assert(!tabs.style.getPropertyValue("--ax-rail-shift"),"отступ остался после сворачивания");
+    } finally {
+      tabs.remove();panel.remove();document.body.classList.remove("crlngn-ui");Hooks.callAll("renderSidebar");
+      dock.style.width=original;canvas.stage.scale.set(scale);
+      Hooks.callAll("canvasPan",canvas,{scale});await settle();
+    }
     const search=async()=>{
       document.querySelector(".ax-tools [data-life=search]").click();await settle();
       const input=modal().querySelector("input");
@@ -444,5 +508,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       await search();card().close();await settle();
     }finally{game.user=gm;b.emit();await settle()}
     assert(document.querySelector('.ax-node.ax-changed[data-id="'+id+'"]'),"нет индикатора изменения");
+    await info([4,3]);
+    assert(win("right").querySelector(`[data-id="${id}"] .ax-read-state.ax-changed`),"изменения не показаны в Инфо");
   });
 }

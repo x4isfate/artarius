@@ -59,7 +59,7 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: Boolean, default: true
   });
   S("notifiedVersion", { scope: "world", config: false, type: String, default: "" });
-  S("hiddenLayers", { scope: "client", config: false, type: Array, default: [], onChange: () => runtime.backend?.emit() });
+  S("hiddenLayers", { scope: "client", config: false, type: Array, default: [], onChange: () => runtime.backend?.emitView() });
   S("layerPresets", { scope: "client", config: false, type: Array, default: [], onChange: () => runtime.backend?.emit() });
   S("windows", { scope: "client", config: false, type: Object, default: {} });
   S("permissions", { scope: "world", config: false, type: Object, default: {}, onChange: () => runtime.backend?.emit() });
@@ -164,6 +164,9 @@ window.addEventListener("unhandledrejection", ev => showModuleError(ev.reason));
 // Ошибки внутри хуков Foundry ловит сам и пишет в консоль; хук "error" отдаёт их сюда.
 Hooks.on("error", (location, err) => showModuleError(err));
 Hooks.on("renderApplicationV2", decorateCharacterSheet);
+Hooks.on("renderActorSheetV2", decorateCharacterSheet);
+Hooks.on("renderVitruviumActorSheet", decorateCharacterSheet);
+Hooks.on("renderStatsWindow", decorateCharacterSheet);
 
 Hooks.once("ready", () => {
   const { backend, studio } = runtime;
@@ -178,7 +181,11 @@ Hooks.once("ready", () => {
   Hooks.on("renderApplicationV2",(sheet,html)=>{if(sheet.document?.documentName==="Actor")addTrace(runtime.ui,sheet,html)});
   host.onDockChange = () => runtime.ui?.render();
   // Свёрнутая или развёрнутая боковая панель Foundry меняет край, к которому прижата правая панель.
-  Hooks.on("collapseSidebar", () => setTimeout(() => host._onResize(), 250));
+  Hooks.on("renderSidebar", () => runtime.ui.life.fitSidebar());
+  Hooks.on("collapseSidebar", () => {
+    runtime.ui.life.fitSidebar();
+    setTimeout(() => host._onResize(), 250);
+  });
   syncUI();
   if ( !game.settings.get(MODULE_ID, "guideSeen") && isWorldScene() ) {
     GuideApp.open();
@@ -255,7 +262,18 @@ function sceneSwitcher(root) {
   const on=world&&ui.controls?.control?.name===LAYER_NAME;
   const item=document.createElement("li"),toggle=document.createElement("button");
   item.className="ax-switch";toggle.type="button";item.append(toggle);
-  toggle.className="control ui-control fa-solid "+(world?"fa-dice-d20":"fa-map");
+  toggle.className="control ui-control"+(world?"":" fa-solid fa-map");
+  if(world){
+    const logo=document.createElement("img");
+    const asset="icons/vtt-512.png";
+    logo.src=foundry.utils.getRoute?.(asset)??asset;
+    logo.alt="";logo.className="ax-foundry-logo";
+    logo.addEventListener("error",()=>{
+      logo.remove();
+      toggle.classList.add("fa-solid","fa-hammer");
+    },{once:true});
+    toggle.append(logo);
+  }
   toggle.title=world?"Инструменты Foundry":"Карты Артария";
   toggle.setAttribute("aria-label",toggle.title);
   if(world){

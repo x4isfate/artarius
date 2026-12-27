@@ -137,6 +137,17 @@ export default class FoundryBackend {
   /** Данные поменялись: студия и панели перерисуются в следующем микрошаге. */
   emit() {
     this.invalidate();
+    this._notify();
+  }
+
+  // A personal layer switch changes rendering, not document permissions or content.
+  emitView() {
+    this.version++;
+    delete this._cache.layers;
+    this._notify();
+  }
+
+  _notify() {
     if ( this._emitQueued ) return;
     this._emitQueued = true;
     queueMicrotask(() => {
@@ -247,8 +258,11 @@ export default class FoundryBackend {
   hiddenIds() { return new Set(game.settings.get(MODULE_ID, "hiddenLayers") ?? []); }
 
   async setHidden(ids) {
+    const before=this.version;
     await game.settings.set(MODULE_ID, "hiddenLayers", [...new Set(ids)]);
-    this.emit();
+    // Foundry calls the registered onChange callback. Test hosts and older
+    // settings adapters may only persist the value.
+    if (this.version===before) this.emitView();
   }
 
   /* Папки (0.9.9) ------------------------------------------------------ */

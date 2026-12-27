@@ -202,6 +202,7 @@ export default class ArtariusUI {
   }
 
   destroy() {
+    this.life?.destroy?.();
     this._stopItemReturn?.();
     this.readPage?.remove();
     this._unsub?.();
@@ -1620,7 +1621,8 @@ export default class ArtariusUI {
         <p class="art-hint">${esc(this.t("ART.Card.multiHint"))}</p>`
       : `<header class="art-tile-head"><h3>${esc(this.t("ART.Card.hex", { i, j }))}</h3>${facts ? `<span class="art-muted">${facts}</span>` : ""}</header>`;
     // Сжатая карточка (0.9.9): строки элементов; раскрытая — описание и значки, карандаш — правка.
-    return `${head}${this.uCardSection("zones", zones, note)}${this.uCardSection("marks", marks, note)}${this.uCardSection("lines", lines, note)}`;
+    const badge=this.life?.readBadges();
+    return `${head}${this.uCardSection("zones", zones, note, badge)}${this.uCardSection("marks", marks, note, badge)}${this.uCardSection("lines", lines, note, badge)}`;
   }
 
   renderEditor(st, type, whole = false) {

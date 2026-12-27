@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="depth" x1="0" y1="0" x2="1" y2=".6">
+      <stop stop-color="#fff" stop-opacity=".85"/>
+      <stop offset=".26" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset=".63" stop-color="#fff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".94"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#depth)" d="M0 0H900V640H0Z"/></mask>
+    <g id="wing">
+      <path fill="#862646" opacity=".14" d="M0 14 92 69 0 241ZM92 69 183 0 299 0ZM0 241 33 315 0 523Z"/>
+      <path fill="#fff" opacity=".13" d="M0 0 92 69 26 0ZM0 241 92 69 66 228ZM92 69 299 0 171 122ZM0 523 33 315 96 465Z"/>
+      <path fill="#286579" opacity=".105" d="M26 0H183L92 69ZM0 241 66 228 33 315ZM0 523 96 465 33 570Z"/>
+      <path fill="#a93849" opacity=".07" d="M66 228 171 122 92 69ZM33 315 96 465 192 320Z"/>
+      <path stroke="#924c58" stroke-opacity=".2" fill="none" d="M0 14 171 122 299 0M26 0 92 69 0 241 33 315 0 523 96 465 192 320M183 0 92 69 66 228 0 241M299 0 92 69M171 122 66 228 33 315 96 465 33 570 0 523"/>
+    </g>
+  </defs>
+  <g mask="url(#edge)">
+    <use href="#wing"/><use href="#wing" transform="rotate(180 450 320)"/>
+    <path fill="#fff" opacity=".19" d="M900 0H594L796 108ZM0 640H306L104 532ZM299 0 171 122 358 83 594 0Z"/>
+    <path fill="#653854" opacity=".09" d="M594 0 796 108 680 90ZM0 640 104 532 33 570ZM306 640 104 532 220 550ZM900 0 867 70 796 108Z"/>
+    <path fill="none" stroke="#fff" stroke-opacity=".4" d="M0 640 104 532 33 570 306 640 542 557 729 518M900 0 796 108 867 70 594 0 358 83 171 122"/>
+  </g>
+</svg>

@@ -42,6 +42,11 @@ export function openArticle(ui, start, cell = null) {
   dialog.addEventListener("close", () => { revision++; dialog.remove(); }, { once:true });
   dialog.addEventListener("keydown", e => {
     e.stopPropagation();
+    if(e.key==="Enter" && e.target.matches("a[data-article-id]")){
+      e.preventDefault();
+      if(!e.repeat)e.target.click();
+      return;
+    }
     if (e.key === "Escape" && !e.defaultPrevented && leave()) dialog.close();
   });
   const related = (target, role = "") => {
@@ -106,15 +111,34 @@ export function openArticle(ui, start, cell = null) {
         ${edit ? `<p>${esc(t("hint"))}</p>` : ""}
         ${b.isGM && (page || edit) && globalThis.foundry?.applications.apps.DocumentOwnershipConfig ? `<p>${esc(t("private"))}</p>` : ""}
       </aside></div><footer>${actions}${compare.length?`<label class="ax-compare">Моя заявка<input type="range" min="0" max="100" value="0" aria-label="Сравнить с текущим миром">Текущий мир</label>`:""}</footer>`;
+    dialog.classList.toggle("ax-proposal",!!compare.length);
     if(compare.length){
       const range=find(".ax-compare input");
-      const pane=document.createElement("section");
-      find("article").prepend(pane);
-      pane.innerHTML=compare.map(r=>`<div><b>${esc(r.label)}</b><div style="position:relative;display:grid"><span style="grid-area:1/1">${esc(r.before)||"—"}</span><span class="ax-diff" style="grid-area:1/1;background-color:#38261c">${esc(r.after)||"—"}</span></div></div>`).join("");
-      range.oninput=()=>{for(const el of pane.querySelectorAll(".ax-diff")){
-        el.style.clipPath=`inset(0 ${range.value}% 0 0)`;
-        el.previousElementSibling.style.clipPath=`inset(0 0 0 ${100-range.value}%)`;
-      }};
+      const values=(before,after)=>`<span>${esc(before)||"—"}</span><span class="ax-diff">${esc(after)||"—"}</span>`;
+      const extra=[];
+      for(const row of compare){
+        const el=row.key==="name"?find("article h2"):row.key==="text"?find(".art-page-lead"):null;
+        if(!el||!pending.state){extra.push(row);continue}
+        el.classList.add("ax-values");
+        el.innerHTML=row.key==="name"?values(base.name,pending.state.name):values(ui.objectText(base),ui.objectText(pending.state));
+      }
+      if(extra.length){
+        const pane=document.createElement("section");
+        pane.className="ax-changes";
+        pane.innerHTML=extra.map(r=>`<div><b>${esc(r.label)}</b><div class="ax-values">${values(r.before,r.after)}</div></div>`).join("");
+        find(".art-page-lead").after(pane);
+      }
+      const differences=dialog.querySelectorAll(".ax-diff");
+      range.oninput=()=>{
+        const world=Number(range.value);
+        dialog.style.setProperty("--ax-world",world+"%");
+        dialog.style.setProperty("--ax-glass",String(1-world/100));
+        range.setAttribute("aria-valuetext",world===100?"Текущий мир":world===0?"Моя заявка":`Текущий мир ${world}%`);
+        for(const el of differences){
+          el.setAttribute("aria-hidden",String(world===100));
+          el.previousElementSibling.setAttribute("aria-hidden",String(world===0));
+        }
+      };
       range.oninput();
     }
     draggable(dialog, find("header"));
@@ -180,6 +204,10 @@ export function openArticle(ui, start, cell = null) {
 
   dialog.onclick = async ev => {
     const el = ev.target.closest("[data-cmd],[data-article-id]");
+    if (el?.matches("a[data-article-id]")) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
     if (!el || busy || (el.closest(".art-article-text") && !el.matches("a[data-article-id]"))) return;
     ev.preventDefault();
     const target = el.dataset.articleId;

@@ -83,6 +83,7 @@ await check("Сцена Артария • осмотр по умолчанию,
   for(let i=0;i<2;i++)Hooks.callAll("renderSceneControls",{},controls);
   assert(list.querySelectorAll(".ax-switch").length===1,"нет переключателя или есть дубликат");
   const toggle=list.querySelector(".ax-switch button"),before=list.classList.contains("ax-fold");
+  assert(toggle.querySelector("img")?.src.endsWith("/icons/vtt-512.png"),"нет штатного логотипа Foundry");
   toggle.click();
   assert(list.classList.contains("ax-fold")!==before&&list.querySelector("[data-control=tokens]"),"переключатель не работает");
 });
@@ -770,11 +771,11 @@ await check("1.4.0: мастер пополняет неполный атлас 
     await b.deleteType(id);
     await F.settle();
     s.setTool(tool, { toggle: false });
-    await F.settle();
+    await F.settle();await tick();
     const fill = win("left")?.querySelector('[data-action="fillLibrary"][data-kind="' + kind + '"]');
     assert(fill && !fill.disabled, "нет кнопки пополнения " + kind);
     fill.click();
-    await F.settle();
+    await F.settle();await tick();
     assert(getAtlasTypes(atlas).filter(t => t.id === id).length === 1, "тип не попал в журнал " + id);
     assert(!win("left").querySelector('[data-action="fillLibrary"]'), "кнопка не исчезла " + kind);
     const pick = win("left").querySelector('[data-action="pickType"][data-id="' + id + '"]');
@@ -796,12 +797,12 @@ await check("1.4.1: осмотр меняет центр биома, значо�
     z.system.geometry.cells?.length && z.system.typeId !== "water");
   assert(ground, "нет суши");
   s.inspect(ground.system.geometry.cells[0]);
-  await F.settle();
+  await F.settle();await tick();
   const hud = win("hud");
   const pin = () => hud.querySelector('[data-action="biomeCenter"]');
   assert(pin(), "нет кнопки центра");
   pin().click();
-  await F.settle();
+  await F.settle();await tick();
   assert(pin().classList.contains("on") && s.summary().terrain.system.geometry.centers.length === 1, "центр не записан");
   pin().click();
   await F.settle();
@@ -1016,9 +1017,22 @@ await check("Витрувий: оба листа, смена темы, подс�
     render();
     assert(!root.classList.contains("artarius-actor"), "чужая система");
     game.system.id = "vitruvium";
-    actor.type = "npc";
+    actor.type = "unrelated";
     render();
-    assert(!root.classList.contains("artarius-actor"), "лист NPC");
+    assert(!root.classList.contains("artarius-actor"), "неизвестный вид листа");
+    actor.type = "npc";
+    const part=root.querySelector(".v-char");
+    for (const [hook,element,html] of [
+      ["renderVitruviumActorSheet",root,root],
+      ["renderActorSheetV2",[root],part],
+      ["renderApplicationV2",part,[part]]
+    ]) {
+      root.classList.remove("artarius-actor");
+      part.querySelector("button").dataset.tooltip="Владение телом";
+      Hooks.callAll(hook,{document:actor,element},html);
+      assert(root.classList.contains("artarius-actor")&&part.querySelector("button").dataset.tooltip===hints.physique,hook);
+    }
+    assert([...root.querySelectorAll(".v-brief-card")].every((el,i)=>el.dataset.tooltip===hints[keys[i]]),"краткий лист персонажа мастера");
     actor.type = "character";
     const button = root.querySelector("button");
     let clicks = 0;

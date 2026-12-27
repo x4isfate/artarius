@@ -38,7 +38,7 @@ export function zoneSeal(type, color, layer, size = "") {
   </svg>`;
 }
 
-export function inspectSeals(s, sum) {
+export function inspectSeals(s, sum, life) {
   if (s.tool !== "select" || sum.cells !== 1 || s.hudMenu) return "";
   const hidden = s.hidden(), types = s.layerTypes;
   const items = [];
@@ -55,13 +55,14 @@ export function inspectSeals(s, sum) {
     items.push({ id: zone.id, label: label + " · " + s.t(shown ? "ART.Obj.layerOn" : "ART.Obj.layerOff"), layer, shown, art: zoneSeal(type, color, layer) });
   }
   if (!items.length) return "";
+  const badge=life?.readBadges();
   // Start with the realm at twelve o'clock, then follow the GM's layer order.
   items.sort((a, b) => Number(b.layer === "politics") - Number(a.layer === "politics"));
   const buttons = items.map(({ id, label, art, shown }, i) => {
     const angle = 2 * Math.PI * i / items.length;
     return `<button type="button" class="art-seal-btn" data-action="hudDetails" data-id="${esc(id)}"
       data-layer-on="${shown}" aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${s.rightOpen && s.openId === id}"
-      style="--dx:${Math.sin(angle).toFixed(5)};--dy:${(-Math.cos(angle)).toFixed(5)}">${art}</button>`;
+      style="--dx:${Math.sin(angle).toFixed(5)};--dy:${(-Math.cos(angle)).toFixed(5)}">${art}${badge?.(id)??""}</button>`;
   }).join("");
   return `<div class="art-seals" data-count="${items.length}"><span class="art-seal-count">${items.length}</span>${buttons}</div>`;
 }

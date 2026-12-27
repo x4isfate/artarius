@@ -17,7 +17,65 @@ function save(a,k,value){
   catch{ui.notifications.warn("Не удалось сохранить личную настройку")}
 }
 const button=(id,label,c="")=>`<button type="button" class="${c}" data-life="${esc(id)}">${esc(label)}</button>`;
-const coord=(x,y)=>`left:${Math.round(x)}px;top:${Math.round(y)}px`;
+
+// Keep fixed, screen-space map buttons out of Foundry's dock, including during
+// slide animations. Clipping also excludes the covered portion from hit testing.
+function fitSidebar(root) {
+  let frame=0, dock, tabs, content, chat, shift=0;
+  const schedule=()=>{ if(!frame) frame=requestAnimationFrame(measure); };
+  const size=new ResizeObserver(schedule);
+  const changes=new MutationObserver(schedule);
+  function measure(){
+    frame=0;
+    const side=document.getElementById("sidebar");
+    const rail=document.getElementById("sidebar-tabs");
+    const panel=document.getElementById("sidebar-content");
+    const log=side?.querySelector("#chat");
+    if(side!==dock||tabs!==rail||panel!==content||chat!==log){
+      size.disconnect();changes.disconnect();
+      if(tabs!==rail){tabs?.style.removeProperty("--ax-rail-shift");shift=0}
+      dock=side;tabs=rail;content=panel;chat=log;
+      for(const node of new Set([dock,tabs,content,chat,dock?.parentElement])){
+        if(!node)continue;
+        size.observe(node);
+        changes.observe(node,{childList:true,attributes:true,attributeFilter:["class","hidden","style"]});
+      }
+    }
+    const rect=node=>{
+      if(!node||getComputedStyle(node).visibility==="hidden")return;
+      const box=node.getBoundingClientRect();
+      if(box.width&&box.height&&box.right>0&&box.left<innerWidth&&box.bottom>0&&box.top<innerHeight)return box;
+    };
+    const chatBox=rect(chat),panelBox=rect(content)??chatBox??(!tabs?rect(dock):null);
+    const edge=Math.floor(Math.min(panelBox?.left??innerWidth,chatBox?.left??innerWidth));
+    const railBox=rect(tabs);
+    // Account for Carolingian's vertical rail extending into the chat, without
+    // changing the stored sidebar width or the horizontal layout.
+    const vertical=railBox && railBox.height>railBox.width &&
+      document.body.matches(".crlngn-ui:not(.crlngn-horiz-sidebar-tabs)");
+    const overlap=vertical && panelBox && edge>railBox.width ?
+      Math.max(0,Math.ceil(railBox.right+shift-edge+2)):0;
+    if(shift!==overlap){
+      tabs?.style.setProperty("--ax-rail-shift",overlap?`-${overlap}px`:"");
+    }
+    // The short tab rail should not block the rest of the map when collapsed.
+    let cut=panelBox?`inset(0 ${innerWidth-edge}px 0 0)`:"";
+    if(railBox && railBox.left+shift-overlap<edge){
+      const x=Math.floor(railBox.left+shift-overlap),y=Math.max(0,Math.floor(railBox.top)),z=Math.ceil(railBox.bottom);
+      cut=`polygon(0 0,${edge}px 0,${edge}px ${y}px,${x}px ${y}px,${x}px ${z}px,${edge}px ${z}px,${edge}px 100%,0 100%)`;
+    }
+    shift=overlap;
+    if(root.style.clipPath!==cut)root.style.clipPath=cut;
+    if([dock,tabs,content].some(el=>el?.getAnimations?.().some(a=>a.playState==="running"&&a.effect?.getTiming().iterations!==Infinity)))schedule();
+  }
+  window.addEventListener("resize",schedule);
+  measure();
+  return {schedule,stop(){
+    window.removeEventListener("resize",schedule);
+    tabs?.style.removeProperty("--ax-rail-shift");
+    size.disconnect();changes.disconnect();cancelAnimationFrame(frame);
+  }};
+}
 
 
 export function exploration(app,popup,time){
@@ -25,7 +83,13 @@ export function exploration(app,popup,time){
   const root=document.createElement("div");
   root.className="al-overlay ax-map";
   document.body.append(root);
-  let frame=0,dirty=true,items=[],targets=[],lastScale,source,hidden,layout;
+  const sidebar=fitSidebar(root);
+  let frame=0,dirty=true,items=[],visible=[],source,hidden,layout,indexedStates;
+  const nodes=new Map(), targets=new WeakMap();
+  const tools=document.createElement("div");
+  tools.className="ax-tools";
+  tools.innerHTML=button("search","Поиск")+button("feed","Летопись");
+  let generation=0;
   let slots=new Map();
   const option=k=>read(b.atlas,k,true);
   const favorites=()=>new Set(read(b.atlas,"favorites",[]));
@@ -43,7 +107,24 @@ export function exploration(app,popup,time){
     const feed=read(a,"feed",{});
     if(seen[id]===v&&feed[id]===last)return;
     seen[id]=v;feed[id]=last;
-    save(a,"seen",seen);save(a,"feed",feed);refresh();
+    save(a,"seen",seen);save(a,"feed",feed);
+    // Reading does not change geometry, layers or the pending queue.
+    for (const item of items) if(item.id===id && item.flag!=="pending")item.flag="";
+    refresh(false);
+    for(const el of document.querySelectorAll(`.ax-read-state[data-object="${CSS.escape(id)}"]`))el.remove();
+  }
+  // A single snapshot for the whole inspector. Opening a hex never writes to it.
+  function readBadges(){
+    const a=b.atlas;
+    if(!a||!option("alerts"))return ()=>"";
+    const latest=latestByObject(events(a)),seen=read(a,"seen",{});
+    return id=>{
+      if(!s.states.has(id))return "";
+      const flag=indicator(id,latest,seen);
+      if(!flag)return "";
+      const label=flag==="new"?"Не просмотрено":"Есть изменения";
+      return `<span class="ax-read-state ax-${flag}" data-object="${esc(id)}" role="img" aria-label="${label}" title="${label}">${symbol[flag]}</span>`;
+    };
   }
   function pins(st,cell) {
     const a=b.atlas,id=st.id;
@@ -59,7 +140,7 @@ export function exploration(app,popup,time){
     });
   }
   function index(){
-    const a=b.atlas,types=s.layerTypes,toggles=s.hidden(),view=s.view();
+    const a=b.atlas,types=s.layerTypes;
     const seen=read(a,"seen",{}),latest=latestByObject(events(a)),alerts=option("alerts"),crests=option("crests");
     const claims=b.claims().filter(e=>e.claim.sceneId===b.sceneId);
     const pending=new Map(),states=new Map(s.states),locations=new Map();
@@ -83,10 +164,7 @@ export function exploration(app,popup,time){
       const {id,system:sys}=st,kind=sys.kind,type=defs.get(sys.typeId);
       const area=kind==="area",line=kind==="line";
       const layer=area?layerIdOf(st,types):markLayerOf(st,types);
-      if(layer&&!isShown(layer,toggles))continue;
       if(area&&(!crests||(layer==="terrain"&&!pending.has(id))))continue;
-      if(line&&!(sys.typeId==="river"?view.rivers:view.lines))continue;
-      if(kind==="object"&&!(isResourceType(sys.typeId)?view.resources:view.marks))continue;
       const flag=alerts?(pending.has(id)?"pending":indicator(id,latest,seen)):"";
       if(!flag&&!area&&!line)continue;
       const fixed=(anchors[id]??[]).filter(c=>activityCell(st,c,s.grid));
@@ -103,27 +181,54 @@ export function exploration(app,popup,time){
         out.push({id,pos,flag:taskPoint?"":flag,layer,area:area&&layer!=="terrain",line,type,size,required,st,claim:pending.get(id)});
       }
     }
-    items=out.sort((a,b)=>b.size-a.size);dirty=false;source=a;hidden=[...toggles].join();
+    items=out.sort((a,b)=>b.size-a.size);dirty=false;source=a;hidden=null;indexedStates=s.states;
+  }
+  function filterLayers(toggles){
+    const view=s.view();
+    visible=items.filter(({layer,st:{system:sys}})=>{
+      if(layer&&!isShown(layer,toggles))return false;
+      if(sys.kind==="line")return sys.typeId==="river"?view.rivers:view.lines;
+      if(sys.kind==="object")return isResourceType(sys.typeId)?view.resources:view.marks;
+      return true;
+    });
+    hidden=[...toggles].join();
   }
   function place(){
     frame=0;
-    if(!canvas?.ready||app.hidden||!b.atlas||s.tool!=="select"||!app.project){
-      dirty=true;root.replaceChildren();return;
+    if(!canvas?.ready||app.hidden||!b.atlas||!s.tool||!app.project){
+      dirty=true;root.replaceChildren();nodes.clear();return;
     }
     const scale=canvas.stage.scale.x;
     const px=scale*s.grid.radius*2;
     const detail=Math.min(b.mapDetail(),px<13?0:px<21?1:px<36?2:px<54?3:px<78?4:5);
-    if(dirty||source!==b.atlas||hidden!==[...s.hidden()].join()||lastScale!==detail)index();
-    lastScale=detail;
+    if(dirty||source!==b.atlas)index();
+    const toggles=s.hidden();
+    if(hidden!==[...toggles].join())filterLayers(toggles);
     const projected=[],used=new Set(),occupied=new Set();
     const current=s.markSlots().slots;
     if(current!==layout){layout=current;slots=new Map(current.map(sl=>[sl.id,sl]))}
     const far=detail<=2;
-    let html=`<div class="ax-tools">${button("search","Поиск")}${button("feed","Летопись · "+rounds(b.atlas))}</div>`;
-    targets=[];
+    if(!tools.parentNode)root.append(tools);
+    const title="Летопись · "+rounds(b.atlas);
+    if(tools.lastChild.textContent!==title)tools.lastChild.textContent=title;
+    generation++;
     function hit(item,x,y,body,style,cmd) {
-      const i=targets.push(item)-1;
-      html+=`<button type="button" data-ax="${cmd}" data-i="${i}" data-id="${esc(item.id)}" style="${coord(x,y)}" class="ax-node ${style}" title="${esc(item.st.name)}">${body}</button>`;
+      const key=`${item.id}:${item.pos.x}:${item.pos.y}:${style}:${cmd}`;
+      let entry=nodes.get(key);
+      if(!entry){
+        const el=document.createElement("button");
+        el.type="button";el.className="ax-node "+style;
+        el.dataset.ax=cmd;el.dataset.id=item.id;
+        entry={el}; nodes.set(key,entry);root.append(el);
+      }
+      const {el}=entry;
+      entry.frame=generation;
+      targets.set(el,item);
+      if(entry.body!==body){el.innerHTML=body;entry.body=body}
+      if(entry.name!==item.st.name){el.title=item.st.name??"";entry.name=item.st.name}
+      const left=Math.round(x),top=Math.round(y);
+      if(entry.left!==left){el.style.left=left+"px";entry.left=left}
+      if(entry.top!==top){el.style.top=top+"px";entry.top=top}
     }
     // Sample the affine canvas transform once rather than measuring the DOM per object.
     const origin=app.project({x:0,y:0}),u=app.project({x:1,y:0}),v=app.project({x:0,y:1});
@@ -131,7 +236,7 @@ export function exploration(app,popup,time){
       x:origin.x+(u.x-origin.x)*p.x+(v.x-origin.x)*p.y,
       y:origin.y+(u.y-origin.y)*p.x+(v.y-origin.y)*p.y
     });
-    for(const item of items) {
+    for(const item of visible) {
       const slot=slots.get(item.id);
       const {x,y}=project(slot??item.pos);
       if(!Number.isFinite(x+y)||x<0||y<0||x>innerWidth||y>innerHeight)continue;
@@ -142,7 +247,8 @@ export function exploration(app,popup,time){
         const bin=Math.round(x/26)+":"+Math.round(y/26);
         if(!used.has(bin)){
           used.add(bin);
-          hit(loc,x,y,zoneSeal(type,st.system.style?.color||type?.color,layer),"ax-crest","open");
+          item.seal??=zoneSeal(type,st.system.style?.color||type?.color,layer);
+          hit(loc,x,y,item.seal,"ax-crest","open");
         }
       } else if(line&&detail>=3)hit(loc,x,y,"","ax-knot","open");
       if(flag&&!far){
@@ -164,9 +270,9 @@ export function exploration(app,popup,time){
         hit(first,Math.max(20,Math.min(innerWidth-20,x)),Math.max(14,group.y-18),symbol[f]+(first.claim?.size||list.length),"ax-count ax-"+f,f==="pending"?"queue":"zoom");
       });
     }
-    if(html!==root._html||!root.childElementCount){
-      if(root.querySelector(".ax-crest:hover"))app._previewSeal(null);
-      root.innerHTML=html;root._html=html;
+    for(const [key,entry] of nodes)if(entry.frame!==generation){
+      if(entry.el.matches(".ax-crest:hover"))app._previewSeal(null);
+      entry.el.remove();nodes.delete(key);
     }
   }
   function refresh(data=true){dirty||=data;if(!frame)frame=requestAnimationFrame(place)}
@@ -175,7 +281,7 @@ export function exploration(app,popup,time){
   root.onclick=e=>{
     const el=e.target.closest("button");if(!el)return;
     if(el.dataset.life)return browse(el.dataset.life);
-    const x=targets[+el.dataset.i];if(!x)return;
+    const x=targets.get(el);if(!x)return;
     if(el.dataset.ax==="queue") {
       s.openQueue();
       requestAnimationFrame(()=>{
@@ -186,8 +292,16 @@ export function exploration(app,popup,time){
     } else if(el.dataset.ax==="zoom")canvas.animatePan({...x.pos,scale:Math.max(canvas.stage.scale.x*1.8,30/b.grid.radius),duration:300});
     else if(s.states.has(x.id))app.objectPage(x.id,s.grid.cellAt(x.pos));
   };
-  s.subscribe(what=>{if(what==="data"||what==="ui")refresh(what==="data"||source!==b.atlas)});
-  window.addEventListener("resize",()=>refresh(false));refresh();
+  const unsubscribe=s.subscribe(what=>{
+    if(what==="data")refresh(indexedStates!==s.states);
+    else if(what==="ui" && (!!s.tool!==!!root.childElementCount || source!==b.atlas))refresh(false);
+  });
+  const resize=()=>refresh(false);
+  window.addEventListener("resize",resize);refresh();
+  function destroy(){
+    unsubscribe?.();sidebar.stop();cancelAnimationFrame(frame);
+    window.removeEventListener("resize",resize);root.remove();
+  }
   s.onInspectMark=(id,cell)=>app.objectPage(id,cell);
   function toggle(k){save(b.atlas,k,!option(k));refresh();s.changed("ui")}
   function settings(){
@@ -309,6 +423,6 @@ export function exploration(app,popup,time){
       d.close();app.readPage?.refreshArticle();
     });
   }
-  return {addStatus,refresh,markRead,star,favorites,quick,editClaim,pins,toggle,settings,browse,
+  return {addStatus,refresh,markRead,readBadges,fitSidebar:sidebar.schedule,destroy,star,favorites,quick,editClaim,pins,toggle,settings,browse,
     hud:sum=>sum.cells>1?`<div class="ax-confirm">${sum.cells} гекс. <button data-action="quickCreate">Создать…</button><button data-action="cancelSelection">Отмена</button></div>`:""};
 }

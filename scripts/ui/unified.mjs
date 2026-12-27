@@ -1071,7 +1071,7 @@ export const UnifiedUI = {
         <div class="art-qi-list">${rows || `<p class="art-empty">${esc(this.t("ART.Unified.nothingFound"))}</p>`}</div></div>`;
     } else if ( m?.kind === "zone" ) menu = this._hudZoneMenu(m);
     else if ( m?.kind === "delete" ) menu = this._hudMenu(sum, null);
-    return `${bar}${menu}${inspectSeals(s, sum)}`;
+    return `${bar}${menu}${inspectSeals(s, sum, this.life)}`;
   },
 
   /** Шапка меню быстрого осмотра с маленьким «+»: открыть полное окно с этим гексом. */
@@ -1085,7 +1085,7 @@ export const UnifiedUI = {
   /* ---------------------------------------------------------------- */
 
   /** Строка элемента в карточке: значок, название, подпись, карандаш. Раскрыта — описание и значки. */
-  renderCardItem(st, note = "", order = null) {
+  renderCardItem(st, note = "", order = null, readBadge = "") {
     const s = this.studio;
     const type = s.typeById(st.system.typeId);
     const owner = this.demiurgeNames(st);
@@ -1103,7 +1103,7 @@ export const UnifiedUI = {
     const badge = layer ? `<span class="art-layer-eye" data-layer-on="${on}" title="${esc(layerHint)}" aria-label="${esc(layerHint)}">${icon(on ? "eye" : "eye-slash")}</span>` : "";
     const head = `<div class="art-citem-head">${grip}
       <button type="button" class="art-citem-main" data-action="openItem" data-id="${esc(st.id)}" aria-expanded="${open}">
-        ${this.uFeatureIcon(st)}<b>${esc(st.name || this.t("ART.Card.unnamed"))}</b><span class="art-muted">${sub}</span>${badge}</button>
+        ${this.uFeatureIcon(st)}${readBadge}<b>${esc(st.name || this.t("ART.Card.unnamed"))}</b><span class="art-muted">${sub}</span>${badge}</button>
       <button type="button" class="art-icon-btn${edit ? " active" : ""}" data-action="editItem" data-id="${esc(st.id)}" aria-pressed="${edit}"
         title="${esc(this.t(edit ? "ART.Card.editDone" : "ART.Card.edit"))}" aria-label="${esc(this.t("ART.Card.edit"))}">${icon(edit ? "check" : "pen")}</button>${arrows}</div>`;
     let body = "";
@@ -1188,7 +1188,7 @@ export const UnifiedUI = {
   },
 
   /** Раздел карточки: «Зоны 2 [+]». «+» открывает окно инструмента с этим гексом. */
-  uCardSection(key, list, note) {
+  uCardSection(key, list, note, badge) {
     const s = this.studio;
     const plus = key === "lines"
       ? `<button type="button" class="art-icon-btn" data-action="hudLine" title="${esc(this.t("ART.Hud.line"))}">${icon("plus")}</button>`
@@ -1197,7 +1197,7 @@ export const UnifiedUI = {
     // Порядок меток гекса (1.1, как в 0.8): строки тянутся за ручку, стрелки двигают на шаг.
     const order = key === "marks" && list.length > 1 && !s.multi;
     return `<section class="art-csec"><div class="art-lab">${icon(ic)} ${esc(this.t(`ART.Card.${key}`))} <span class="art-cnt">${list.length}</span><span class="art-sp"></span>${plus}</div>
-      ${list.map((st, n) => this.renderCardItem(s.stateOf(st.id) ?? st, note(st.id), order && { n, last: n === list.length - 1 })).join("")}</section>`;
+      ${list.map((st, n) => this.renderCardItem(s.stateOf(st.id) ?? st, note(st.id), order && { n, last: n === list.length - 1 },badge?.(st.id))).join("")}</section>`;
   },
 
   /* ---------------------------------------------------------------- */
