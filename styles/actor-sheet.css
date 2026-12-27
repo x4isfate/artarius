@@ -39,6 +39,11 @@ body.vitruvium-theme-artarius .vitruvium.application.artarius-actor,
       url("../assets/ruby/sun.svg") center / auto 100% no-repeat var(--art-well);
     border-bottom: 1px solid var(--art-warn);
   }
+  /* Vitruvium 0.3 paints its own enlarged sun over the header. */
+  & > .window-header::before {
+    content: none;
+    background: none;
+  }
   &:not(.minimized) > .window-header {
     min-height: clamp(44px, 7.5vh, 56px);
     flex-shrink: 0;

@@ -1003,6 +1003,9 @@ await check("Витрувий: оба листа, смена темы, подс�
   const system = game.system, config = CONFIG.VITRUVIUM;
   const root = document.createElement("form");
   const actor = { type: "character" };
+  const nativeTheme = document.createElement("style");
+  nativeTheme.textContent = 'body.vitruvium-theme-artarius .vitruvium.application > .window-header::before { content:""; background:url("../../assets/ruby/sun.svg") center/auto 128% no-repeat }';
+  document.head.append(nativeTheme);
   const render = () => Hooks.callAll("renderApplicationV2", { actor, element: root }, root);
   const hints = lang.VMAP.CharacterHint;
   const keys = ["physique", "movement", "attention", "thinking", "influence", "will"];
@@ -1068,6 +1071,7 @@ await check("Витрувий: оба листа, смена темы, подс�
     render();
     assert(root.classList.contains("artarius-legacy") && root.firstChild.dataset.tooltip === hint, "краткий 0.2.5");
   } finally {
+    nativeTheme.remove();
     root.remove();
     document.body.classList.remove("vitruvium-theme-artarius");
     game.system = system;
