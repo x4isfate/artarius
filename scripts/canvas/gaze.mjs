@@ -3,20 +3,14 @@ import { boundaryEdges } from "../data/world.mjs";
 import { shapePoints } from "../data/mark-shape.mjs";
 
 // A single pool of light below marks, with one outline and one transient ring.
-function lightTexture(edge=false) {
+function lightTexture() {
   const img = document.createElement("canvas");
   img.width = img.height = 128;
   const c = img.getContext("2d");
   const ramp = c.createRadialGradient(64,64,0,64,64,64);
-  if(edge){
-    ramp.addColorStop(.58,"#ffcf8500");
-    ramp.addColorStop(.95,"#ffc47035");
-    ramp.addColorStop(1,"#ffb07040");
-  }else{
-    ramp.addColorStop(0,"#fff3aa80");
-    ramp.addColorStop(.38,"#ffc56340");
-    ramp.addColorStop(1,"#ffe8ab00");
-  }
+  ramp.addColorStop(0,"#fff3aa80");
+  ramp.addColorStop(.38,"#ffc56340");
+  ramp.addColorStop(1,"#ffe8ab00");
   c.fillStyle=ramp;
   c.fillRect(0,0,128,128);
   return PIXI.Texture.from(img);
@@ -49,22 +43,6 @@ function install(layer,el,s,point,{level,motion}) {
   root.addChildAt(ring,root.getChildIndex(rd.labels));
   for(const node of [beam,outline,ring]){node.eventMode="none";node.visible=false}
   const zones=new Map(), controller=new AbortController();
-  let edge,fade;
-  function moving(dx,dy){
-    const stage=canvas.stage;
-    if(!edge){
-      edge=new PIXI.Sprite(lightTexture(true));
-      edge.anchor.set(.5);
-      edge.eventMode="none";
-      root.addChildAt(edge,root.getChildIndex(beam));
-    }
-    const w=el.clientWidth/scale(),h=el.clientHeight/scale();
-    edge.position.set(stage.pivot.x+Math.sign(dx)*w*.09,stage.pivot.y+Math.sign(dy)*h*.09);
-    edge.width=w*1.35;edge.height=h*1.35;
-    edge.visible=true;
-    fade=performance.now();
-    request();
-  }
   const inspecting=()=>s.tool==="select"&&!s.reviewMap&&layer._owns()&&layer.renderer===rd;
   const active=()=>inspecting()&&!s.box&&!s.markDrag;
   const scale=()=>canvas.stage.scale.x;
@@ -74,9 +52,8 @@ function install(layer,el,s,point,{level,motion}) {
     beam.visible=outline.visible=false;
   }
   function stop(){
-    cancelAnimationFrame(frame);frame=0;flight=drag=fade=press=null;hide();
+    cancelAnimationFrame(frame);frame=0;flight=drag=press=null;hide();
     pulse=null;ring.visible=false;
-    if(edge)edge.visible=false;
   }
   function request(){
     if(!frame)frame=requestAnimationFrame(tick);
@@ -87,7 +64,6 @@ function install(layer,el,s,point,{level,motion}) {
     if(flight){
       const t=Math.min(1,Math.max(0,(now-flight.start)/flight.duration));
       flight.run(1-(1-t)**3);
-      moving(flight.dx,flight.dy);
       if(t===1)flight=null;
     }
     if(flash){
@@ -101,11 +77,7 @@ function install(layer,el,s,point,{level,motion}) {
       ring.alpha=Math.min(1,t*6)*(1-t);
       if(t===1){pulse=null;ring.visible=false}
     }
-    if(fade){
-      edge.alpha=level*.37*Math.min(1,Math.max(0,1-(now-fade)/130));
-      if(!edge.alpha){edge.visible=false;fade=null}
-    }
-    if(flash||pulse||flight||fade)request();
+    if(flash||pulse||flight)request();
   }
   function target(p){
     if(!s.grid.inBounds(s.grid.cellAt(p)))return null;
@@ -178,7 +150,6 @@ function install(layer,el,s,point,{level,motion}) {
     if(!drag||!(e.buttons&2))return;
     const dt=Math.max(6,e.timeStamp-drag.t);
     drag={x:e.clientX,y:e.clientY,t:e.timeStamp,dx:(e.clientX-drag.x)/dt,dy:(e.clientY-drag.y)/dt,start:drag.start};
-    if(active())moving(drag.dx,drag.dy);
   });
   listen("pointerup",e=>{
     const d=drag,click=press;drag=press=null;
@@ -193,7 +164,7 @@ function install(layer,el,s,point,{level,motion}) {
     const {x,y}=canvas.stage.pivot,k=scale();
     if(Math.hypot(x-d.start.x,y-d.start.y)*k<6)return;
     const coast=v=>Math.max(-48,Math.min(48,v*32))/k;
-    flight={dx:d.dx,dy:d.dy,start:performance.now(),duration:145,run:t=>canvas.pan({x:x-t*coast(d.dx),y:y-t*coast(d.dy)})};
+    flight={start:performance.now(),duration:145,run:t=>canvas.pan({x:x-t*coast(d.dx),y:y-t*coast(d.dy)})};
     request();
   });
   listen("pointercancel",stop);
@@ -206,7 +177,7 @@ function install(layer,el,s,point,{level,motion}) {
     const delta=Math.max(-.35,Math.min(.35,e.deltaY*(e.deltaMode?16:1)*.0015));
     const goal=Math.max(.001,Math.min(CONFIG.Canvas?.maxZoom??3,(prev??k)*Math.exp(-delta)));
     e.preventDefault();e.stopPropagation();
-    flight={dx:anchor.x-x,dy:anchor.y-y,target:goal,start:performance.now(),duration:level===2?170:128,run:t=>{
+    flight={target:goal,start:performance.now(),duration:level===2?170:128,run:t=>{
       const z=k+(goal-k)*t;
       canvas.pan({x:anchor.x+(x-anchor.x)*k/z,y:anchor.y+(y-anchor.y)*k/z,scale:z});
     }};
@@ -214,7 +185,6 @@ function install(layer,el,s,point,{level,motion}) {
   });
   return ()=>{
     controller.abort();stop();rd.gaze=null;
-    edge?.destroy({texture:true,baseTexture:true});
     beam.destroy({texture:true,baseTexture:true});outline.destroy();ring.destroy();
   };
 }

@@ -94,7 +94,7 @@ export function exploration(app,popup,time){
   const tools=document.createElement("div");
   tools.className="ax-tools";
   tools.innerHTML=button("search",L("ART.Life.search"))+button("feed",L("ART.Life.feed"));
-  const paintTime=timeline(app,tools,popup,time);
+  const paintTime=timeline(app,tools,popup,time,root);
   const option=k=>read(b.atlas,k,true);
   const favorites=()=>new Set(read(b.atlas,"favorites",[]));
   function star(id){
@@ -262,7 +262,7 @@ export function exploration(app,popup,time){
   function place(){
     frame=0;
     if(!canvas?.ready||app.hidden||!b.atlas||!s.tool){
-      dirty=true;root.replaceChildren();signals()?.set([]);return;
+      paintTime.hide?.();dirty=true;root.replaceChildren();signals()?.set([]);return;
     }
     if(dirty||source!==b.atlas)index();
     const toggles=s.hidden();
@@ -298,7 +298,7 @@ export function exploration(app,popup,time){
   const resize=()=>refresh(false);
   window.addEventListener("resize",resize);refresh();
   function destroy(){
-    unsubscribe?.();sidebar.stop();cancelAnimationFrame(frame);
+    paintTime.destroy?.();unsubscribe?.();sidebar.stop();cancelAnimationFrame(frame);
     window.removeEventListener("resize",resize);root.remove();
   }
   s.onInspectMark=(id,cell)=>app.objectPage(id,cell);

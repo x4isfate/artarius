@@ -1,11 +1,13 @@
+import { timeglass } from "./timeglass.mjs";
 import { esc } from "./dom.mjs";
 import { rounds, pendingEvents, chapters } from "../data/chronicle.mjs";
 
 const button=(key,title,main=false)=>`<button type="button" class="art-btn${main?" art-accent":""}" data-round="${key}">${esc(title)}</button>`;
 
-export function timeline(app,tools,popup,time){
+export function timeline(app,tools,popup,time,root){
   const b=app.backend,s=app.studio,book=b.plans;
   if(!book)return ()=>{};
+  const glass=timeglass(root);
   let open=false,cursor=null,source,round,reminded="",busy=false;
   const strip=document.createElement("section");
   strip.className="artarius art-rounds";
@@ -25,6 +27,7 @@ export function timeline(app,tools,popup,time){
     toggle.textContent=active?`План · Р${active.round} · ${active.title.slice(0,22)}`:`Раунд ${now}${due.length?" · Пора решить "+due.length:""}`;
     toggle.setAttribute("aria-expanded",String(open));
     toggle.classList.toggle("on",!!active||!!due.length);
+    glass.show(open && cursor!==null ? cursor-now : 0);
     strip.hidden=!open;
     if(!open){strip.replaceChildren();return}
     const at=cursor??now,first=Math.max(1,at-2);
@@ -116,7 +119,7 @@ export function timeline(app,tools,popup,time){
       if(cmd==="now")cursor=null;
       if(cmd==="time")time(app);
       if(cmd==="feed")tools.querySelector("[data-life=feed]").click();
-      if(cmd==="past")time(app,Number(arg));
+      if(cmd==="past"){cursor=Number(arg);time(app,cursor)}
       if(cmd==="new"||cmd==="item"){
         if(!await flush())return;
         if(cmd==="new")edit();
@@ -140,5 +143,7 @@ export function timeline(app,tools,popup,time){
       paint();
     }catch(err){b.notify("warn",err.message)}finally{busy=false}
   });
+  paint.hide=()=>glass.show(0);
+  paint.destroy=glass.destroy;
   return paint;
 }
