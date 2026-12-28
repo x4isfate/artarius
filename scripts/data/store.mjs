@@ -253,10 +253,15 @@ export async function setDraft(draft, user = game.user, sceneId = canvas?.scene?
     const claim = claims.find(c => c.sceneId === sceneId && OPEN_STATUSES.includes(c.status) &&
       !c.objectId && c.ops.some(o => o.id === op.id));
     if (!claim) continue;
+    if(claim.offer) throw Error("Сначала ответьте на предложение мастера в заявке.");
     const merged = addToDraft(Object.fromEntries(claim.ops.map(o => [o.id,o])), op);
     claim.ops = settleOps(draftOps(merged), draftBase(sceneId));
     touched.add(op.id);
     revise(claim);
+    if(!claim.ops.length && claim.history?.length){
+      claim.status=claim.history.some(h=>h.action==="accept")?"applied":"rejected";
+      claim.decidedAt=Date.now();
+    }
   }
   return writePersonal(user, {
     [`flags.${MODULE_ID}.drafts.${sceneId}`]: settleOps(draftOps(draft).filter(op=>!touched.has(op.id)), draftBase(sceneId, claims)),
@@ -265,6 +270,12 @@ export async function setDraft(draft, user = game.user, sceneId = canvas?.scene?
 }
 
 export function revise(claim) {
+  if(claim.offer)throw Error("Сначала ответьте на предложение мастера.");
+  if(claim.history?.length) {
+    claim.revision=(claim.revision??0)+1;
+    claim.editedAt=Date.now();
+    return;
+  }
   Object.assign(claim,{revision:(claim.revision ?? 0)+1, editedAt:Date.now(), status:CLAIM_STATUS.pending});
   for (const k of ["messageId","difficulty","checkNote","outcome","successes","partial","rollId"]) delete claim[k];
 }
@@ -365,8 +376,25 @@ export async function commitOps(ops, scene = canvas?.scene, { source = "object" 
   return result;
 }
 
+// An approval may require several embedded document calls. Do not let a
+// concurrent direct edit on this client enter between those calls.
+const inflight=new WeakMap();
+export async function applyPlan(atlas,plan,{review=false}={}) {
+  const active=inflight.get(atlas)??new Map();
+  const ids=[...plan.create,...plan.update].map(s=>s.id).concat(plan.delete);
+  if(ids.some(id=>active.has(id)&&(review||active.get(id).review)))
+    throw Error("Объект сейчас сохраняется. Дождитесь окончания записи и обновите заявку.");
+  for(const id of ids)active.set(id,{review,count:(active.get(id)?.count??0)+1});
+  inflight.set(atlas,active);
+  try{return await writePlan(atlas,plan)}
+  finally{
+    for(const id of ids)if(--active.get(id).count===0)active.delete(id);
+    if(!active.size)inflight.delete(atlas);
+  }
+}
+
 /** Применить план к атласу: создания, правки и удаления пакетными вызовами. */
-export async function applyPlan(atlas, plan) {
+async function writePlan(atlas, plan) {
   const toPage = s => ({
     _id: s.id,
     name: s.name || game.i18n.localize("VMAP.Feature.unnamed"),

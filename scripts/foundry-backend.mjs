@@ -415,7 +415,7 @@ export default class FoundryBackend {
   dropClaim(id) { return dropClaim(id); }
 
   /** Открытые заявки всех игроков. */
-  claims() { return allClaims(); }
+  claims(options) { return allClaims(options); }
 
   myClaims() {
     return store.getClaims(game.user).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));

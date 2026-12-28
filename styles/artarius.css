@@ -1271,3 +1271,44 @@
 .artarius-chat .art-change-row b { grid-column:1/-1 }
 .artarius-chat .art-change-row span:last-child { font-weight:600 }
 .artarius-chat .art-change-name { font: bold 16px Georgia,serif; text-align:left; height:auto; white-space:normal; overflow-wrap:anywhere; padding:6px; width:100% }
+
+/* Рассмотрение отдельных правок. */
+.artarius .ar-group,.artarius .ar-history{border-top:1px solid #ae875644;padding:6px 0}
+.artarius .ar-group summary,.artarius .ar-history summary{cursor:pointer;color:#f1d599;overflow-wrap:anywhere}
+.artarius .ar-line{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100px,100%),1fr));gap:5px;margin:6px 0 9px;overflow-wrap:anywhere}
+.artarius .ar-line strong{grid-column:1/-1}
+.artarius .ar-line>div{background:#ffffff08;padding:5px;border-left:2px solid #968372;max-height:200px;overflow:auto}
+.artarius .ar-line>div:last-child{border-color:#e1b06b}
+.artarius .ar-line small,.ar-decision small{display:block;color:#cca978}
+.artarius .ar-line img,.artarius .ar-line svg,.artarius .ar-swatch{display:inline-block;height:28px;width:28px;vertical-align:middle;border:1px solid #dbb47277;border-radius:4px}
+.artarius .ar-line svg[width="90"]{width:90px}
+.artarius .ar-size{display:inline-grid;place-items:center;vertical-align:middle}
+.artarius .ar-size :is(img,span,svg){width:100%;height:100%;max-width:100%;max-height:100%}
+.artarius.ar-decision{position:fixed;inset:5vh 60px auto auto;margin:0;padding:0;width:min(385px,85vw);max-height:88vh;overflow:auto;z-index:10050;background:#24191def;color:#fff4dc;border:1px solid #bf925c;border-radius:6px}
+.artarius.ar-decision>header,.artarius.ar-decision footer{display:flex;align-items:center;justify-content:space-between;background:#361a22;position:sticky;top:0;padding:9px;gap:4px;z-index:1}
+.artarius.ar-decision>header{background:linear-gradient(90deg,#24191d,transparent 65%),url("../assets/ruby/sun.svg") center/cover}
+.artarius.ar-decision footer{top:auto;bottom:0;flex-wrap:wrap}
+.artarius.ar-decision button{height:auto;white-space:normal;width:auto;color:#ffe4b2;background:#351f25;border:1px solid #aa8461;padding:5px}
+.artarius.ar-decision form{padding:10px;display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+.artarius.ar-decision fieldset{margin:0;min-width:0}
+.artarius.ar-decision section,.artarius.ar-decision .ar-map:not(:empty){display:grid;gap:6px;padding-block:5px}
+.artarius.ar-decision [role=alert]{color:#ffbca2}
+.artarius.ar-decision .art-icons{max-height:140px;overflow:auto}
+.artarius.ar-decision .art-icon-cats{display:flex;flex-wrap:wrap}
+
+.artarius .ar-emblem{display:inline-grid;place-items:center;min-width:48px;width:48px;height:48px;background:#1a1216;border:1px solid #cb955d}
+.artarius .ar-emblem :is(.art-plate,.art-plate-sm,.art-swatch,.art-line-sw){width:36px;height:36px;font-size:21px}
+.artarius .ar-instance>section{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0}
+.artarius .ar-instance>section>*{flex:1;min-width:90px}
+.artarius .ar-instance .art-icons{max-height:160px;overflow:auto}
+.artarius .ar-instance summary{color:#ebc58b;cursor:pointer}
+.artarius .ar-notes>section{padding:5px 0;border-bottom:1px solid #bc915855}
+.artarius .ar-notes p{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.artarius .ar-notes label{display:flex;align-items:center;gap:4px}
+.artarius .ar-notes button{height:auto;white-space:normal}
+.artarius .ar-pattern{display:inline-block;width:38px;height:24px;vertical-align:middle;border:1px solid #e1b06b;border-radius:3px;--h:repeating-linear-gradient(45deg,transparent 0 4px,#e6be8d 4px 5px)}
+.artarius .ar-pattern[data-weave=hatch]{background:var(--h)}
+.artarius .ar-pattern[data-weave=crosshatch]{background:var(--h),repeating-linear-gradient(-45deg,transparent 0 4px,#e6be8d 4px 5px)}
+.artarius .ar-pattern[data-weave=dots]{background:radial-gradient(#e6be8d 1px,transparent 1.5px) 0 0/6px 6px}
+.artarius .ar-pattern[data-weave=vertical]{background:repeating-linear-gradient(90deg,transparent 0 5px,#e6be8d 5px 6px)}
+.artarius .ar-pattern[data-weave=cross]{background:repeating-linear-gradient(90deg,transparent 0 5px,#e6be8d 5px 6px),repeating-linear-gradient(transparent 0 5px,#e6be8d 5px 6px)}

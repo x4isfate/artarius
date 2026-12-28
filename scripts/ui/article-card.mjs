@@ -1,4 +1,6 @@
 import { activity } from "./life.mjs";
+import { instanceFields } from "./review.mjs";
+import { mountNotes } from "./notes.mjs";
 import { esc, icon } from "./dom.mjs";
 import { L } from "../i18n.mjs";
 import { raise } from "./layering.mjs";
@@ -91,9 +93,10 @@ export function openArticle(ui, start, cell = null) {
     const ready = !!atlas?.pages?.get(id);
     const article = edit ? `<div class="art-page-editor"></div>
       <input type="search" class="art-link-search" placeholder="${esc(t("search"))}"><div class="art-link-options"></div>`
-      : suggest ? `<label>${esc(t("proposal"))}<textarea rows="7" class="art-proposal">${esc(ui.objectText(st))}</textarea></label>` : '<div class="art-article-text"></div>';
+      : suggest ? `<label>Название<input class="art-page-name" value="${esc(st.name)}"></label>
+        <label>Описание<textarea rows="5" class="art-proposal">${esc(ui.objectText(st))}</textarea></label>` : '<div class="art-article-text"></div>';
     const actions = mode !== "view"
-      ? button("cancel", t("cancel")) + button("save", suggest ? t("send") : ui.t("ART.Save"), "check", true)
+      ? button("cancel", t("cancel")) + button("save", suggest && !b.isGM ? t("send") : ui.t("ART.Save"), "check", true)
       : (canWrite && page?.parent.sheet ? button("native", t("native"), "book-open") : "")
         + (page && b.isGM && globalThis.foundry?.applications.apps.DocumentOwnershipConfig ? button("access", t("access"), "users") : "")
         + (!ready ? esc(t("draft")) : tools ? "" : button(canWrite?"edit":"suggest",canWrite?t("edit"):t("propose"),"pen"));
@@ -104,9 +107,12 @@ export function openArticle(ui, start, cell = null) {
     dialog.innerHTML = `<header>${history.length && mode === "view" ? button("back", t("back"), "arrow-left") : ""}
         ${tools?`<button type="button" data-cmd="star" class="art-btn ax-star" title="${esc(L("ART.Life.favorites"))}" aria-pressed="${ui.life.favorites().has(id)}">${ui.life.favorites().has(id)?"★":"☆"}</button>`:""}<strong>${esc(t("title"))}</strong>
         ${tools?glyph("gear",L("ART.Life.gear"),"gear")+(ready?glyph(canWrite?"edit":"suggest",L(canWrite?"ART.Life.editArticle":"ART.Life.suggest"),"feather-pointed"):""):""}<button type="button" class="art-icon-btn" data-cmd="close" aria-label="${esc(ui.t("ART.Close"))}">${icon("xmark")}</button></header>
-      <div class="art-page-body"><article><div class="art-page-type">${ui.uFeatureIcon(st)} ${facts.map(esc).join(" · ")}</div>
-        ${summary}${article}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
+      <div class="art-page-body"><article><div class="art-page-type">
+        <button type="button" class="ar-emblem" aria-label="Изменить значок объекта" data-cmd="emblem" ${mode!=="view"?"disabled":""}>${ui.uFeatureIcon(st)}</button>
+        ${facts.map(esc).join(" · ")} ${mode==="view"?button("fields","Изменить объект","pen"):""}</div>
+        ${suggest?"":summary}${article}${suggest?'<div class="ar-instance"></div>':""}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
       <aside>${ready&&ui.life?'<div class="al-row">'+button("activity",L("ART.Life.historyShort"))+(pin?button("pin",L("ART.Life.mapPoint")):"")+'</div>':""}${section(ui.t("ART.Obj.levels"), `${tools?button("add","+ "+L("ART.Aspect.add")):""}<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
+        ${ready&&mode==="view"?'<section class="ar-notes"></section>':""}
         ${section(t("links"), [...out].map(([to, role]) => related(to, role)).join(""))}
         ${section(L("ART.Life.recent"),recent.map(e=>`<p>${e.round} · ${esc(e.what)}</p>`).join(""))}
         ${section(t("backlinks"), [...incoming].map(from => related(from)).join(""))}
@@ -144,6 +150,7 @@ export function openArticle(ui, start, cell = null) {
       range.oninput();
     }
     draggable(dialog, find("header"));
+    dialog.refreshNotes=find(".ar-notes")?mountNotes(find(".ar-notes"),b.sceneId,id):null;
     ui._bind(find(".art-chiprow"));
     if (mode !== "view") find("aside").inert = true;
     if (mode === "view" && page) {
@@ -164,7 +171,8 @@ export function openArticle(ui, start, cell = null) {
           .slice(0,8).map(x => related(x.id, x.system.geometry?.cell?.join(":") || x.id.slice(-5))).join("") : "";
       };
     }
-    last = { page, st, raw:contentOf(page), lead, user:b.userId };
+    last = { page, st, raw:contentOf(page), lead, user:b.userId,
+      appearance:suggest?instanceFields(ui,find(".ar-instance"),st):null };
   }
 
   async function save() {
@@ -172,13 +180,20 @@ export function openArticle(ui, start, cell = null) {
     if (!st || atlas !== b.atlas || b.userId !== last.user) throw Error(t("stale"));
     if (mode === "suggest") {
       const text = find(".art-proposal").value.trim();
-      if (!text) return;
-      if(last.st.text!==st.text||last.st.name!==st.name)throw Error(t("stale"));
+      const name=find(".art-page-name").value.trim();
+      if(!name)throw Error("Укажите название.");
       await s.flush();
-      if(!await s._commit([{id,action:"update",state:{...st,text:esc(text)}}]))return;
+      const current=s.states.get(id);
+      if(atlas!==b.atlas||last.user!==b.userId||JSON.stringify(last.st)!==JSON.stringify(current))throw Error(t("stale"));
+      const next={...current,name,text:text===last.lead?current.text:esc(text).replaceAll("\n","<br>"),
+        system:{...current.system,style:last.appearance}};
+      if(JSON.stringify(next)===JSON.stringify(current)){mode="view";return render()}
+      if(!await s._commit([{id,action:"update",state:next}]))return;
       const ops=b.draftOps();
-      if(ops.length===1&&ops[0].id===id)await b.submitDraft({title:L("ART.Life.descTitle",{name:st.name})});
-      b.notify("info",L(ops.some(o=>o.id!==id)?"ART.Life.draftKept":"ART.Life.claimSaved"));
+      if(!b.isGM){
+        if(ops.length===1&&ops[0].id===id)await b.submitDraft({title:"Правка · "+name});
+        b.notify("info",L(ops.some(o=>o.id!==id)?"ART.Life.draftKept":"ART.Life.claimSaved"));
+      }
     } else {
       if (page !== last.page || contentOf(page) !== last.raw || (!b.isGM && !page?.isOwner)) throw Error(t("stale"));
       const raw = find(".art-page-editor").firstElementChild.value;
@@ -247,6 +262,10 @@ export function openArticle(ui, start, cell = null) {
         case "native": await last.page.parent.sheet.render({force:true, pageId:last.page.id}); break;
         case "access": await new foundry.applications.apps.DocumentOwnershipConfig({document:last.page}).render({force:true}); break;
         case "cancel": mode = "view"; render(); break;
+        case "fields": case "emblem":
+          mode="suggest";render();
+          if(el.dataset.cmd==="emblem")find(".ar-instance details").open=true;
+          break;
         case "edit": case "suggest": mode = el.dataset.cmd; render(); break;
         case "save": busy = true; el.disabled = true; await save(); break;
       }

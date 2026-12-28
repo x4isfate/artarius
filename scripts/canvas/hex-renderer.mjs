@@ -15,7 +15,7 @@ import { resolveStyleOf } from "./style.mjs";
 import { isResourceType } from "../data/view.mjs";
 import { isHidden } from "../data/access.mjs";
 import { FIELD_IDS, RAMPS, ICE_TEMP, fieldAt, fieldsFit, rampColor } from "../data/fields.mjs";
-import { layoutMarks, counterAt, markDetail } from "../data/mark-layout.mjs";
+import { layoutMarks, counterAt, markDetail, plateDetail } from "../data/mark-layout.mjs";
 import { catmullRom, meander, ribbon, dashPolyline, midpoint, roughPolygon, roughEdge } from "../geometry/geometry.mjs";
 import { ATLAS_PAPER, ATLAS_INK, paperColor, paperTone, shadeColor, waterDistance, waterColor, glyphsFor, coastPairs, sharedEdge } from "./atlas.mjs";
 import { lineCurve, lineDash } from "./style.mjs";
@@ -232,7 +232,7 @@ export default class HexRenderer {
     this.gridLines.visible = this.show.grid && level >= 3;
     this.gridLines.alpha = level === 3 ? 0.55 : 1;
     this.lineLabels.visible = level >= 4;
-    this.markLabels.visible = level >= 4 || !!this.capitals;
+    this.markLabels.visible = level >= 3 || !!this.capitals;
     const occupied = [];
     for (const label of this.markLabels.children) {
       label.visible = level >= label.minDetail;
@@ -1142,12 +1142,23 @@ export default class HexRenderer {
     finally { this.marks = prevM; this.markLabels = prevL; }
     const priority = markDetail(state);
     for ( const o of icons ) {
-      o.minDetail = priority;
+      o.minDetail = plateDetail(priority, style, this.world?.glassMarks);
+      if (this.glass && o.minDetail < priority) {
+        // Keep the frame visible without disturbing the chosen model mode.
+        // Capture the artwork before personal badges attach to this mark.
+        const art = o.children.filter(child => child !== o.plate);
+        const update = o.updateGlass;
+        o.updateGlass = () => {
+          update?.();
+          for (const child of art) child.renderable = this.detail >= priority;
+        };
+        o.updateGlass();
+      }
       out.push([o, this.marks]);
     }
     for ( const o of labels ) {
       o.capital = priority === 1;
-      o.minDetail = priority <= 2 ? 4 : 5;
+      o.minDetail = priority === 3 ? 3 : priority <= 2 ? 4 : 5;
       out.push([o, this.markLabels]);
     }
     return out;
@@ -1174,7 +1185,7 @@ export default class HexRenderer {
       else bg.drawCircle(0, 0, size * 0.5);
       bg.endFill();
     }
-    c.addChild(bg);
+    c.plate = c.addChild(bg);
     if (slot.glyph) {
       const glyph = c.addChild(new PIXI.Sprite(slot.glyph));
       glyph.anchor.set(.5);
@@ -1296,21 +1307,20 @@ export default class HexRenderer {
     g.clear();
     const gh = this.ghosts;
     gh.clear();
-    for ( const { state, mode } of studio.ghosts() ) {
-      const tint = GHOST[mode] ?? 0xffffff;
+    for ( const { state, mode, tint = GHOST[mode] ?? 0xffffff, width } of studio.reviewMap?.ghosts ?? studio.ghosts() ) {
       const kind = state.system?.kind;
       if ( kind === "area" ) {
         const cells = zoneCells(state);
         gh.beginFill(tint, 0.12);
         for ( const c of cells ) gh.drawPolygon(flatV(grid.vertices(c)));
         gh.endFill();
-        gh.lineStyle({ width: 4, color: tint, alpha: 0.95 });
+        gh.lineStyle({ width: width ?? 4, color: tint, alpha: 0.95 });
         for ( const [a, b] of boundaryEdges(cells, grid.vertices) ) { gh.moveTo(a[0], a[1]); gh.lineTo(b[0], b[1]); }
         gh.lineStyle(0);
       } else if ( kind === "line" ) {
         const pts = state.system.geometry?.points ?? [];
         if ( pts.length >= 2 ) {
-          gh.lineStyle({ width: 10, color: tint, alpha: 0.5, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
+          gh.lineStyle({ width: width ?? 10, color: tint, alpha: 0.5, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
           gh.moveTo(pts[0][0], pts[0][1]);
           for ( const p of pts.slice(1) ) gh.lineTo(p[0], p[1]);
           gh.lineStyle(0);

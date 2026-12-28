@@ -21,6 +21,9 @@ import GuideApp from "./apps/guide-app.mjs";
 import AzgaarApp, { AzgaarGenerator, importAzgaar, importAzgaarText } from "./apps/azgaar-app.mjs";
 import { checkForUpdate } from "./update-check.mjs";
 import { onDirectCommit, bindChange } from "./review/chat.mjs";
+import { receivePrivate } from "./review/private.mjs";
+import { changeNote, refreshRecipients } from "./review/notes.mjs";
+import { answerReview } from "./review/claims.mjs";
 import { SOCKET, onSocket, onCheckMessage, onCheckUpdated, autoApplyTrusted, rollForClaim } from "./review/claims.mjs";
 import { markCell, cellsInShapes, cellKey } from "./data/world.mjs";
 import { esc } from "./ui/dom.mjs";
@@ -50,6 +53,7 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: Boolean, default: true, onChange: () => runtime.backend?.emit()
   });
   S("mailboxes", {scope:"world",config:false,type:Object,default:{},onChange:()=>runtime.backend?.emit()});
+  S("decisionVault", {scope:"world",config:false,type:String,default:""});
   S("trustedUsers", { scope: "world", config: false, type: Array, default: [] });
   S("guideSeen", { scope: "client", config: false, type: Boolean, default: false });
   // «Что нового»: версия, до которой окно не показывать (галочка «Не показывать до следующей версии»).
@@ -385,6 +389,7 @@ const isCurrentAtlas = journal => !!journal && journal === getAtlas(canvas?.scen
 const unguarded = new Set();
 let guardTimer = null;
 function guardPages(atlases) {
+  refreshRecipients();
   if ( !game.user.isGM || game.users.activeGM?.isSelf === false ) return;
   for ( const atlas of atlases ) if ( atlas ) unguarded.add(atlas);
   clearTimeout(guardTimer);
@@ -397,7 +402,13 @@ function guardPages(atlases) {
 const allAtlases = () => game.journal.filter(j => j.getFlag(MODULE_ID, "sceneId"));
 
 for ( const hook of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"] ) {
-  Hooks.on(hook, page => { if ( page.type === FEATURE_TYPE ) emit(); });
+  Hooks.on(hook, (page,change) => {
+    if ( page.type !== FEATURE_TYPE ) return;
+    emit();
+    const sys=change?.system;
+    if(hook==="deleteJournalEntryPage"||change?.ownership||sys&&["typeId","visibility","author","demiurge","demiurges"].some(k=>k in sys))
+      refreshRecipients();
+  });
 }
 // An article update should refresh the open card, not invalidate the map.
 for (const hook of ["createJournalEntryPage","updateJournalEntryPage","deleteJournalEntryPage","updateJournalEntry","deleteJournalEntry"]) {
@@ -470,11 +481,13 @@ Hooks.on("updateScene", (scene, changes) => {
 });
 
 Hooks.on("createUser", () => { prepareMail(); guardPages(allAtlases()); });
-Hooks.on("updateJournalEntry", (doc, change) => {
+Hooks.on("updateJournalEntry", (doc, change, options, sender) => {
+  if(change.flags?.artarius?.request) void receivePrivate(doc,change,sender,{answer:answerReview,note:changeNote});
+  if(change.flags?.artarius?.records||change.flags?.artarius?.archive) runtime.ui?.readPage?.refreshNotes?.();
   const id = doc.getFlag(MODULE_ID, "privateFor");
   if (!id || (!game.user.isGM && game.user.id !== id) || game.settings.get(MODULE_ID,"mailboxes")?.[id] !== doc.id) return;
   const user = game.users.get(id);
-  if (!user || !Object.keys(change.flags?.artarius ?? {}).some(k=>k !== "busy")) return;
+  if (!user || !Object.keys(change.flags?.artarius ?? {}).some(k=>!["busy","request","-=request","reply"].includes(k))) return;
   emit();
   if (change.flags.artarius.types) guardPages(allAtlases());
   if (user.id === game.user.id) announceDecisions(user);

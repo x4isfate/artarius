@@ -4,7 +4,7 @@
  * Если в правке метка из выбранных, значок получают все выбранные метки.
  * Методы примешиваются к Studio (см. studio.mjs, внизу). Без Foundry и PIXI.
  */
-import { isLibraryIcon } from "./data/icons.mjs";
+import { changeAppearance } from "./canvas/style.mjs";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 
@@ -44,12 +44,7 @@ export const StudioV121 = {
   async setMarkIcon(id, path) {
     path = String(path ?? "").trim();
     if ( !path ) return this.resetMarkIcon(id);
-    await this._editMarkStyles(id, (style, base) => {
-      style.icon = path;
-      style.tint = isLibraryIcon(path);
-      // Эмодзи типа рисуется поверх значка: свой значок его гасит.
-      if ( base.emoji ) style.emoji = "";
-    });
+    await this._editMarkStyles(id, (style, base) => changeAppearance(style,"icon",path,base));
   },
 
   /** Красить ли свой значок метки цветом метки. */

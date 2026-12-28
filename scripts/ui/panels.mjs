@@ -13,6 +13,7 @@ import { cellKey, zoneCells, layerIdOf, isCell, parseKey } from "../data/world.m
 import { formatStatus } from "../review/ops.mjs";
 import { demiurgesOf, typeVisibility } from "../data/access.mjs";
 import { describeOp, diffOf } from "../review/describe.mjs";
+import { reviewAction, reviewView, historyView } from "./review.mjs";
 import { KIND_TOOL } from "../constants.mjs";
 import { VIEW_PART_DEFS, isShown } from "../data/view.mjs";
 import { placeSeals } from "./zone-seals.mjs";
@@ -203,6 +204,7 @@ export default class ArtariusUI {
   }
 
   destroy() {
+    this.reviewDialog?.close();
     this.life?.destroy?.();
     this._stopItemReturn?.();
     this.readPage?.remove();
@@ -600,6 +602,8 @@ export default class ArtariusUI {
       submit: () => s.submit(),
       undoOp: el => s.undoDraftOp(el.dataset.id),
       preview: el => s.togglePreview(el.dataset.id),
+      reviewRow: el => reviewAction(this,el),
+      reviewPast: () => {this.showPast=!this.showPast;s.changed("ui")},
       claimGoTo: el => s.goToClaim(el.dataset.id),
       check: el => s.toggleChecked(el.dataset.id),
       checkAll: () => s.checkAll(),
@@ -1810,10 +1814,11 @@ export default class ArtariusUI {
     const claims = mine.length ? mine.map(c => `<article class="art-claim art-st-${esc(c.status)}">
         <header><b>${esc(c.title)}</b><span class="art-pill">${esc(this.t(`VMAP.ClaimStatus.${c.status}`))}</span></header>
         ${c.comment ? `<p class="art-muted">${esc(c.comment)}</p>` : ""}
+        ${historyView(this,c)}
         <div class="art-row-btns">
-          ${this.life&&["pending","rejected","check","rolled"].includes(c.status)?`<button type="button" class="art-btn" data-action="reviseClaim" data-id="${esc(c.id)}">${esc(this.t(c.status==="rejected"?"ART.Queue.newVersion":"ART.Ruby.edit"))}</button>`:""}
-          ${!c.objectId && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${esc(this.t(c.status==="rejected"?"ART.Queue.rework":"ART.Queue.toDraft"))}</button>` : ""}
-          ${["applied", "rejected", "pending"].includes(c.status) ? `<button type="button" class="art-btn" data-action="dropClaim" data-id="${esc(c.id)}" title="${esc(this.t("ART.Queue.dropMine"))}" aria-label="${esc(this.t("ART.Queue.dropMine"))}">${icon("trash")}</button>` : ""}
+          ${this.life&&!c.offer&&(!c.history?.length||c.status!=="rejected")&&["pending","rejected","check","rolled"].includes(c.status)?`<button type="button" class="art-btn" data-action="reviseClaim" data-id="${esc(c.id)}">${esc(this.t(c.status==="rejected"?"ART.Queue.newVersion":"ART.Ruby.edit"))}</button>`:""}
+          ${!c.objectId && !c.history?.length && ["pending", "rejected"].includes(c.status) ? `<button type="button" class="art-btn" data-action="returnToDraft" data-id="${esc(c.id)}">${icon("rotate-left")} ${esc(this.t(c.status==="rejected"?"ART.Queue.rework":"ART.Queue.toDraft"))}</button>` : ""}
+          ${!c.history?.length && ["applied", "rejected", "pending"].includes(c.status) ? `<button type="button" class="art-btn" data-action="dropClaim" data-id="${esc(c.id)}" title="${esc(this.t("ART.Queue.dropMine"))}" aria-label="${esc(this.t("ART.Queue.dropMine"))}">${icon("trash")}</button>` : ""}
         </div></article>`).join("") : `<p class="art-empty">${esc(this.t("ART.Queue.noClaims"))}</p>`;
     return `<section class="art-block"><h4>${esc(this.t("ART.Queue.draft"))}</h4>${draft}</section>
       <section class="art-block"><h4>${esc(this.t("ART.Queue.mine"))}</h4>${claims}</section>`;
@@ -1823,7 +1828,10 @@ export default class ArtariusUI {
     const s = this.studio;
     const base = this.backend.atlasStates();
     const entries = this.backend.claims();
-    if ( !entries.length ) return `<p class="art-empty">${esc(this.t("ART.Queue.none"))}</p>`;
+    const archive=`<button type="button" class="art-btn" data-action="reviewPast">${this.showPast?"Скрыть решения":"Завершённые заявки"}</button>`+
+      (this.showPast?this.backend.claims({includeClosed:true}).filter(({claim:c})=>c.sceneId===this.backend.sceneId&&["applied","rejected"].includes(c.status))
+        .reverse().map(({claim:c,user})=>`<article class="art-claim"><header>${esc(c.title)} · ${esc(user.name)} · ${esc(this.t("VMAP.ClaimStatus."+c.status))}</header>${historyView(this,c,true)||esc(c.comment)}</article>`).join(""):"");
+    if ( !entries.length ) return `<p class="art-empty">${esc(this.t("ART.Queue.none"))}</p>${archive}`;
     const allChecked = entries.every(e => s.checkedIds.has(e.claim.id));
     const n = [...s.checkedIds].filter(id => entries.some(e => e.claim.id === id)).length;
     const list = entries.map(({ user, claim }) => {
@@ -1843,13 +1851,16 @@ export default class ArtariusUI {
         </header>
         ${stale?`<p role="alert">${esc(this.t("ART.Queue.updated"))}</p><button class="art-btn" type="button" data-action="reviewRevision" data-id="${esc(id)}" data-version="${esc(version)}">${esc(this.t("ART.Queue.seenVersion"))}</button>`:""}
         ${claim.objectId?`<button type="button" class="art-btn" data-action="objectPage" data-id="${esc(claim.objectId)}" data-cell="${isCell(claim.cell)?cellKey(claim.cell):""}">${esc(this.t("ART.Queue.openObject"))}${isCell(claim.cell)?" · "+claim.cell.join(":"):""}</button>`:""}${claim.note ? `<p class="art-note">${esc(claim.note)}</p>` : ""}
-        <ul class="art-ops">${(claim.ops ?? []).map(op => this.renderClaimOp(op, base, conflicts[op.id])).join("")}</ul>
+        ${historyView(this,claim,true)}
+        ${claim.objectId||claim.sceneId!==this.backend.sceneId||Object.keys(conflicts).length ?
+          `<ul class="art-ops">${(claim.ops ?? []).map(op => this.renderClaimOp(op,base,conflicts[op.id])).join("")}</ul>` :
+          reviewView(this,claim,base,stale||claim.offer||claim.status==="check")}
         <div class="art-row-btns">
           <button type="button" class="art-btn${s.previewIds.has(id) ? " active" : ""}" data-action="preview" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.preview"))}">${icon("eye")} ${esc(this.t("ART.Queue.highlight"))}</button>
           <button type="button" class="art-btn" data-action="claimGoTo" data-id="${esc(id)}">${icon("location-crosshairs")} ${esc(this.t("ART.Queue.goTo"))}</button>
-          <button type="button" class="art-btn art-accent" data-action="apply" ${stale?"disabled":""} data-id="${esc(id)}">${icon("check")} ${esc(this.t(claim.objectId?"ART.Queue.verdict":"ART.Queue.apply"))}</button>
+          <button type="button" class="art-btn art-accent" data-action="apply" ${stale||claim.offer||claim.status==="check"?"disabled":""} data-id="${esc(id)}">${icon("check")} ${esc(this.t(claim.objectId?"ART.Queue.verdict":"ART.Queue.apply"))}</button>
           <button type="button" class="art-btn" data-action="reject" data-id="${esc(id)}">${icon("xmark")} ${esc(this.t("ART.Queue.reject"))}</button>
-          ${claim.status === "pending" ? `<button type="button" class="art-btn" data-action="requestCheck" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.checkHint"))}">${icon("dice-six")}</button>` : ""}
+          ${claim.status === "pending" && !claim.offer && !claim.history?.some(h=>h.action==="accept") ? `<button type="button" class="art-btn" data-action="requestCheck" data-id="${esc(id)}" title="${esc(this.t("ART.Queue.checkHint"))}">${icon("dice-six")}</button>` : ""}
         </div>
       </article>`;
     }).join("");
@@ -1857,7 +1868,7 @@ export default class ArtariusUI {
         <label class="art-check"><input type="checkbox" data-action="checkAll" ${allChecked ? "checked" : ""}> ${esc(this.t("ART.Queue.all"))}</label>
         <button type="button" class="art-btn art-accent" data-action="applyChecked" ${n ? "" : "disabled"}>${esc(this.t("ART.Queue.applyN", { n }))}</button>
         <button type="button" class="art-btn" data-action="rejectChecked" ${n ? "" : "disabled"}>${esc(this.t("ART.Queue.rejectN", { n }))}</button>
-      </div>${list}`;
+      </div>${list}${archive}`;
   }
 }
 

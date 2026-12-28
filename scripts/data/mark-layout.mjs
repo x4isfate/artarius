@@ -15,6 +15,12 @@ export function markDetail(state) {
   return isResourceType(typeId) ? 4 : 3;
 }
 
+// Five LOD transitions correspond to ten requested half-steps. Only
+// ordinary marks gain a frame-only level. Never hit an invisible plate.
+export function plateDetail(priority, style, mode) {
+  return priority === 3 && style.shape !== "none" && mode !== "model" ? 2 : priority;
+}
+
 /** Места в группе, в долях радиуса гекса: [dx, dy], и диаметр значка в долях радиуса. */
 const SLOTS = {
   2: { d: 0.78, at: [[-0.42, 0], [0.42, 0]] },

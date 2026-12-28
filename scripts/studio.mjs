@@ -19,7 +19,7 @@ import { simplify } from "./geometry/geometry.mjs";
 import { viewOf, activePreset, presetsForLayers, VIEW_PARTS, isShown } from "./data/view.mjs";
 import { ZONE_TYPES } from "./data/zone-library.mjs";
 import { ICON_LIBRARY, iconPath, isLibraryIcon } from "./data/icons.mjs";
-import { layoutMarks, markAt, groupOrder, markFootprint, markDetail } from "./data/mark-layout.mjs";
+import { layoutMarks, markAt, groupOrder, markFootprint, markDetail, plateDetail } from "./data/mark-layout.mjs";
 import { baseStatus, baseAspect } from "./data/statuses.mjs";
 import { checkOps, demiurgesOf, setDemiurges, canEditVisibility, lockedViewers } from "./data/access.mjs";
 import { joinLine, lineAt, nameRange, rangeForCells, segmentNameAt, nearestVertex, edgePath } from "./data/lines.mjs";
@@ -31,6 +31,7 @@ import { StudioV12 } from "./studio-v12.mjs";
 import { StudioV121 } from "./studio-v121.mjs";
 import { changedStyleKeys, visibilityChanged, typeOverrides, overrideKeys, resetOverrideOps, followLayerOps, overrideGroups } from "./data/type-edit.mjs";
 import { withFolderLayers } from "./data/folders.mjs";
+import { changeAppearance } from "./canvas/style.mjs";
 
 /** Раздел библиотеки, где лежит значок; для чужих картинок — первый раздел. */
 const iconCategory = path => Object.keys(ICON_LIBRARY).find(c => ICON_LIBRARY[c].some(([n]) => path === iconPath(n))) ?? "settlements";
@@ -713,8 +714,15 @@ export default class Studio {
     this._slotsDetail = detail;
     this._slotsCache = this._layoutSlots();
     if ( detail < 4 ) {
-      this._slotsCache.slots = this._slotsCache.slots.filter(slot =>
-        !slot.more && markDetail(this.states.get(slot.id)) <= detail);
+      const mode = this.backend.world?.()?.glassMarks;
+      const types = this.layerTypes;
+      this._slotsCache.slots = this._slotsCache.slots.filter(slot => {
+        if (slot.more) return false;
+        const state = this.states.get(slot.id);
+        const priority = markDetail(state);
+        if (detail !== 2 || priority !== 3) return priority <= detail;
+        return plateDetail(priority, resolveStyleOf(state, types), mode) <= detail;
+      });
     }
     return this._slotsCache;
   }
@@ -1868,17 +1876,9 @@ export default class Studio {
       else if ( field === "typeId" ) {
         s.system.typeId = value;
         if ( s.system.kind === "area" ) s.system.layerId = this.typeById(value)?.layerId ?? s.system.layerId;
-      } else if (["bend", "widthStart", "widthEnd"].includes(field)) {
-        const n = Number(value);
-        if (value === "" || !Number.isFinite(n)) return;
-        s.system.style ??= {};
-        s.system.style[field] = field === "bend" ? Math.max(0, Math.min(1, n)) : Math.max(1, Math.min(40, Math.round(n)));
-      } else if ( ["color", "bgColor", "iconColor", "shape", "pattern", "patternColor"].includes(field) ) {
-        s.system.style = { ...(s.system.style ?? {}), [field]: value };
-        if (field === "iconColor") s.system.style.tint = true;
-        if (field === "color" && s.system.kind === "area" && layerIdOf(s, this.types) === "terrain") s.system.style.terrainFill = true;
-        // An explicit choice replaces a legacy dash/gap pair inherited from the type.
-        if (field === "pattern" && s.system.kind === "line") Object.assign(s.system.style, { dash: 0, gap: 0 });
+      } else if (["size","cells","bend","widthStart","widthEnd","color","bgColor","iconColor","shape","pattern","patternColor"].includes(field)) {
+        const {kind}=s.system;
+        changeAppearance(s.system.style??={},field,value,{kind,terrain:kind==="area"&&layerIdOf(s,this.types)==="terrain"});
       }
       else if ( field === "labelMode" || field === "labelScale" || field === "labelFont" ) {
         const style = { ...(s.system.style ?? {}) };
@@ -1888,13 +1888,6 @@ export default class Studio {
           if (!value) delete style.labelSize;
           else if (value !== "none" && !style.labelSize) style.labelSize = 16;
         }
-        s.system.style = style;
-      }
-      else if ( field === "size" || field === "cells" ) {
-        const style = { ...(s.system.style ?? {}) };
-        const num = Number(value);
-        if ( value === "" || !Number.isFinite(num) ) delete style[field];
-        else style[field] = field === "cells" ? Math.max(1, Math.min(4, Math.round(num))) : Math.max(0.2, Math.min(2, num));
         s.system.style = style;
       }
       else {

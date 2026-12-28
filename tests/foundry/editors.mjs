@@ -392,6 +392,33 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     zoom(32.4); assert(!visible(), "не исчезла");
     zoom(100);
   });
+  await check("Метки • форма, рисунок, подпись и захват при отдалении и приближении", async () => {
+    const rd = layer.renderer;
+    const cell = [3, 8], name = "Дозор";
+    const used = [...rd.markAnchors.values()].map(a => a.slot.cell);
+    while (used.some(([i,j]) => i === cell[0] && j === cell[1])) cell[0]++;
+    const id = await add(name, "village", { ...s.grid.center(cell), cell }, { shape:"square", labelMode:"straight", labelSize:16 });
+    const zoom = width => rd.setScale(width / (s.grid.radius * Math.sqrt(3)));
+    zoom(120);
+    const { node, slot } = rd.markAnchors.get(id);
+    const label = rd.markLabels.children.find(l => l.text === name);
+    assert(label, "нет подписи дозора при максимальной детализации");
+    const size = slot.d, font = label.style.fontSize;
+    for (const [width, frame, art] of [
+      [41.1,true,true], [40.9,true,false], [23.9,false,false], [28.1,true,false], [46.1,true,true]
+    ]) {
+      zoom(width);
+      assert(node.parent.visible === frame, "форма при " + width);
+      assert(s.markSlots().slots.some(o => o.id === id) === frame, "захват при " + width);
+      const drawn = node.children.some(c => c instanceof PIXI.Sprite && c.x === 0 && c.visible && c.renderable);
+      assert((node.parent.visible && drawn) === art, "рисунок при " + width);
+      assert((rd.markLabels.visible && label.visible) === art, "подпись при " + width);
+      assert(slot.d === size && label.style.fontSize === font, "размер при " + width);
+    }
+    zoom(100);
+    await s._commit([{ action:"delete", id, name }]);
+    await settle();
+  });
   await check("Журнал • сохранение, две роли, скрытые поля, шаблоны и отменённые правки", async () => {
     await flushDirect();
     await game.settings.set("artarius", "chatChanges", true);
@@ -570,5 +597,150 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       modal()?.close();await settle();
       assert(!signals.entries.some(e=>["new","changed"].includes(e.kind)),"1.6.3: «Отметить всё как просмотренное» оставило значки");
     });
+  });
+  await check("Страница → заявка • название, описание, цвет, значок, встречный вариант", async()=>{
+    const {reviewFields,answerReview}=await import("../../scripts/review/claims.mjs");
+    const {reviewRows}=await import("../../scripts/review/parts.mjs");
+    const {getClaims}=await import("../../scripts/data/store.mjs");
+
+    const id=await add("Пирс","village",{cell:[2,8],...s.grid.center([2,8])},{size:.55,color:"#aabbcc"});
+    const old=b.atlasStates().get(id);
+    game.user=p1;b.emit();await settle();
+    try {
+      s.setTool("select",{toggle:false});s.inspect([2,8]);await settle();
+      await click("hud",'[data-action="hudDetails"]');
+      if(s.openId!==id)await click("right",'[data-action="openItem"][data-id="'+id+'"]');
+      await click("right",'[data-action="objectPage"][data-id="'+id+'"]');
+      const card=document.querySelector(".art-read-page[open]");
+      card.querySelector('[data-cmd="fields"]').click();await settle();
+      card.querySelector(".art-page-name").value="Пристань";
+      card.querySelector(".art-proposal").value="Гавань";
+      const paint=card.querySelector('.ar-instance>section input[type=color]');
+      paint.value="#bb5533";paint.dispatchEvent(new Event("input"));
+      card.querySelector(".ar-instance details").open=true;
+      card.querySelector(".ar-instance [data-icon]:not(.active)").click();
+      const size=card.querySelector(".ar-instance input[type=number]");
+      size.value=".75";size.dispatchEvent(new Event("input"));
+      card.querySelector('[data-cmd="save"]').click();await settle();
+      assert(b.atlasStates().get(id).name===old.name,"публикация без мастера");
+      card.close();
+    } finally {game.user=gm;b.emit();await settle()}
+    const entry=()=>b.claims().find(e=>e.claim.ops.some(o=>o.id===id));
+    const rows=()=>reviewRows(entry().claim.ops,b.atlasStates(),s.layerTypes,s.layers);
+    const keys=f=>[rows().find(x=>x.field===f).key];
+    assert(entry(),"заявка не отправлена");
+    const saved=entry();
+    s.openQueue();await settle();
+    const article=()=>document.querySelector('[data-claim-row="'+saved.claim.id+'"]');
+    assert(article().querySelector(".ar-swatch")&&article().querySelector(".ar-size")&&article().querySelector(".ar-line img"),"нет наглядного сравнения");
+    const act=(field,cmd)=>article().querySelector('[data-group="'+keys(field)[0]+'"][data-do="'+cmd+'"]').click();
+    act("name","accept");await settle();
+    assert(b.atlasStates().get(id).name==="Пристань"&&b.atlasStates().get(id).system.style.color==="#aabbcc","принято лишнее");
+    let stale=false;
+    try{await reviewFields(saved,{keys:keys("text"),action:"accept"})}catch{stale=true}
+    assert(stale,"повторное решение");
+    act("style.color","edit");await settle();
+    const edit=document.querySelector(".ar-decision[open]");
+    const color=edit.querySelector("input[type=color]");
+    color.value="#882255";color.dispatchEvent(new Event("input"));
+    edit.querySelector('[data-choice="accept"]').click();await settle();
+    assert(b.atlasStates().get(id).system.style.color==="#882255","правка мастера");
+    const offer=async()=>{
+      const [key]=keys("text");
+      await reviewFields(entry(),{keys:[key],action:"offer",edits:{[key]:"Верфь"}});
+      const c=entry().claim;
+      return {id:c.id,offer:c.offer.id};
+    };
+    const first=await offer();
+    assert(b.atlasStates().get(id).text!=="Верфь","встречное предложение уже применено");
+    await answerReview(p1,{...first,agree:false});
+    assert(!entry().claim.offer&&rows().find(r=>r.field==="text").after==="Гавань","возврат игрока");
+    const next=await offer();
+    await answerReview(p1,{...next,agree:true});
+    assert(b.atlasStates().get(id).text==="Верфь"&&rows().every(r=>r.field.startsWith("style.")),"согласие по полю");
+    await reviewFields(entry(),{keys:rows().map(r=>r.key),action:"accept"});
+    assert(getClaims(p1).find(c=>c.id===saved.claim.id).history.length===7&&!entry(),"история частичных решений");
+  });
+  await check("Скрытые заметки • три роли, спойлер, передача, отзыв и защита истории",async()=>{
+    const {changeNote,notesFor,projectNotes}=await import("../../scripts/review/notes.mjs");
+    const {receivePrivate}=await import("../../scripts/review/private.mjs");
+    const {mailbox}=await import("../../scripts/review/mailbox.mjs");
+    const {mountNotes}=await import("../../scripts/ui/notes.mjs");
+    const p2=game.users.get("p2"), secret="Ледяное зеркало", host=document.createElement("section");
+    document.body.append(host);
+    const id=await add("Залив","village",{cell:[3,7],...s.grid.center([3,7])});
+    const read=()=>notesFor(scene.id,id);
+    const denied=async fn=>{let failed=false;try{await fn()}catch{failed=true}assert(failed,"обход доступа")};
+    try {
+      await changeNote(p1,{op:"create",object:id,scene:scene.id,body:secret,targets:["user:p2"]});
+      const notes=read(), n=notes[0];
+      assert(n.versions.length===1&&n.readers.length===1,"мастер не видит владельца");
+      assert(JSON.stringify(projectNotes(notes,p2))==="[]","выданы метаданные постороннему");
+      const op=(op,more={})=>({id:n.id,op,...more});
+      await denied(()=>changeNote(p2,op("grant",{targets:["user:p2"]})));
+      const box=mailbox(p1), request={id:"give",action:"note",data:op("grant",{targets:["user:p2"]})};
+      const change={flags:{artarius:{request}}};
+      await box.update(change);
+      await receivePrivate(box,change,p2.id,{note:changeNote});
+      assert(!projectNotes(read(),p2).length,"принят запрос от подставного автора");
+      await receivePrivate(box,change,p1.id,{note:changeNote});
+      assert(box.getFlag("artarius","reply").ok,"не обработана передача");
+      await denied(()=>changeNote(p1,op("revoke",{target:"user:p2"})));
+      await denied(()=>changeNote(p2,op("edit",{body:"Чужая",version:1})));
+      await changeNote(p1,op("edit",{body:"Новое",version:1,grants:[]}));
+      game.user=p2;
+      assert(read()[0].versions[0].body===secret,"старая версия потерялась");
+      const open=()=>mountNotes(host,scene.id,id);
+      const toggle=async()=>{host.querySelector(":scope > section > button").click();await Promise.resolve()};
+      open();assert(!host.textContent.includes("Новое"),"спойлер раскрыт");
+      await toggle();assert(host.textContent.includes("Новое"),"нет текста");
+      await toggle();assert(!host.textContent.includes("Новое"),"не сворачивается");
+      await toggle();host.querySelector("button").click();assert(!host.textContent.includes(secret),"не скрыто");
+      await toggle();open();assert(!host.textContent.includes(secret),"раскрыто повторно");
+      game.user=gm;
+      await changeNote(gm,op("revoke",{target:"user:p2"}));
+      game.user=p2;assert(!read().length,"отзыв не действует");
+      game.user=gm;
+      const players=[p1,p2];
+      for(const player of players)game.actors.set("owner"+player.id,{id:"owner"+player.id,name:player.name,testUserPermission:u=>u===player});
+      await changeNote(gm,{op:"create",object:id,scene:scene.id,body:"Храм"});
+      const gmNote=read().find(x=>x.author===gm.id);
+      assert(!gmNote.readers.length,"заметка мастера открыта по умолчанию");
+      await changeNote(gm,{op:"grant",id:gmNote.id,targets:players.map(u=>"actor:owner"+u.id)});
+      assert(read().find(x=>x.id===gmNote.id).readers.length===2,"не учтены владельцы Демиургов");
+      for(const player of players)game.actors.delete("owner"+player.id);
+      await changeNote(gm,{op:"grant",id:gmNote.id,targets:["user:p1"]});
+      await changeNote(p1,{op:"grant",id:gmNote.id,targets:["user:p2"]});
+      assert(read().find(x=>x.id===gmNote.id).readers.includes(p2.id),"получатель не смог поделиться");
+      assert(!JSON.stringify([b.atlas.toObject(),F.created.messages]).includes(secret),"публичная утечка");
+    }finally{host.remove();game.user=gm;b.emit();await settle()}
+  });
+  await check("Решение на карте • черновик границы, отмена и принятие",async()=>{
+    const {setClaims,getClaims}=await import("../../scripts/data/store.mjs");
+    const {attachOps}=await import("../../scripts/data/world.mjs");
+    const id=await add("Побережье","realm",{cells:[]});
+    const states=b.atlasStates();
+    const ops=attachOps({states,types:s.layerTypes,layers:s.layers,target:id,cells:[[1,8],[2,8],[3,8]]});
+    for(const o of ops)o.baseRev=states.get(o.id).system.rev;
+    const c={id:b.newId(),sceneId:scene.id,title:"Берег",status:"pending",createdAt:Date.now(),ops};
+    await setClaims([...getClaims(p1),c],p1);
+    s.setTool("select",{toggle:false});s.openQueue();await settle();
+    const edit=async()=>{
+      const btn=document.querySelector('[data-claim-row="'+c.id+'"] [data-do=edit]');
+      assert(btn,"нет кнопки редактирования геометрии");
+      btn.click();await settle();
+      const dlg=document.querySelector(".ar-decision[open]");
+      assert(s.reviewMap&&dlg,"не открыта карта");
+      const p=s.grid.center([3,8]),{x,y}=canvas.stage.toGlobal(new PIXI.Point(p.x,p.y));
+      for(const type of ["pointerdown","pointerup"])canvas.app.view.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,pointerId:6}));
+      await settle();
+      assert(s.reviewMap.ghosts.some(g=>g.state.id===id&&g.tint===0x50e58c&&g.state.system.geometry.cells.length===2),"гекс не убран");
+      assert(!b.atlasStates().get(id).system.geometry.cells.length,"мир изменён до принятия");
+      return dlg;
+    };
+    (await edit()).querySelector("header button").click();await settle();
+    assert(!s.reviewMap,"после отмены остался режим правки");
+    (await edit()).querySelector('[data-choice="accept"]').click();await settle();
+    assert(b.atlasStates().get(id).system.geometry.cells.length===2,"итог не принят · "+document.querySelector(".ar-decision [role=alert]")?.textContent);
   });
 }

@@ -8,7 +8,11 @@ import { isCell, personalTypesUsed } from "../data/world.mjs";
 import { addToDraft, draftOps, buildApplyPlan, conflictOf, randomId, settleOps } from "./ops.mjs";
 import { postClaimSubmitted, postClaimsApplied } from "./chat.mjs";
 import { mailbox, writePersonal } from "./mailbox.mjs";
-import { needsGMApproval, canSee } from "../data/access.mjs";
+import { needsGMApproval, canSee, checkOps, permsFor } from "../data/access.mjs";
+import { getLayers, getFolders } from "../data/store.mjs";
+import { withFolderLayers } from "../data/folders.mjs";
+import { reviewRows, splitDecision, checkTopology } from "./parts.mjs";
+import { withVault } from "./private.mjs";
 
 /**
  * Заявки. Игрок собирает правки в черновик и отправляет их одной заявкой с названием
@@ -97,6 +101,7 @@ export async function returnToDraft(claimId, user = game.user) {
   const claims = getClaims(user);
   const claim = claims.find(c => c.id === claimId);
   if ( !claim || claim.objectId ) return;
+  if(claim.history?.length || claim.offer)throw Error("Продолжите правку на карте. Решения по заявке уже записаны.");
   let draft = getDraft(user, claim.sceneId);
   if (claim.ops.some(op=>draft[op.id])) throw Error(L("ART.Queue.draftBusy"));
   for ( const op of claim.ops ) draft = addToDraft(draft, op);
@@ -128,12 +133,13 @@ export async function reviseClaim(snapshot, title, note) {
 
 /** Убрать заявку совсем (свою закрытую, или отозвать открытую). */
 export async function dropClaim(claimId, user = game.user) {
+  if(getClaims(user).some(c=>c.id===claimId && (c.history?.length||c.offer))) throw Error("История решения сохранена.");
   return setClaims(getClaims(user).filter(c => c.id !== claimId), user);
 }
 
 /** Убрать из списка все закрытые заявки. */
 export async function clearClosed(user = game.user) {
-  return setClaims(getClaims(user).filter(isOpen), user);
+  return setClaims(getClaims(user).filter(c=>isOpen(c)||c.history?.length), user);
 }
 
 /** Бросить проверку по заявке. Персонаж: выделенный токен или персонаж пользователя. */
@@ -214,7 +220,17 @@ function decide(entries,fn) {
 }
 
 export function applyClaims(entries, options) {
-  return decide(entries,()=>accept(entries,options));
+  return decide(entries,async()=>{
+    for (const {claim} of entries) if(claim.offer||claim.status===CLAIM_STATUS.check) throw Error("Дождитесь ответа игрока или броска.");
+    const jobs=entries.map(e=>{
+      if(e.claim.objectId)return e;
+      const {base,types,layers}=context(e);
+      const rows=reviewRows(e.claim.ops,base,types,layers);
+      if(!rows.length)throw Error("В заявке нет доступных изменений.");
+      return prepare(e,rows.map(r=>r.key),"accept",{}, "",{base,types,layers});
+    });
+    return accept(jobs,options);
+  });
 }
 
 async function accept(entries, { ask = true } = {}) {
@@ -249,18 +265,21 @@ async function accept(entries, { ask = true } = {}) {
     const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
     const plan = planFor(list, atlas);
     if (plan.skipped.length) throw stale();
+    const base=atlasStates(atlas);
+    if(plan.delete.length||[...plan.create,...plan.update].some(st=>st.system.kind==="area"||st.system.links?.length))
+      checkTopology(base,plan,withFolderLayers(getTypes(atlas),getFolders(atlas)),getLayers(atlas));
     // Личные типы игроков, которыми пользуются правки, становятся общими.
     const used = personalTypesUsed(list.flatMap(e => e.claim.ops ?? []), getTypes(atlas));
     if ( used.length ) await setTypes(atlas, [...getAtlasTypes(atlas), ...used]);
     checkCurrent(list);
     if(list.some(x=>Object.keys(claimConflicts(x.claim,atlas)).length))throw stale();
-    bases.set(sceneId, atlasStates(atlas));
-    await applyPlan(atlas, plan);
+    bases.set(sceneId, base);
+    await applyPlan(atlas, plan,{review:true});
     applied.set(sceneId, [...plan.create, ...plan.update, ...plan.delete.map(id=>({id,deleted:true}))]);
   }
-  for ( const { user, claim } of entries ) {
+  for ( const { user, claim, next } of entries ) {
     const result=entries.find(x=>x.claim===claim)?.resolution;
-    await patchClaim(user, claim.id, { status: CLAIM_STATUS.applied, decidedAt: Date.now(),...(result?{comment:result}:{}) });
+    await patchClaim(user, claim.id, next ?? { status: CLAIM_STATUS.applied, decidedAt: Date.now(),...(result?{comment:result}:{}) });
     if(result&&claim.objectId){
       const atlas=getAtlas(game.scenes.get(claim.sceneId)),st=atlasStates(atlas).get(claim.objectId);
       await recordEvents(atlas,[{id:claim.objectId,kind:st.system.kind,what:result,by:user.id,key:claim.id,actor:null,verdict:true,...(isCell(claim.cell)?{cell:claim.cell}:{})}]);
@@ -275,7 +294,16 @@ async function accept(entries, { ask = true } = {}) {
 export function rejectClaims(entries, comment = "") { return decide(entries,()=>reject(entries,comment)); }
 async function reject(entries, comment) {
   if ( !game.user.isGM ) return;
-  for ( const { user, claim } of entries ) {
+  if(entries.some(e=>e.claim.offer)) throw Error("Дождитесь ответа игрока.");
+  for ( const entry of entries ) {
+    const {user,claim}=entry;
+    if(claim.history?.length && !Object.keys(claimConflicts(claim)).length) {
+      const ctx=context(entry);
+      const keys=reviewRows(claim.ops,ctx.base,ctx.types,ctx.layers).map(r=>r.key);
+      const {next}=prepare(entry,keys,"reject",{},comment,ctx);
+      await patchClaim(user,claim.id,next);
+      continue;
+    }
     await patchClaim(user, claim.id, { status: CLAIM_STATUS.rejected, comment, decidedAt: Date.now() });
   }
   Hooks.callAll("artarius.claimsRejected", entries, comment);
@@ -285,6 +313,7 @@ async function reject(entries, comment) {
 export function requestClaimCheck(entry, difficulty, note = "") { return decide([entry],()=>requestCheck(entry,difficulty,note)); }
 async function requestCheck({ user, claim }, difficulty, note) {
   if ( !game.user.isGM ) return;
+  if(claim.offer||claim.status!==CLAIM_STATUS.pending||claim.history?.some(h=>h.action==="accept"))throw Error("Заявка уже рассматривается.");
   const content = await foundry.applications.handlebars.renderTemplate(`modules/${MODULE_ID}/templates/check-card.hbs`, {
     title: claim.title, note, difficulty, player: user.name,
     count: claim.ops.length
@@ -346,7 +375,7 @@ export async function autoApplyTrusted(user) {
   // Смену демиургов подтверждает мастер сам: такая заявка остаётся в очереди.
   const actorIds = ownedActorIds(user);
   const held = claim => {
-    if(claim.objectId)return true;
+    if(claim.objectId||claim.offer||claim.history?.length)return true;
     const scene = game.scenes.get(claim.sceneId);
     const atlas = scene ? getAtlas(scene) : null;
     const base = atlas ? atlasStates(atlas) : new Map();
@@ -399,4 +428,112 @@ function groupBy(list, fn) {
     m.get(k).push(x);
   }
   return m;
+}
+
+function context({user,claim}) {
+  const scene=game.scenes.get(claim.sceneId), atlas=scene&&getAtlas(scene);
+  if(!atlas||Object.keys(claimConflicts(claim,atlas)).length)throw stale();
+  const base=atlasStates(atlas), types=withFolderLayers(getTypes(atlas),getFolders(atlas)), layers=getLayers(atlas);
+  const actors=ownedActorIds(user);
+  if(new Set(claim.ops.map(op=>op.id)).size!==claim.ops.length)throw stale();
+  for(const op of claim.ops){
+    const old=base.get(op.id);
+    if(old&&!canSee(old,user.id,false,actors,types))throw stale();
+    if(op.action!=="delete"){
+      const type=types.find(t=>t.id===op.state?.system?.typeId);
+      if(!type&&op.state?.system?.typeId&&old?.system.typeId!==op.state.system.typeId)throw stale();
+      if(type?.personal&&type.personal!==user.id)throw stale();
+      if(type&&type.kind!==op.state.system.kind)throw stale();
+    }
+  }
+  return {base,types,layers};
+}
+
+function prepare(entry,keys,action,edits,comment,{base,types,layers},answer=null) {
+  const {user,claim}=entry;
+  if(claim.objectId||claim.status===CLAIM_STATUS.check || (claim.offer&&!answer))throw Error("Дождитесь ответа или результата проверки.");
+  const {picked,apply,left}=splitDecision(claim,base,types,layers,keys,action,edits);
+  const perms=permsFor(setting("permissions"),user), actors=ownedActorIds(user);
+  if(action==="accept"){
+    const relevant=claim.ops.filter(op=>picked.some(r=>r.id===op.id));
+    if(checkOps([...relevant,...apply],id=>base.get(id),perms,user.id,actors).denied.length)
+      throw Error("Права на объект изменились. Проверьте доступ игрока.");
+    if(!perms.statuses&&picked.some(r=>["statuses","aspects"].includes(r.field)))throw Error("Изменения статусов недоступны.");
+    for(const op of apply){
+      if(!op.state)continue;
+      const state=op.state, type=types.find(t=>t.id===state.system.typeId);
+      if(type?.personal&&type.personal!==user.id||type&&type.kind!==state.system.kind)throw stale();
+      if(!type&&state.system.typeId&&base.get(op.id)?.system.typeId!==state.system.typeId)throw stale();
+    }
+  }
+  const time=Date.now(), revision=(claim.revision??0)+1;
+  const rows=picked.map(r=>({...r,object:base.get(r.id)?.name??r.after?.name??"",author:user.id}));
+  const event={action,rows,revision,at:time,by:answer?user.id:game.user.id,comment,roll:claim.rollId??null,
+    ...(answer?{confirmedBy:user.id,offeredBy:claim.offer.by}:{})};
+  const history=[...(claim.history??[]),event];
+  const closed=!left.length&&!["offer","return"].includes(action);
+  const next={history,revision,offer:null,ops:closed||action==="offer"||action==="return"?claim.ops:left};
+  if(closed)Object.assign(next,{status:history.some(h=>h.action==="accept")?CLAIM_STATUS.applied:CLAIM_STATUS.rejected,decidedAt:time,comment});
+  return {user,original:claim,claim:{...claim,ops:apply},next};
+}
+
+async function commitReview(job) {
+  if(job.claim.ops.length)return accept([job]);
+  checkCurrent([job]);
+  return patchClaim(job.user,job.claim.id,job.next);
+}
+
+export function reviewFields(entry,{keys,action,edits={},comment=""}) {
+  return decide([entry],async()=>{
+    if(!["accept","reject","offer"].includes(action))throw stale();
+    const ctx=context(entry);
+    const job=prepare(entry,keys,action,edits,comment,ctx);
+    if(action==="offer"){
+      const {user,claim}=entry;
+      const offer={id:randomId(),by:game.user.id,rows:job.next.history.at(-1).rows,comment};
+      job.next.offer=offer;
+      // An owner can edit the mailbox. Only this GM-only copy can authorize
+      // an automatic decision. A new revision invalidates the entire offer.
+      await withVault(async doc=>{
+        const pending=(doc.getFlag(MODULE_ID,"offers")??[]).filter(o=>o.user!==user.id||o.claim.id!==claim.id);
+        pending.push({user:user.id,claim:{...claim,...job.next},keys,edits,types:contextTypes(ctx,claim)});
+        await doc.setFlag(MODULE_ID,"offers",pending);
+      });
+      checkCurrent([entry]);
+      return patchClaim(user,claim.id,job.next);
+    }
+    return commitReview(job);
+  });
+}
+
+function contextTypes(ctx,claim) {
+  const ids=new Set(claim.ops.map(o=>o.state?.system.typeId));
+  return ctx.types.filter(t=>ids.has(t.id));
+}
+
+export async function answerReview(user,{id,offer,agree,comment}) {
+  if(!game.user.isGM||typeof agree!=="boolean")throw stale();
+  const claim=getClaims(user).find(c=>c.id===id);
+  if(!claim?.offer||claim.offer.id!==offer)throw stale();
+  const entry={claim,user};
+  return decide([entry],()=>withVault(async doc=>{
+    const pending=doc.getFlag(MODULE_ID,"offers")??[];
+    const seal=pending.find(o=>o.user===user.id&&o.claim.offer.id===offer);
+    if(!seal||seal.claim.id!==id||seal.claim.sceneId!==claim.sceneId)throw stale();
+    if(agree){
+      if(JSON.stringify(seal.claim)!==JSON.stringify(claim))throw stale();
+      const ctx=context(entry);
+      if(JSON.stringify(contextTypes(ctx,claim))!==JSON.stringify(seal.types))throw stale();
+      const job=prepare(entry,seal.keys,"accept",seal.edits,String(comment??""),ctx,true);
+      if(JSON.stringify(job.next.history.at(-1).rows)!==JSON.stringify(claim.offer.rows))throw stale();
+      await commitReview(job);
+    }else{
+      // Returning an offer never writes a map document, even on a stale base.
+      const revision=claim.revision+1;
+      await patchClaim(user,claim.id,{offer:null,revision,history:[...claim.history,{
+        action:"return",by:user.id,at:Date.now(),revision,rows:claim.offer.rows,comment:String(comment??"")
+      }]});
+    }
+    await doc.setFlag(MODULE_ID,"offers",pending.filter(o=>o!==seal));
+  }));
 }

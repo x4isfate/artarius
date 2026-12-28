@@ -1,0 +1,374 @@
+import { esc, icon } from "./dom.mjs";
+import { reviewRows,styles } from "../review/parts.mjs";
+import { reviewFields } from "../review/claims.mjs";
+import { sendPrivate } from "../review/private.mjs";
+import { plain } from "../review/describe.mjs";
+import { MARK_SHAPES,shapeSwatch } from "../data/mark-shape.mjs";
+import { resolveStyleOf, changeAppearance } from "../canvas/style.mjs";
+import { cellKey,layerIdOf } from "../data/world.mjs";
+
+const names={name:"Название",text:"Описание",create:"Создание",delete:"Удаление",typeId:"Тип",geometry:"На карте",
+  demiurge:"Демиурги",links:"Связь",layerId:"Слой",sort:"Порядок",blend:"Смешивание",visibility:"Видимость",
+  statuses:"Статус",aspects:"Аспект"};
+const terms={circle:"Круг",triangle:"Треугольник",square:"Квадрат",diamond:"Ромб",hexagon:"Шестиугольник",shield:"Щит",
+  none:"Нет",hatch:"Штриховка",crosshatch:"Сетка",vertical:"Полосы",dots:"Точки",cross:"Крест",solid:"Сплошная",dash:"Штрих",dot:"Пунктир",
+  all:"По типу",open:"Все",gm:"Мастер",some:"Выбранные игроки",curved:"Изгиб",straight:"Прямая",rounded:"Скругление",along:"Вдоль",
+  replace:"Замена",multiply:"Умножение",screen:"Осветление",overlay:"Перекрытие",normal:"Обычное",add:"Сложение",mix:"Смешивание"};
+const title=field=>names[field]??styles[field.slice(6)]??"Свойство";
+const captions={offer:"Предложение мастера",accept:"Принято",reject:"Отклонено",return:"Возвращено на доработку"};
+const color=v=>/^#[a-f0-9]{6}$/i.test(v)?v:"#b9a883";
+const text=v=>esc(plain(v,Infinity));
+const img=v=>v&&!/^(?:javascript|data|https?):/i.test(v)?`<img alt="Значок" src="${esc(v)}">`:"—";
+const button=(action,label,data="")=>`<button type="button" class="art-btn" data-action="reviewRow" data-do="${action}" ${data}>${label}</button>`;
+const list=v=>Array.isArray(v)?v:[v];
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function delta(a,b){
+  const keys=new Set(a);
+  return [...new Set(b)].filter(k=>!keys.has(k)).length;
+}
+function geometry(g,kind,old,unit) {
+  if(!g)return "—";
+  if(kind==="object"){
+    const d=old?.cell&&g.cell ? (Math.abs(old.cell[0]-g.cell[0])+Math.abs(old.cell[1]-g.cell[1])):0;
+    const px=old&&Math.hypot(g.x-old.x,g.y-old.y);
+    return esc(g.cell?.join(":")??[g.x,g.y].map(Math.round).join(", "))+(px?` · ${(px/unit).toFixed(1)} шир. гекса`:d?" · перенос":"");
+  }
+  const area=kind==="area";
+  const parts=v=>area?(v?.cells??[]).map(cellKey):(v?.points??[]).slice(1).map((p,i)=>v.points[i]+"→"+p);
+  const a=parts(old), b=parts(g);
+  const len=area?`${b.length} гекс.`:`${Math.round(g.points.slice(1).reduce((n,p,i)=>n+distance(g.points[i],p),0))} px · ${b.length} отр.`;
+  return len+(old?` · +${delta(a,b)} / −${delta(b,a)}`:"")+(g.segments??[]).map(s=>`<small>${esc(s.name)} · ${+s.from+1}–${+s.to+1}</small>`).join("");
+}
+function value(app,r,v,old=false) {
+  const {field,kind}=r,s=app.studio,b=app.backend;
+  const named=(items,id)=>esc(items.find(x=>x.id===id)?.name??"Нет доступа");
+  const st=s.states.get(r.id);
+  if(field.startsWith("style.")&&v==null&&st) v=resolveStyleOf({...st,system:{...st.system,style:{}}},s.layerTypes)[field.slice(6)];
+  if(v==null||v==="")return "—";
+  if(field==="name"||field==="text")return text(v);
+  if(field==="geometry")return geometry(v,kind,old?null:r.before,s.grid.radius*Math.sqrt(3));
+  if(field==="create"||field==="delete"){
+    const sys=v.system;
+    const items={name:v.name,text:v.text,typeId:sys.typeId,geometry:sys.geometry,layerId:sys.layerId,blend:sys.blend,sort:sys.sort,
+      statuses:sys.statuses,aspects:sys.aspects,demiurge:sys.demiurges,links:sys.links,visibility:sys.visibility,
+      ...Object.fromEntries(Object.entries(sys.style??{}).filter(([k])=>Object.hasOwn(styles,k)).map(([k,x])=>["style."+k,x]))};
+    return Object.entries(items).filter(([,x])=>x!=null&&x!==""&&(!Array.isArray(x)||x.length)).map(([k,x])=>
+      `<div><small>${title(k)}</small> ${value(app,{...r,field:k,before:null},x,true)}</div>`).join("");
+  }
+  if(field==="typeId")return named(s.layerTypes,v);
+  if(field==="layerId")return named(s.layers,v);
+  if(field==="demiurge")return v.map(id=>named(b.actors(),id)).join(", ")||"—";
+  if(field==="links")return list(v).map(l=>esc(l.role||"Связь")+" · "+esc(s.states.get(l.target)?.name??"Новый или недоступный объект")).join("<br>");
+  if(field==="visibility")return esc(terms[v.mode]??"По типу")+(v.mode==="some"?" · "+(v.users??[]).map(id=>named(b.players(),id)).join(", "):"");
+  if(["statuses","aspects"].includes(field))return list(v).map(x=>{
+    const glyph=app.uEntryGlyph(x,field==="aspects");
+    return glyph.html+" "+esc(x.name)+(x.value!=null?" · "+esc(x.value)+(x.max?"/"+esc(x.max):""):"")+
+      (x.description?"<small>"+text(x.description)+"</small>":"")+(x.statuses?.length?value(app,{...r,field:"statuses"},x.statuses):"");
+  }).join("<br>");
+  if(field==="style.icon")return img(v);
+  if(/color$/i.test(field))return `<i class="ar-swatch" style="background:${color(v)}" title="${esc(v)}"></i>`;
+  if(field==="style.shape"&&kind==="object")return shapeSwatch(v)+" "+esc(terms[v]??"Круг");
+  if(field==="style.pattern"&&kind==="area")return `<span class="ar-pattern" data-weave="${esc(v)}"></span> ${esc(terms[v]??"Узор")}`;
+  if(field==="style.size") {
+    const size=Math.max(8,Math.min(64,Math.round(Number(v)*48)));
+    const from=r.before??(st&&resolveStyleOf(st,s.layerTypes).size);
+    return `<span class="ar-size" style="width:${size}px;height:${size}px">${st?app.uFeatureIcon(st):icon("location-dot")}</span> ${Math.round(v*100)}% гекса${!old&&from?` · ${Math.round(v/from*100)}% от прежнего`:""}`;
+  }
+  if(typeof v==="boolean")return v?"Да":"Нет";
+  const label=esc(Object.hasOwn(terms,v)?terms[v]:v);
+  if(kind==="line"&&/^style\.(pattern|widthStart|widthEnd|dash|gap|meander|shape|bend)$/.test(field)){
+    const k=field.slice(6), w=k.startsWith("width")?Math.max(1,Math.min(16,+v)):3;
+    const dash=v==="dot"?"2 5":v==="dash"?"9 4":k==="dash"?Number(v)+" 4":k==="gap"?"6 "+Number(v):"none";
+    const bend=["meander","bend"].includes(k)?Math.min(18,Number(v)*17):v==="straight"?0:9;
+    return `<svg viewBox="0 0 90 26" width="90" height="26"><path d="M2 13 Q24 ${13-bend} 45 13 T88 13" fill="none" stroke="#efc986" stroke-width="${w}" stroke-dasharray="${dash}"/></svg> ${label}`;
+  }
+  return label;
+}
+function rowView(app,r,result=false){
+  const suffix=["statuses","aspects","links"].includes(r.field)?(r.before==null?" · добавление":r.after==null?" · снятие":" · изменение"):"";
+  const val=(v,old)=>value(app,r,v,old);
+  return `<div class="ar-line"><strong>${esc(r.object??app.studio.states.get(r.id)?.name??r.after?.name)} · ${esc(title(r.field)+suffix)}</strong>
+    <div><small>Было</small>${val(r.before,true)}</div><div><small>Игрок</small>${val(r.after)}</div>
+    ${result?`<div><small>${result}</small>${val(r.final)}</div>`:""}</div>`;
+}
+export function historyView(app,c,gm=false){
+  if(!c.history?.length)return "";
+  const done=c.history.filter(h=>["accept","reject"].includes(h.action)).reduce((n,h)=>n+h.rows.length,0);
+  return `<details class="ar-history" ${c.offer?"open":""}><summary>Рассмотрено · ${done} · История решений</summary>${c.history.map(h=>
+    `<section><b>${esc(captions[h.action])} · ${esc(game.users.get(h.by)?.name)} · №${+h.revision}</b> <small>${esc(new Date(h.at).toLocaleString())}</small> ${text(h.comment)}
+    ${h.rows.map(r=>rowView(app,r,h.action==="accept"?"Принято":h.action==="offer"?"Мастер":"")).join("")}</section>`).join("")}</details>
+    ${c.offer?gm?"<p>Ждём ответа игрока</p>":`<div class="art-row-btns" data-claim-row="${esc(c.id)}" data-offer="${esc(c.offer.id)}">${button("agree","Согласиться")}${button("return","На доработку")}</div>`:""}`;
+}
+
+export function reviewView(app,c,base,blocked) {
+  if(!c.ops.length)return "";
+  const s=app.studio;
+  let rows;
+  try { rows=reviewRows(c.ops,base,s.layerTypes,s.layers); }
+  catch { return "<p>Не удалось сравнить объект. Проверьте его версию.</p>"; }
+  const groups=Map.groupBy(rows,r=>r.group);
+  const decided=(c.history??[]).filter(h=>["accept","reject"].includes(h.action)).reduce((n,h)=>n+h.rows.length,0);
+  const controls=(key,edit)=>blocked?"":`<div class="art-row-btns">${button("accept","Принять",key)}${button("reject","Отклонить",key)}${edit?button("edit","Редактировать",key):""}</div>`;
+  return `<section class="ar-review"><b>${decided} из ${rows.length+decided} · ${c.offer?"Ждём ответа":c.status==="check"?"Ждём броска":"На рассмотрении"}</b>${[...groups].map(([key,part])=>{
+    const tag=`data-group="${esc(key)}"`;
+    return `<details class="ar-group" ${groups.size<4?"open":""}><summary>${blocked?"":`<input type="checkbox" aria-label="Выбрать изменение" data-part="${esc(key)}">`}
+      ${esc(base.get(part[0].id)?.name??part[0].after?.name)} · ${esc(part[0].reason??title(part[0].field))}</summary>
+      ${part.length>1?"<small>Решение общее для всех связанных изменений</small>":""}
+      ${part.map(r=>rowView(app,r)).join("")}${controls(tag,part.some(r=>r.field!=="delete"))}</details>`;
+  }).join("")}${groups.size>1&&!blocked?`<b>Выбранные изменения</b>${controls("",true)}`:""}</section>`;
+}
+
+
+const el=(tag,attrs={})=>Object.assign(document.createElement(tag),attrs);
+const optionList=(xs,sel)=>xs.map(x=>`<option value="${esc(x.id)}" ${sel.includes(x.id)?"selected":""}>${esc(x.name)}</option>`).join("");
+const choices=xs=>xs.map(id=>({id,name:terms[id]??id}));
+function editor(app,holder,r,val,set) {
+  const {field,kind}=r, key=field.slice(6), s=app.studio;
+  const line=el("section");
+  holder.append(line);
+  line.append(el("b",{textContent:title(field)}));
+  const select=(items,selected,change,multi=false)=>{
+    const input=el("select",{multiple:multi,innerHTML:optionList(items,list(selected))});
+    input.onchange=()=>change(multi?[...input.selectedOptions].map(o=>o.value):input.value);
+    line.append(input);
+  };
+  const input=(v,change,type="text",label=title(field))=>{
+    const f=el(type==="textarea"?"textarea":"input");
+    if(type!=="textarea")f.type=type;
+    f.setAttribute("aria-label",label);f.value=v??"";
+    if(type==="number")f.step="any";
+    f.oninput=()=>change(type==="number"?f.valueAsNumber:f.value);
+    line.append(f);return f;
+  };
+  if(field==="delete"){line.append(" · удаление целиком");return}
+  if(field==="create"){
+    const state=structuredClone(val);
+    const sys=state.system;
+    for(const k of ["name","text","geometry","typeId","layerId","sort","blend","visibility",
+      ...["statuses","aspects","links"].filter(x=>sys[x]?.length),
+      ...Object.keys(resolveStyleOf(state,s.layerTypes)).filter(x=>Object.hasOwn(styles,x)).map(x=>"style."+x)]){
+      const target=["name","text"].includes(k)?state:k.startsWith("style.")?(sys.style??={}):sys;
+      const prop=k.replace("style.","");
+      editor(app,line,{...r,field:k,before:null},target[prop]??resolveStyleOf(state,s.layerTypes)[prop],v=>{
+        if(target===sys.style)changeAppearance(target,prop,v,{kind,emoji:sys.style.emoji,terrain:kind==="area"&&layerIdOf(state,s.layerTypes)==="terrain"});
+        else target[prop]=v;
+        set(state);
+      });
+    }
+    return;
+  }
+  if(field==="geometry")return;
+  if(field==="text")return input(plain(val,Infinity),v=>set(esc(v).replaceAll("\n","<br>")),"textarea");
+  if(field==="style.icon"){
+    const box=el("div"), model={icon:val};line.append(box);
+    function refresh(){
+      box.innerHTML=app.renderIconPicker(model,{title:false});
+      box.querySelectorAll("label,.art-hint").forEach(e=>e.remove());
+      const search=box.querySelector('[type="search"]');
+      search.oninput=()=>{model.iconQuery=search.value;refresh();box.querySelector('[type="search"]').focus()};
+      box.querySelector('[type="text"]').onchange=e=>pick(e.target.value);
+    }
+    function pick(path){model.icon=path;set(path);refresh()}
+    box.onclick=e=>{
+      const btn=e.target.closest("[data-action]");
+      if(!btn)return;
+      if(btn.dataset.icon)pick(btn.dataset.icon);
+      else if(btn.dataset.cat){model.iconCat=btn.dataset.cat;refresh()}
+      else if(btn.dataset.action==="browseIcon")app.backend.pickFile(val,pick);
+    };
+    refresh();return;
+  }
+  if(field==="typeId")return select(s.layerTypes.filter(t=>t.kind===kind&&(!t.personal||t.id===val)),val,set);
+  if(field==="layerId")return select([{id:"",name:"По типу"},...s.layers],val,set);
+  if(field==="demiurge")return select(app.backend.actors(),val,set,true);
+  if(field==="visibility"){
+    const v=structuredClone(val??{mode:"all",users:[]});
+    select(choices(["all","open","gm","some"]),v.mode,m=>{v.mode=m;set({...v,users:m==="some"?v.users:[]})});
+    select(app.backend.players(),v.users,x=>{v.users=x;if(v.mode==="some")set(v)},true);return;
+  }
+  if(["statuses","aspects","links"].includes(field)){
+    if(!val){line.append(" · снятие целиком");return}
+    const data=structuredClone(val);
+    for(const entry of list(data)){
+      if(field==="links"){
+        select([...s.states.values()].filter(st=>st.id!==r.id),entry.target,v=>{entry.target=v;set(data)});
+        input(entry.role,v=>{entry.role=v;set(data)});continue;
+      }
+      for(const [k,l] of [["name","Название"],["description","Описание"],["value","Значение"],["max","Максимум"]]){
+        const num=["value","max"].includes(k);
+        line.append(el("small",{textContent:l}));
+        input(entry[k],v=>{entry[k]=num&&!Number.isFinite(v)?null:v;set(data)},num?"number":"text",l);
+      }
+    }
+    return;
+  }
+  if(field==="style.shape")return select(choices(kind==="object"?MARK_SHAPES:["straight","rounded","curved"]),val,set);
+  if(field==="style.pattern")return select(choices(kind==="area"?["none","hatch","crosshatch","cross","dots","vertical"]:["solid","dash","dot"]),val,set);
+  if(field==="style.labelMode")return select(choices(["none","straight",kind==="line"?"along":"curved"]),val,set);
+  if(field==="blend")return select(choices([...new Set([val,"replace","multiply","screen","overlay"])]),val,set);
+  if(/color$/i.test(field))return input(color(val),set,"color");
+  if(typeof val==="boolean")return select([{id:"yes",name:"Да"},{id:"no",name:"Нет"}],val?"yes":"no",k=>set(k==="yes"));
+  if(field==="style.size"){
+    const old=r.before??resolveStyleOf(s.states.get(r.id)??{system:{}},s.layerTypes).size??val;
+    const percent=el("output");
+    const update=n=>{percent.textContent=Math.round(100*n/old)+"% от текущего размера";set(n)};
+    const f=input(val,n=>{bar.value=n;update(n)},"number");
+    const bar=input(val,v=>{f.value=v;update(+v)},"range");
+    for(const i of [bar,f])Object.assign(i,{min:"0.2",max:String(Math.max(2,val??1)),step:"0.01",value:val});
+    line.append(percent);percent.textContent=Math.round(100*val/old)+"% от текущего размера";return;
+  }
+  input(val,set,typeof val==="number"?"number":"text");
+}
+
+function mapEditor(app,box,rows,changes,refresh){
+  const s=app.studio, grid=s.grid;
+  const parts=rows.filter(r=>["create","delete","geometry"].includes(r.field));
+  if(!parts.length)return;
+  const ref=r=>r.field==="geometry"?s.states.get(r.id):r.after??r.before;
+  const proposed=r=>r.field==="geometry"?r.after:r.after?.system.geometry;
+  const current=r=>changes[r.key]??r.after;
+  const geometryOf=r=>r.field==="geometry"?current(r):current(r)?.system.geometry;
+  const select=el("select",{innerHTML:optionList(parts.map(r=>({id:r.key,name:ref(r).name})),[parts[0].key])});
+  const hint=el("p"),point=el("select"), reset=el("button",{type:"button",textContent:"Отменить правку карты"});
+  const operation=el("select",{innerHTML:optionList([{id:"move",name:"Переместить точку"},{id:"insert",name:"Вставить после неё"},{id:"remove",name:"Убрать точку"}],["move"])});
+  const confirm=el("button",{type:"button",textContent:"Готово на карте"});
+  const part=()=>parts.find(r=>r.key===select.value);
+  const legend=el("div",{innerHTML:'<span style="color:#ff9797">Было</span> · <span style="color:#74d7ff">Игрок</span> · <span style="color:#80efaf">Мастер</span>'});
+  box.append(legend,select,hint,point,operation,reset,confirm);
+  function show(){
+    const r=part(),g=geometryOf(r);
+    point.hidden=operation.hidden=!g?.points;
+    if(g?.points)point.innerHTML=g.points.map((p,i)=>`<option value="${i}">Точка ${i+1} · ${p.map(Math.round).join(", ")}</option>`).join("");
+    hint.textContent=!g?"Удаление объекта":r.kind==="area"?"Щелчок по гексу добавляет или убирает его.":r.kind==="line"?"Выберите точку и укажите её новое место.":"Щёлкните по новому месту метки.";
+    const ghosts=[];
+    for(const p of parts){
+      const before=s.states.get(p.id);
+      if(before)ghosts.push({state:before,tint:0xff7777,width:14});
+      for(const [geom,tint,width] of [[proposed(p),0x51c4ff,9],[geometryOf(p),0x50e58c,4]]){
+        if(!geom)continue;
+        if(width===4&&!Object.hasOwn(changes,p.key))continue;
+        ghosts.push({state:{...ref(p),system:{...ref(p).system,geometry:geom}},tint,width});
+      }
+    }
+    s.reviewMap={ghosts,click(p){
+      if(!g)return;
+      const cell=grid.cellAt(p);
+      if(!grid.inBounds(cell))return;
+      const next=structuredClone(g);
+      if(r.kind==="area"){
+        const i=next.cells.findIndex(c=>cellKey(c)===cellKey(cell));
+        if(i<0)next.cells.push(cell);else next.cells.splice(i,1);
+      }else if(r.kind==="object")Object.assign(next,{cell,...(g.free?p:grid.center(cell))});
+      else {
+        const index=Number(point.value), at=[Math.round(p.x),Math.round(p.y)];
+        if(operation.value==="move")next.points[index]=at;
+        else{
+          const add=operation.value==="insert";
+          const segments=next.segments??[];
+          if(!add&&(next.points.length<=2||segments.some(x=>x.from===index||x.to===index))){
+            hint.textContent="Эта точка нужна для маршрута или границы именованного участка.";return;
+          }
+          if(add)next.points.splice(index+1,0,at);
+          else next.points.splice(index,1);
+          for(const seg of segments)for(const k of ["from","to"])if(seg[k]>index)seg[k]+=add?1:-1;
+          operation.value="move";
+        }
+      }
+      if(r.field==="geometry")changes[r.key]=next;
+      else{
+        changes[r.key]??=structuredClone(r.after);
+        changes[r.key].system.geometry=next;
+      }
+      const n=point.selectedIndex;show();point.selectedIndex=n;refresh();
+    }};
+    confirm.textContent="Готово на карте";
+    s.changed("overlay");
+  }
+  const go=()=>{show();const g=geometryOf(part());const p=g?s.pointOf({...ref(part()),system:{...ref(part()).system,geometry:g}}):s.pointOf(ref(part()));if(p)app.backend.panTo?.(p)};
+  select.onchange=go;
+  reset.onclick=()=>{
+    const r=part();
+    if(r.field==="create" && changes[r.key])changes[r.key].system.geometry=structuredClone(proposed(r));
+    else delete changes[r.key];
+    show();refresh();
+  };
+  confirm.onclick=()=>{
+    if(!s.reviewMap)return show();
+    s.reviewMap=null;s.changed("overlay");confirm.textContent="Вернуться к карте";
+    hint.textContent="Вариант сохранён в этом окне. Мир ещё не изменился.";
+  };
+  go();
+}
+
+export async function reviewAction(app,btn){
+  const s=app.studio, article=btn.closest("[data-claim-row]"), id=article.dataset.claimRow, cmd=btn.dataset.do;
+  if(!app.backend.isGM){
+    if(!["agree","return"].includes(cmd))return;
+    const comment=cmd==="return"?await app.backend.promptText("Что изменить? Можно оставить пустым."):"";
+    if(comment===null)return;
+    return sendPrivate("answer",{id,offer:article.dataset.offer,agree:cmd==="agree",comment});
+  }
+  const [entry]=s.reviewEntries([id]);
+  const c=entry.claim;
+  if(c.sceneId!==app.backend.sceneId)throw Error("Откройте сцену этой заявки.");
+  const groups=btn.dataset.group?[btn.dataset.group]:[...article.querySelectorAll("[data-part]:checked")].map(el=>el.dataset.part);
+  const rows=reviewRows(c.ops,app.backend.atlasStates(),s.layerTypes,s.layers).filter(r=>groups.includes(r.group));
+  if(!rows.length)throw Error("Выберите изменения.");
+  const edits=Object.create(null);
+  const send=async(action,comment="")=>{
+    await reviewFields(entry,{action,keys:rows.map(r=>r.key),edits,comment});
+    s.reviewVersions.delete(id);s.checkedIds.delete(id);s.previewIds.delete(id);
+    s.changed("ui");s.changed("overlay");
+  };
+  if(cmd!=="edit"){
+    const comment=cmd==="reject"?await app.backend.promptText("Причина отказа (необязательно)"):"";
+    if(comment!==null)await send(cmd,comment);
+    return;
+  }
+  if(app.reviewDialog?.open)throw Error("Завершите предыдущую правку.");
+  const dlg=el("dialog",{className:"artarius ar-decision"});
+  app.reviewDialog=dlg;
+  dlg.innerHTML=`<header>Решение мастера<button type="button" aria-label="Отмена">×</button></header><form>
+    <div class="ar-map"></div><div class="ar-inputs"></div><div class="ar-result"></div>
+    <label>Комментарий<textarea rows="2"></textarea></label>
+    <p role="alert"></p><footer><button type="button" data-choice="accept">Принять с правками</button>
+    <button type="button" data-choice="offer">Отправить игроку на подтверждение</button></footer></form>`;
+  const find=q=>dlg.querySelector(q);
+  const refresh=()=>{find(".ar-result").innerHTML=rows.map(r=>rowView(app,{...r,final:Object.hasOwn(edits,r.key)?edits[r.key]:r.after},"Мастер")).join("")};
+  const form=find("form");form.onsubmit=e=>e.preventDefault();
+  for(const r of rows){
+    const sec=el("fieldset");
+    sec.append(el("legend",{textContent:s.states.get(r.id)?.name??r.after?.name??"Объект"}));
+    find(".ar-inputs").append(sec);
+    editor(app,sec,r,r.after,v=>{
+      if(r.field==="create"&&edits[r.key])v.system.geometry=edits[r.key].system.geometry;
+      edits[r.key]=v;refresh();
+    });
+  }
+  find("header button").onclick=()=>dlg.close();
+  dlg.onclose=()=>{s.reviewMap=null;s.changed("overlay");dlg.remove();app.reviewDialog=null};
+  dlg.onkeydown=e=>{e.stopPropagation();if(e.key==="Escape")dlg.close()};
+  for(const btn of dlg.querySelectorAll("[data-choice]"))btn.onclick=async()=>{
+    if(!form.reportValidity())return;
+    btn.disabled=true;
+    try{await send(btn.dataset.choice,find("form>label textarea").value.trim());dlg.close()}
+    catch(err){find("[role=alert]").textContent=err.message;btn.disabled=false}
+  };
+  refresh();document.body.append(dlg);dlg.show();
+  mapEditor(app,find(".ar-map"),rows,edits,refresh);
+}
+
+export function instanceFields(app,host,st){
+  const sys=st.system, kind=sys.kind, types=app.studio.layerTypes;
+  const style=structuredClone(sys.style??{}), resolved=resolveStyleOf(st,types);
+  const fields={object:["shape","color","bgColor","iconColor","size"],area:["color","pattern","patternColor","borderColor"],line:["color","pattern","shape","widthStart","widthEnd","bend"]};
+  const details=el("details",{innerHTML:"<summary>Выбрать значок</summary>"});
+  host.append(details);
+  for(const key of ["icon",...fields[kind]]){
+    const value=resolved[key]??(key==="shape"?(kind==="line"?"curved":"circle"):key==="pattern"?(kind==="line"?"solid":"none"):key==="bend"?0:resolved.color);
+    editor(app,key==="icon"?details:host,{id:st.id,field:"style."+key,kind,before:value},key==="icon"?resolved.icon:value,v=>{
+      changeAppearance(style,key,v,{kind,emoji:resolved.emoji,terrain:kind==="area"&&layerIdOf(st,types)==="terrain"});
+    });
+  }
+  return style;
+}

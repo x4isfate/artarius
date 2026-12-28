@@ -231,6 +231,10 @@ export default class HexLayer extends InteractionLayer {
       const owned = this._owns();
       dlog(ev.type, { button: ev.button, tool: s?.tool, owned, activeLayer: canvas.activeLayer?.options?.name, control: ui.controls?.control?.name });
       if ( !s ) return;
+      if(s.reviewMap && ev.button===0 && owned){
+        ev.stopPropagation();ev.preventDefault();
+        s.reviewMap.click(scenePoint(ev,el));return;
+      }
       // Группа Артария активна, а инструмент студии погас (окно закрыли, Foundry сбросил слой):
       // щелчок по карте снова включает инструмент, выбранный в колонке Foundry, вместо «мёртвого» холста.
       if ( !s.tool && owned && ev.button === 0 ) this._restoreTool();

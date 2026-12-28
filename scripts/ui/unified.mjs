@@ -404,6 +404,7 @@ export const UnifiedUI = {
       const own = st.system.style ?? {}, base = type?.style ?? {};
       return this.uMarkPlate({ ...base, ...own }, size || " art-plate-sm");
     }
+    if(st.system.style?.icon)return this.uMarkPlate(st.system.style,size || " art-plate-sm");
     if ( st.system.kind === "line" ) return `<i class="art-line-sw" style="--c:${esc(color)}"></i>`;
     const layer = layerIdOf(st, s.layerTypes);
     if (layer !== "terrain") return zoneSeal(type, color, layer, " art-plate-sm");
