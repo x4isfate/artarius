@@ -352,6 +352,7 @@ export default class HexRenderer {
       const k = `${this.glass}|${layerId}|${this.rough}|${this.showBorders}|${isHidden(z, this._types)}|${z.name}|${JSON.stringify(style)}|${sig(cells)}`;
       this._reuse(this._zoneCache, z.id, k, () => this._buildZone(z, cells, style, layerId), usedZones);
     }
+    this.gaze?.index(zones, vis);
     this._sweep(this._zoneCache, usedZones);
     this._drawFields(fields, show);
     const usedLines = new Set();
@@ -993,6 +994,7 @@ export default class HexRenderer {
     if ( pts.length < 2 ) return [];
     const curve = lineCurve(pts, style, state.id);
     const g = new PIXI.Graphics();
+    g.artCurve = curve;
     if ( isHidden(state, this._types) ) g.alpha = 0.5;
     const out = [[g, box]];
     const w0 = style.widthStart ?? 3, w1 = style.widthEnd ?? 3;
@@ -1185,6 +1187,7 @@ export default class HexRenderer {
       else bg.drawCircle(0, 0, size * 0.5);
       bg.endFill();
     }
+    c.artShape = shape;
     c.plate = c.addChild(bg);
     if (slot.glyph) {
       const glyph = c.addChild(new PIXI.Sprite(slot.glyph));

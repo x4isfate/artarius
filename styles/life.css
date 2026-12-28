@@ -113,3 +113,27 @@ body.crlngn-ui #interface #ui-right #sidebar #chat-notifications :is(#chat-contr
 #scene-controls #scene-controls-layers [data-control="artarius"]:is(.active,[aria-selected=true]){
   background:#922a37;color:#fff1c8;border-color:#ffc878;
 }
+
+/* Лента раундов. В свёрнутом виде остаётся только панель быстрых действий. */
+.ax-map .ax-tools > button { border:1px solid #aa764f; border-radius:4px; font:14px Georgia; height:32px; width:auto; }
+.ax-map .ax-tools > button.on, .ax-map .ax-tools > button[aria-expanded=true] {background:#88283a; border-color:#efb76b}
+.ax-map .art-rounds {
+  position:fixed; bottom:112px; left:calc(var(--ax-free,100vw)/2); transform:translateX(-50%); pointer-events:auto;
+  background:linear-gradient(125deg,#391b24fa,#1c141bfa 65%); color:#ffe4ba; border:1px solid #d59b57;
+  border-radius:6px; box-shadow:0 6px 24px #14081080; width:min(820px,calc(var(--ax-free,100vw) - 48px));
+  max-height:55vh; overflow:auto; font:14px Georgia;
+}
+.art-rounds[hidden]{display:none}
+.art-round-head,.art-round-actions {display:flex;align-items:center;gap:6px;padding:7px 10px;flex-wrap:wrap}
+.art-round-head {justify-content:space-between;font:bold 16px Georgia;background:linear-gradient(90deg,#24141af5,transparent 42%,transparent 60%,#24141a),url("../assets/ruby/sun.svg") center/auto 100% no-repeat;border-bottom:1px solid #a17353}
+.art-round-grid { display:grid;grid-template-columns:repeat(5,minmax(124px,1fr));overflow:auto;max-height:24vh }
+.art-round-cell {padding:5px;border:1px solid #75495060;display:flex;flex-direction:column;gap:4px;background:#1f1318}
+.ax-map .art-rounds button,dialog.art-plan-dialog button {height:auto;width:auto;flex:none;min-height:26px;margin:0;padding:5px 9px;border-radius:4px;border:1px solid #906044;background:#382329;color:#ffe4c1;font:14px Georgia;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.ax-map .art-round-cell button{text-align:left}
+.ax-map .art-rounds button:is([aria-pressed=true],.art-accent),dialog.art-plan-dialog button.art-accent {background:#902c3c;border-color:#efbd76}
+.ax-map .ax-tools button:is(:hover,:focus-visible),dialog.art-plan-dialog button:is(:hover,:focus-visible){outline:1px solid #ffdc94;outline-offset:-1px;color:#fff4db}
+.ax-map .ax-tools button:active,dialog.art-plan-dialog button:active{filter:brightness(.85)}
+.ax-map .ax-tools button:disabled,dialog.art-plan-dialog button:disabled{opacity:.55}
+dialog.art-plan-dialog{width:min(450px,94vw)}
+dialog.art-plan-dialog .al-body{display:grid;gap:10px;padding:16px}
+dialog.art-plan-dialog input{display:block;width:100%;margin-top:5px;border:1px solid #936645;background:#201318;color:#ffeacb;padding:6px}

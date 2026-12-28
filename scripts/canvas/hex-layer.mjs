@@ -3,6 +3,7 @@
  * Вся логика инструментов живёт в студии; здесь только перевод событий Foundry.
  */
 import { MODULE_ID } from "../constants.mjs";
+import { attachGaze } from "./gaze.mjs";
 import HexRenderer from "./hex-renderer.mjs";
 import { MODES } from "../studio.mjs";
 import { activityCell } from "../data/world.mjs";
@@ -127,6 +128,7 @@ export default class HexLayer extends InteractionLayer {
     // Данные карты перерисовываются только когда поменялись данные. Окна, выделение и мазок кистью
     // трогают одну накладку: так кисть не перерисовывает всю карту на каждый гекс.
     this._unsub = runtime.studio.subscribe(what => {
+      if ( runtime.studio?.tool !== "select" ) this.renderer?.gaze?.stop();
       if ( what === "hover" ) return;
       if ( what === "data" ) this.refresh();
       else if ( what === "cursor" ) { if ( this.renderer && !this._frame ) this.renderer.drawCursor(runtime.studio); }
@@ -199,6 +201,7 @@ export default class HexLayer extends InteractionLayer {
     this._unlisten();
     const el = boardElement();
     if ( !el ) return console.warn(`${MODULE_ID} | нет элемента холста, мышь не подключена`);
+    this._disposeGaze = attachGaze(this, el, runtime.studio, scenePoint);
     let down = null;
     let last = null;
     let hovered = null;
@@ -286,7 +289,7 @@ export default class HexLayer extends InteractionLayer {
       moveAt = null;
       const s = runtime.studio;
       if ( !p || !s?.tool ) return;
-      try { s.pointerMove(p); }
+      try { s.pointerMove(p); if (!down) this.renderer?.gaze?.move(p); }
       catch(err) { console.error(`${MODULE_ID} | мышь`, err); }
     };
     this._flushMove = flushMove;
@@ -377,6 +380,8 @@ export default class HexLayer extends InteractionLayer {
   }
 
   _unlisten() {
+    this._disposeGaze?.();
+    this._disposeGaze=null;
     this._clearSignal?.();
     this._clearSignal=null;
     for ( const [target, type, fn] of this._listeners ?? [] ) target.removeEventListener(type, fn, true);

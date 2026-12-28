@@ -1804,7 +1804,7 @@ export default class ArtariusUI {
     const s = this.studio;
     const base = this.backend.atlasStates();
     const ops = this.backend.draftOps();
-    const draft = ops.length ? `<ul class="art-ops">${ops.map(op => `<li class="art-op art-op-${op.action}">
+    const draft = this.backend.plans?.active ? '<p class="art-empty">Срок и отправка плана доступны в ленте раундов.</p>' : ops.length ? `<ul class="art-ops">${ops.map(op => `<li class="art-op art-op-${op.action}">
         <span>${esc(this.describeOp(op, base))}</span>
         <button type="button" class="art-icon-btn" data-action="undoOp" data-id="${esc(op.id)}" title="${esc(this.t("ART.Queue.undo"))}">${icon("rotate-left")}</button></li>`).join("")}</ul>
       <label class="art-field"><span>${esc(this.t("ART.Queue.claimTitle"))}</span>

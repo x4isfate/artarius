@@ -68,7 +68,17 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
     if ( draftOps(draft).length ) await setDraft({}, game.user, scene.id);
     return ui.notifications.warn(L("VMAP.Claims.emptyDraft"));
   }
+  return enqueue(scene,ops,title,note,{[`flags.${MODULE_ID}.drafts.${scene.id}`]:[]});
+}
+
+export function sendPlanClaim({title,ops,planId},scene,patch){
+  if(game.user.isGM || getClaims().some(c=>c.planId===planId))throw Error("План уже отправлен или недоступен.");
+  return enqueue(scene,ops,title,"",patch,planId);
+}
+
+async function enqueue(scene,ops,title,note,patch,planId){
   const claim = {
+    ...(planId?{planId}:{}),
     id: randomId(), sceneId: scene.id,
     title: title.trim() || L("VMAP.Claims.untitled"),
     note: note.trim(), ops, actorId:game.user.character?.id??null,
@@ -77,7 +87,7 @@ export async function submitDraft({ title = "", note = "" } = {}, scene = canvas
   // Сначала заявка, потом пустой черновик: так правки не пропадут при сбое между вызовами.
   await writePersonal(game.user, {
     [`flags.${MODULE_ID}.claims`]: [...getClaims(game.user), claim],
-    [`flags.${MODULE_ID}.drafts.${scene.id}`]: []
+    ...patch
   });
   notifyGM("submitted", { userId: game.user.id, claimId: claim.id });
   try { await postClaimSubmitted(claim, scene); } catch(err) { console.warn("Artarius | claim chat message", err); }
@@ -352,7 +362,7 @@ export async function onCheckMessage(message) {
     status: CLAIM_STATUS.rolled, outcome: check.outcome, successes: check.successes,
     partial: !!check.partial, rollId: message.id
   });
-  if ( claim && !claim.objectId && check.outcome === "success" && setting("autoApplyOnSuccess") ) {
+  if ( claim && !claim.planId && !claim.objectId && check.outcome === "success" && setting("autoApplyOnSuccess") ) {
     await applyClaims([{ user, claim }], { ask: false });
   }
 }
@@ -375,7 +385,7 @@ export async function autoApplyTrusted(user) {
   // Смену демиургов подтверждает мастер сам: такая заявка остаётся в очереди.
   const actorIds = ownedActorIds(user);
   const held = claim => {
-    if(claim.objectId||claim.offer||claim.history?.length)return true;
+    if(claim.planId||claim.objectId||claim.offer||claim.history?.length)return true;
     const scene = game.scenes.get(claim.sceneId);
     const atlas = scene ? getAtlas(scene) : null;
     const base = atlas ? atlasStates(atlas) : new Map();

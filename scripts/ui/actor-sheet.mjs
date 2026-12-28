@@ -1,3 +1,5 @@
+import { mountFrame } from "./gaze-frame.mjs";
+
 // Vitruvium 0.3 keeps both views mounted. In 0.2.5 StatsWindow is a separate application.
 const SHEETS = ".vitruvium.vitruvium-sheet, .vitruvium.vitruvium-stats";
 const KEYS = ["physique", "movement", "attention", "thinking", "influence", "will"];
@@ -16,6 +18,7 @@ export function decorateCharacterSheet(sheet, html) {
   root.classList.add("artarius-actor");
   // In newer versions the system swaps the theme on <body>, including for open windows.
   root.classList.toggle("artarius-legacy", !CONFIG.VITRUVIUM?.themes);
+  if (actor.type === "character") mountFrame(root);
   const axes = root.querySelectorAll(".v-radar-axis[data-tooltip]");
   for (const key of KEYS) {
     const hint = game.i18n.localize(`VMAP.CharacterHint.${key}`);

@@ -1,3 +1,4 @@
+import { PlanBook } from "./review/plans.mjs";
 /**
  * Backend студии поверх Foundry: атлас сцены, черновики и заявки в флагах
  * пользователей, ходы в настройке мира, сетка из canvas.grid.
@@ -106,6 +107,7 @@ export const ownedActorIds = store.ownedActorIds;
 
 export default class FoundryBackend {
   constructor() {
+    this.plans = new PlanBook(this);
     this.grid = new FoundryGrid();
     this.listeners = new Set();
     this._emitQueued = false;
@@ -207,6 +209,7 @@ export default class FoundryBackend {
    */
   states() {
     return this._cached("states", () => {
+      if (this.plans.active) return this.plans.preview();
       const all = store.effectiveStates(canvas?.scene);
       for ( const [id, st] of this._optimistic ) {
         if ( st ) all.set(id, st); else all.delete(id);
@@ -243,7 +246,7 @@ export default class FoundryBackend {
   }
 
   /** Слои атласа целиком: добавить, переименовать, переставить, удалить (только мастер). */
-  async setLayers(layers) {
+  async setLayers(layers) { this.requirePresent();
     if ( !game.user.isGM ) return;
     const atlas = this.atlas ?? await store.ensureAtlas(canvas.scene);
     await store.setLayers(atlas, layers.map(({ visible, ...l }) => l));
@@ -270,7 +273,7 @@ export default class FoundryBackend {
 
   folders() { return this._cached("folders", () => localFolders(store.getFolders(this.atlas))); }
 
-  async setFolders(list) {
+  async setFolders(list) { this.requirePresent();
     if ( !game.user.isGM ) return;
     const atlas = this.atlas ?? await store.ensureAtlas(canvas.scene);
     await store.setFolders(atlas, list);
@@ -296,7 +299,7 @@ export default class FoundryBackend {
 
   canCreateAspects() { return game.user.isGM || !!game.user.can?.("ITEM_CREATE"); }
 
-  async createAspectBatch(rows) {
+  async createAspectBatch(rows) { this.requirePresent();
     if (!this.canCreateAspects()) return [];
     const result = await Item.implementation.createDocuments(rows.map(({ name, folder, system }) => ({
       name, type: ASPECT_TYPE, img: "icons/svg/aura.svg", folder: folder || null, system,
@@ -306,7 +309,7 @@ export default class FoundryBackend {
     return result;
   }
 
-  async saveAspect({ id, name, folder = "", system }) {
+  async saveAspect({ id, name, folder = "", system }) { this.requirePresent();
     if ( id ) {
       await game.items.get(id)?.update({ name, folder: folder || null, system });
       return id;
@@ -318,9 +321,9 @@ export default class FoundryBackend {
     return item?.id ?? null;
   }
 
-  async deleteAspect(id) { await game.items.get(id)?.delete(); }
+  async deleteAspect(id) { this.requirePresent(); await game.items.get(id)?.delete(); }
 
-  async saveAspectFolder({ id, name, color }) {
+  async saveAspectFolder({ id, name, color }) { this.requirePresent();
     if ( id ) {
       const patch = {};
       if ( name !== undefined ) patch.name = name;
@@ -333,7 +336,7 @@ export default class FoundryBackend {
   }
 
   /** Убрать папку: предметы из неё уходят в корень, сами не удаляются. */
-  async deleteAspectFolder(id) {
+  async deleteAspectFolder(id) { this.requirePresent();
     const f = game.folders.get(id);
     if ( !f ) return;
     const items = game.items.filter(i => i.folder?.id === id).map(i => ({ _id: i.id, folder: null }));
@@ -343,7 +346,7 @@ export default class FoundryBackend {
 
   /* Берег (0.9.9): стиль в настройках мира сцены, видят все -------------- */
 
-  async setCoast(style) {
+  async setCoast(style) { this.requirePresent();
     const scene = canvas?.scene;
     if ( !game.user.isGM || !scene ) return;
     if ( style ) await scene.setFlag(MODULE_ID, "world.coast", style);
@@ -375,6 +378,7 @@ export default class FoundryBackend {
    * кисть не ждёт ответа. Не получилось — карта возвращается как была.
    */
   async commitOps(ops, context) {
+    if(this.plans.active)return this.plans.save(ops);
     const mine = new Map();
     for ( const op of ops ?? [] ) {
       if ( !op?.id ) continue;
@@ -390,27 +394,32 @@ export default class FoundryBackend {
       if ( mine.size ) this.emit();
     }
   }
-  saveType(type) { return store.saveType(type, canvas.scene); }
+  requirePresent() {
+    if(this.plans.active)throw Error("В плане доступны готовые типы. Для изменения общей базы вернитесь в настоящее.");
+  }
+  saveType(type) { this.requirePresent(); return store.saveType(type, canvas.scene); }
   /** Записать несколько типов атласа одним обновлением (1.2: порядок и папки). */
-  fillLibrary(kind) { return store.fillLibrary(kind, canvas.scene); }
-  saveTypes(list) { return store.saveTypes(list, canvas.scene); }
-  deleteType(id) { return store.deleteType(id, canvas.scene); }
+  fillLibrary(kind) { this.requirePresent(); return store.fillLibrary(kind, canvas.scene); }
+  saveTypes(list) { this.requirePresent(); return store.saveTypes(list, canvas.scene); }
+  deleteType(id) { this.requirePresent(); return store.deleteType(id, canvas.scene); }
   newId() { return foundry.utils.randomID(); }
 
   /* Черновик и заявки ------------------------------------------------- */
 
   draftOps() {
+    if(this.plans.active)return this.plans.current()?.ops??[];
     if ( game.user.isGM || !canvas?.scene ) return [];
     return draftOps(store.getDraft(game.user, canvas.scene.id));
   }
 
   async undoDraftOp(id) {
+    if(this.plans.active)return this.notify("warn","Отмените действие в редакторе плана.");
     const draft = store.getDraft(game.user, canvas.scene.id);
     delete draft[id];
     await store.setDraft(draft, game.user, canvas.scene.id);
   }
 
-  submitDraft(form) { return submitDraft(form, canvas.scene); }
+  submitDraft(form) { if(this.plans.active)return this.notify("warn","Отправьте план из ленты раундов."); return submitDraft(form, canvas.scene); }
   returnToDraft(id) { return returnToDraft(id); }
   dropClaim(id) { return dropClaim(id); }
 
@@ -454,6 +463,11 @@ export default class FoundryBackend {
   }
 
   _ghosts(previewIds) {
+    if(this.plans.active){
+      const visible=this.plans.accessible(this.atlasStates()), preview=this.states();
+      const ops=this.draftOps().filter(op=>preview.has(op.id)||(op.action==="delete"&&visible.has(op.id)));
+      return ghostsFor([{claim:{ops}}],this.atlas);
+    }
     const scene = canvas?.scene;
     if ( !scene ) return [];
     const atlas = this.atlas;
@@ -578,9 +592,9 @@ export default class FoundryBackend {
 
   /* Вкладка «Мир»: настройки, импорт и генератор без отдельных окон. */
   worldInfo() { return game.modules.get(MODULE_ID).api.worldInfo(); }
-  applyWorldSettings(values, options) { return game.modules.get(MODULE_ID).api.applyWorldSettings(values, options); }
-  importAzgaarText(text, fileName, options) { return game.modules.get(MODULE_ID).api.importAzgaarText(text, fileName, options); }
-  async generateWorld(options) {
+  applyWorldSettings(values, options) { this.requirePresent(); return game.modules.get(MODULE_ID).api.applyWorldSettings(values, options); }
+  importAzgaarText(text, fileName, options) { this.requirePresent(); return game.modules.get(MODULE_ID).api.importAzgaarText(text, fileName, options); }
+  async generateWorld(options) { this.requirePresent();
     const out = await game.modules.get(MODULE_ID).api.generateTestWorld(options);
     if ( out ) ui.notifications.info(game.i18n.format("ART.Gen.done", { ...out.stats, seed: out.seed }));
     return out;

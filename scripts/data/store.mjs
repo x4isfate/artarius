@@ -343,7 +343,7 @@ export async function commit(op, scene = canvas?.scene) {
  * Записать несколько правок разом (например, зона забрала гексы у соседей).
  * Мастер применяет их одним планом, игрок кладёт в черновик одним обновлением.
  */
-export async function commitOps(ops, scene = canvas?.scene, { source = "object" } = {}) {
+export async function commitOps(ops, scene = canvas?.scene, { source = "object", planned = false } = {}) {
   ops = ops.filter(Boolean);
   if ( !ops.length ) return;
   const atlas = getAtlas(scene) ?? await ensureAtlas(scene);
@@ -352,7 +352,7 @@ export async function commitOps(ops, scene = canvas?.scene, { source = "object" 
     return false;
   }
   const allowed = ops.filter(op => Hooks.call("artarius.preCommit", op, { scene, direct: game.user.isGM }) !== false);
-  if ( !allowed.length ) return false;
+  if ( !allowed.length || (planned && allowed.length !== ops.length) ) return false;
   let result;
   // Прежнее состояние нужно хуку только для затронутых элементов: весь атлас не копируем.
   const base = new Map();
@@ -361,8 +361,9 @@ export async function commitOps(ops, scene = canvas?.scene, { source = "object" 
     if ( page?.type === FEATURE_TYPE ) base.set(op.id, pageToState(page));
   }
   if ( game.user.isGM ) {
-    const plan = buildApplyPlan(allowed.map(op => ({ ...op, baseRev: revOf(atlas, op.id) })), id => revOf(atlas, id), { force: true });
-    result = await applyPlan(atlas, plan);
+    const plan = buildApplyPlan(planned ? allowed : allowed.map(op => ({ ...op, baseRev: revOf(atlas, op.id) })), id => revOf(atlas, id), { force: !planned });
+    if(planned && plan.skipped.length) return false;
+    result = await applyPlan(atlas, plan, {review:planned});
   } else {
     let draft = getDraft(game.user, scene.id);
     for ( const op of allowed ) {

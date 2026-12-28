@@ -2,6 +2,8 @@ import { MODULE_ID, FEATURE_TYPE, ASPECT_TYPE, CLAIM_STATUS, WORLD_DEFAULTS } fr
 import { publicFeature, recordEvents } from "./data/chronicle.mjs";
 import { prepareMail } from "./review/mailbox.mjs";
 import { mountLife, addTrace } from "./ui/life.mjs";
+import { closeFrame } from "./ui/gaze-frame.mjs";
+import { registerGaze } from "./gaze-settings.mjs";
 import { decorateCharacterSheet } from "./ui/actor-sheet.mjs";
 import FeatureModel from "./data/feature-model.mjs";
 import AspectModel from "./data/aspect-model.mjs";
@@ -48,6 +50,7 @@ Hooks.once("init", () => {
   }
 
   const S = (key, data) => game.settings.register(MODULE_ID, key, data);
+  registerGaze(S);
   S("autoApplyOnSuccess", {
     name: "VMAP.Settings.autoApplyOnSuccess.name", hint: "VMAP.Settings.autoApplyOnSuccess.hint",
     scope: "world", config: true, type: Boolean, default: true, onChange: () => runtime.backend?.emit()
@@ -168,6 +171,7 @@ window.addEventListener("error", ev => showModuleError(ev.error));
 window.addEventListener("unhandledrejection", ev => showModuleError(ev.reason));
 // Ошибки внутри хуков Foundry ловит сам и пишет в консоль; хук "error" отдаёт их сюда.
 Hooks.on("error", (location, err) => showModuleError(err));
+Hooks.on("closeApplicationV2", closeFrame);
 Hooks.on("renderApplicationV2", decorateCharacterSheet);
 Hooks.on("renderActorSheetV2", decorateCharacterSheet);
 Hooks.on("renderVitruviumActorSheet", decorateCharacterSheet);

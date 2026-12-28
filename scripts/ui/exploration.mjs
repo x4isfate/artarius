@@ -1,9 +1,10 @@
+import { timeline } from "./timeline.mjs";
 import { esc } from "./dom.mjs";
 import { MARK_SHAPES,shapeSwatch } from "../data/mark-shape.mjs";
 import { zoneGlyph } from "./zone-seals.mjs";
 import { activityCell, zoneCells, layerIdOf, lineLayerOf, markLayerOf, markCell, markOps, attachOps, lineOp } from "../data/world.mjs";
 import { isResourceType, isShown } from "../data/view.mjs";
-import { events, rounds } from "../data/chronicle.mjs";
+import { events } from "../data/chronicle.mjs";
 import { latestByObject, indicator, rowMark, crestSpot } from "../data/discovery.mjs";
 import { reviseClaim } from "../review/claims.mjs";
 import { L, dateTime } from "../i18n.mjs";
@@ -66,6 +67,8 @@ function fitSidebar(root) {
       const x=Math.floor(railBox.left+shift-overlap),y=Math.max(0,Math.floor(railBox.top)),z=Math.ceil(railBox.bottom);
       cut=`polygon(0 0,${edge}px 0,${edge}px ${y}px,${x}px ${y}px,${x}px ${z}px,${edge}px ${z}px,${edge}px 100%,0 100%)`;
     }
+    const free=Math.floor(railBox?Math.min(edge,railBox.left+shift-overlap):edge)+"px";
+    if(root.style.getPropertyValue("--ax-free")!==free)root.style.setProperty("--ax-free",free);
     shift=overlap;
     if(root.style.clipPath!==cut)root.style.clipPath=cut;
     if([dock,tabs,content].some(el=>el?.getAnimations?.().some(a=>a.playState==="running"&&a.effect?.getTiming().iterations!==Infinity)))schedule();
@@ -91,6 +94,7 @@ export function exploration(app,popup,time){
   const tools=document.createElement("div");
   tools.className="ax-tools";
   tools.innerHTML=button("search",L("ART.Life.search"))+button("feed",L("ART.Life.feed"));
+  const paintTime=timeline(app,tools,popup,time);
   const option=k=>read(b.atlas,k,true);
   const favorites=()=>new Set(read(b.atlas,"favorites",[]));
   function star(id){
@@ -147,6 +151,7 @@ export function exploration(app,popup,time){
   const shapes=MARK_SHAPES.filter(shape=>shape!=="none");
   const shapeOf=(a,id)=>a.getFlag("artarius","crestShape."+id)??"hexagon";
   async function dropCrest(item,cell){
+    if(b.plans?.active)return false;
     const a=b.atlas,{id}=item,st=s.states.get(id);
     if(!b.isGM||a!==source||!item.area||!items.includes(item)||!activityCell(st,cell,s.grid))return false;
     const old=a.getFlag("artarius","crest."+id)??[];
@@ -159,6 +164,7 @@ export function exploration(app,popup,time){
     return true;
   }
   function pins(st,cell) {
+    if(b.plans?.active)return;
     const a=b.atlas,id=st.id;
     if(!b.isGM||!activityCell(st,cell,s.grid))return;
     const area=st.system.kind==="area";
@@ -262,8 +268,7 @@ export function exploration(app,popup,time){
     const toggles=s.hidden();
     if(hidden!==[...toggles].join())filterLayers(toggles);
     if(!tools.parentNode)root.append(tools);
-    const title=L("ART.Life.feed")+" · "+rounds(b.atlas);
-    if(tools.lastChild.textContent!==title)tools.lastChild.textContent=title;
+    paintTime();
     signals()?.set(visible);
   }
   function refresh(data=true){dirty||=data;if(!frame)frame=requestAnimationFrame(place)}

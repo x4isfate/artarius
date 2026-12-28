@@ -2195,6 +2195,7 @@ export default class Studio {
       if ( denied.length ) {
         const what = [...new Set(denied.map(d => this.t(`ART.Perm.${d.perm}`)))].join(", ");
         this.backend.notify("warn", this.t("ART.Perm.denied", { what }));
+        if(this.backend.plans?.active)return false;
       }
       ops = allowed;
       if ( !ops.length ) return false;

@@ -448,3 +448,28 @@ dialog.art-read-page > :is(header,footer) button { width:auto; flex:none; margin
 #artarius-brushbar .art-brush-in button[data-action="brushDone"] { margin-inline-start:6px; }
 .art-read-page .ar-notes {margin-block:12px;padding-block:8px;border-block:1px solid #bb935747}
 .art-read-page .art-page-editor>prose-mirror,.art-read-page .art-page-editor>textarea {min-height:300px}
+
+/* Осмотр гекса и действия на странице объекта. */
+.artarius .art-object-actions { align-items:stretch; }
+.artarius .art-object-actions > button.art-btn { flex:1 1 152px; }
+.artarius :is(.art-object-actions,.ar-notes) button.art-btn,
+dialog.artarius.art-read-page :is(article,aside) button.art-btn[data-cmd]:not(.ax-star) {
+  appearance:none; background:var(--art-bg-3); color:var(--art-ink);
+  border:1px solid var(--art-line-2); border-radius:3px; min-height:30px;
+  height:auto; white-space:normal; line-height:1.25; padding:5px 8px;
+}
+.artarius .art-object-actions button.art-btn:is(.art-accent,[aria-pressed=true]),
+dialog.artarius.art-read-page button.art-btn.art-accent[data-cmd] {
+  background:var(--art-accent); border-color:var(--art-warn); color:var(--art-accent-ink);
+}
+.artarius :is(.art-object-actions,.ar-notes) button.art-btn:enabled:hover,
+dialog.artarius.art-read-page button.art-btn[data-cmd]:not(.ax-star):enabled:hover {
+  border-color:var(--art-warn); filter:brightness(1.18);
+}
+.artarius :is(.art-object-actions,.ar-notes) button.art-btn:focus-visible,
+dialog.artarius.art-read-page button.art-btn[data-cmd]:not(.ax-star):focus-visible {
+  outline:2px solid var(--art-warn); outline-offset:2px;
+}
+.artarius :is(.art-object-actions,.ar-notes) button.art-btn:enabled:active,
+dialog.artarius.art-read-page button.art-btn[data-cmd]:not(.ax-star):enabled:active { filter:brightness(.85); }
+.artarius :is(.art-object-actions,.ar-notes) button.art-btn:disabled { opacity:.55; }

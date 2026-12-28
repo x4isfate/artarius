@@ -137,19 +137,19 @@ export function addTrace(app,sheet,html){
 
 export function mountLife(app){return exploration(app,popup,time)}
 
-function time(app){
+function time(app,round=null){
   const a=app.backend.atlas,s=app.studio,old=chapters(a),scene=canvas.scene;
   const d=popup(app,L("ART.Life.world"),`<div class="al-row"><select name="left"></select><span>↔</span><select name="right"></select>${btn("play","▶ "+L("ART.Life.play"))}</div>
     <div class="al-map"><canvas width="1500" height="840"></canvas><canvas width="1500" height="840"></canvas><i></i>
     <input type="range" min="0" max="100" value="45" aria-label="${esc(L("ART.Life.compareEdge"))}"></div>
-    <div class="al-row"><small>${esc(L("ART.Life.compareHint"))}</small>${game.user.isGM?`<input class="al-title" placeholder="${esc(L("ART.Life.roundName"))}" maxlength="80">`+btn("end",L("ART.Life.endRound"),"al-main"):""}</div>`,async(cmd,el)=>{
+    <div class="al-row"><small>${esc(L("ART.Life.compareHint"))}</small>${!round&&!app.backend.plans?.active&&game.user.isGM?`<input class="al-title" placeholder="${esc(L("ART.Life.roundName"))}" maxlength="80">`+btn("end",L("ART.Life.endRound"),"al-main"):""}</div>`,async(cmd,el)=>{
       if(cmd==="play"){
         if(timer)return stop();
         right.selectedIndex=0;update();el.querySelector('[data-life="play"]').textContent="Ⅱ "+L("ART.Life.pause");
         timer=setInterval(()=>{if(!el.open||right.selectedIndex>=old.length)return stop();right.selectedIndex++;update()},1500);
         return;
       }
-      if(cmd==="end"&&game.user.isGM&&await app.backend.confirm(L("ART.Life.endAsk",{n:rounds(a)}))){
+      if(cmd==="end"&&!round&&!app.backend.plans?.active&&game.user.isGM&&await app.backend.confirm(L("ART.Life.endAsk",{n:rounds(a)}))){
         await s.flush();await flushDirect();await endRound(scene,el.querySelector(".al-title").value.trim());d.close();app.life.refresh();time(app);
       }
     },"al-time");
@@ -160,6 +160,11 @@ function time(app){
   const now=snapshot(a),allowed=new Set(now.map(o=>o.id));
   const options=old.map(p=>`<option>${esc(p.name)}</option>`).join("")+`<option>${esc(L("ART.Life.now",{n:rounds(a)}))}</option>`;
   left.innerHTML=right.innerHTML=options;left.selectedIndex=Math.max(0,old.length-1);right.selectedIndex=old.length;
+  if(round){
+    const at=old.findIndex(p=>p.getFlag("artarius","chapter")===round);
+    if(at<0){d.close();return app.backend.notify("warn","Снимок этого раунда недоступен.")}
+    left.selectedIndex=right.selectedIndex=at;
+  }
   const grid=s.grid,rect=canvas.dimensions?.sceneRect??{x:0,y:0,width:scene.width||4000,height:scene.height||3000};
   function paint(c,k){
     const data=k===old.length?now:old[k].getFlag("artarius","frame")??[],ctx=c.getContext("2d");

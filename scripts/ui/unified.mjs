@@ -1125,12 +1125,10 @@ export const UnifiedUI = {
     else if ( open ) {
       const text = this.objectText(st);
       const chips = this.statusChips(st, { limit: 99, nested: true });
-      const picking = s.aspectPick?.featureId === st.id;
+      const expanded = this.entriesId === st.id;
       body = `<div class="art-citem-body">${text ? `<p class="art-citem-text">${esc(text)}</p>` : ""}
-        ${this.entriesId === st.id ? "" : `<div class="art-chiprow">${chips}<button type="button" class="art-chip art-chip-add${picking ? " active" : ""}" data-action="aspectPickOpen" data-id="${esc(st.id)}"
-          title="${esc(this.t("ART.Aspect.addTo"))}">${icon("plus")}<span>${esc(this.t("ART.Aspect.add"))}</span></button></div>
-        ${picking ? this.uAspectPicker() : ""}`}
-        <div class="art-quick-name"><button type="button" class="art-btn" data-action="objectPage" data-id="${esc(st.id)}" data-cell="${esc(s.inspected?.join(","))}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
+        ${!expanded && chips ? `<div class="art-chiprow">${chips}</div>` : ""}
+        <div class="art-quick-name art-object-actions"><button type="button" class="art-btn art-accent" data-action="objectPage" data-id="${esc(st.id)}" data-cell="${esc(s.inspected?.join(","))}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
         <button type="button" class="art-btn" data-action="entryEdit" data-id="${esc(st.id)}" aria-pressed="${this.entriesId === st.id}">${icon("pen")} ${esc(this.t("ART.Obj.levels"))}</button></div>
         ${this.entriesId === st.id ? this.renderEntries(st) : ""}</div>`;
     }
