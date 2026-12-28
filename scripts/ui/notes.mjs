@@ -1,4 +1,5 @@
 import { notesFor,recipients,updateNote } from "../review/notes.mjs";
+import { safeReason } from "../review/private.mjs";
 const element=(tag,attrs={})=>Object.assign(document.createElement(tag),attrs);
 const hint=(parent,text)=>parent.append(element("p",{textContent:text}));
 function button(parent,label,click){
@@ -6,7 +7,7 @@ function button(parent,label,click){
   parent.append(btn);
   btn.onclick=async ev=>{
     ev.stopPropagation();btn.disabled=true;
-    try{await click()}catch{ui.notifications.warn("Проверьте доступ к объекту и присутствие мастера.")}
+    try{await click()}catch(e){ui.notifications.warn(safeReason(e))}
     finally{btn.disabled=false}
   };
 }
@@ -23,7 +24,9 @@ export function mountNotes(host,scene,object){
     button(top,"Создать скрытую заметку",()=>write(top));
     const submit=async request=>{
       if(!host.isConnected||user!==game.user)return;
-      await updateNote(request);paint();
+      const result=await updateNote(request);
+      if(result?.skipped)ui.notifications.warn("Недоступные получатели пропущены · "+result.skipped);
+      paint();
     };
     function write(parent,note){
       const area=element("textarea",{rows:5,maxLength:20000,value:note?.versions.at(-1).body??"",placeholder:"Текст заметки"});
@@ -68,6 +71,12 @@ export function mountNotes(host,scene,object){
         }
         button(list,"Передать выбранным",()=>submit({op:"grant",id:n.id,targets:[...list.querySelectorAll("input:checked")].map(x=>x.value)}));
         body.append(list);
+        button(body,"Передать всем",async()=>{
+          const preview=await updateNote({op:"preview",id:n.id});
+          if(!preview?.count)return ui.notifications.warn("Нет доступных получателей.");
+          if(host.isConnected&&body.isConnected&&user===game.user&&confirm("Передать эту заметку всем игрокам, которые видят объект? Получателей — "+preview.count+". Отозвать доступ сможет только мастер."))
+            await submit({op:"all",id:n.id,token:preview.token});
+        });
       });
       wrap.append(body);host.append(wrap);
     }

@@ -4,16 +4,19 @@ import { getAtlas, getTypes, ownedActorIds, pageToState } from "../data/store.mj
 import { randomId } from "./ops.mjs";
 import { withVault, activeGM, sendPrivate } from "./private.mjs";
 
-const deny=()=>{throw Error("Заметка или получатель недоступны.")};
+const deny=(reason="access")=>{throw Object.assign(Error("Действие недоступно."),{reason})};
+const previews=new Map();
 const userRef=u=>"user:"+u.id;
 function allowedObject(user,note) {
   const scene=game.scenes.get(note.scene);
   if(!scene)return false;
   const atlas=getAtlas(scene), page=atlas?.pages.get(note.object);
-  if(!page||!page.system?.kind)return false;
+  if(!page||!page._source?.system?.kind)return false;
   if(user.isGM)return true;
   if(page.testUserPermission&&!page.testUserPermission(user,"OBSERVER"))return false;
-  if(scene.testUserPermission&&!scene.testUserPermission(user,"OBSERVER"))return false;
+  // Foundry displays the active scene to players without granting access
+  // to its directory entry. The atlas page and Artarius still gate reading.
+  if(!scene.active && game.scenes.active?.id!==scene.id && scene.testUserPermission&&!scene.testUserPermission(user,"OBSERVER"))return false;
   return canSee(pageToState(page),user.id,false,ownedActorIds(user),getTypes(atlas));
 }
 const readers=ref=>game.users.filter(u=>!u.isGM&&(ref===userRef(u)||ownedActorIds(u).some(id=>ref==="actor:"+id)));
@@ -21,7 +24,7 @@ const knows=(note,user)=>user.isGM||note.grants.includes(userRef(user))||ownedAc
 const canRead=(note,user)=>knows(note,user)&&allowedObject(user,note);
 const audience=note=>game.users.filter(u=>!u.isGM&&canRead(note,u)).map(u=>u.id);
 function revision(user,body) {
-  if(typeof body!=="string"||!body.trim()||body.length>20000)deny();
+  if(typeof body!=="string"||!body.trim()||body.length>20000)deny("body");
   return {by:user.id,at:Date.now(),body:body.trim()};
 }
 
@@ -38,15 +41,25 @@ function change(notes,user,req) {
   if(!note||!canRead(note,user))deny();
   if(req.op==="edit"){
     if(!user.isGM&&user.id!==note.author)deny();
-    if(req.version!==note.versions.length)throw Error("Текст изменился. Откройте заметку снова.");
+    if(req.version!==note.versions.length)deny("version");
     note.versions.push(revision(user,req.body));
   }else if(req.op==="grant"){
-    if(!Array.isArray(req.targets)||!req.targets.length)deny();
-    for(const ref of req.targets){
-      const users=readers(ref);
-      if(!users.length||users.some(u=>!allowedObject(u,note)))deny();
+    if(!Array.isArray(req.targets)||!req.targets.length)deny("empty");
+    const refs=req.targets.filter(ref=>readers(ref).some(u=>allowedObject(u,note)));
+    if(!refs.length)deny("recipient");
+    note.grants=[...new Set([...note.grants,...refs])];
+    return {skipped:req.targets.length-refs.length};
+  }else if(req.op==="all"||req.op==="preview"){
+    const ids=game.users.filter(u=>!u.isGM&&allowedObject(u,note)).map(userRef).sort();
+    const token=randomId(), signature=JSON.stringify([note.id,ids]);
+    if(req.op==="preview"){
+      previews.set(user.id,{token,signature,until:Date.now()+120000});
+      return {count:ids.length,token};
     }
-    note.grants=[...new Set([...note.grants,...req.targets])];
+    const p=previews.get(user.id);
+    if(!p||p.token!==req.token||p.signature!==signature||Date.now()>p.until)deny("version");
+    previews.delete(user.id);
+    note.grants=[...new Set([...note.grants,...ids])];
   }else if(req.op==="revoke"&&user.isGM){
     note.grants=note.grants.filter(ref=>ref!==req.target);
   }else deny();
@@ -82,12 +95,15 @@ export function changeNote(user,req,token=randomId()){
   if(!activeGM()||!user||game.users.get(user.id)!==user)deny();
   return withVault(async doc=>{
     const data=doc.getFlag(M,"archive")??{notes:[],receipts:[]};
+    let result;
     if(!data.receipts.includes(token)){
-      change(data.notes,user,req);
+      result=change(data.notes,user,req);
+      if(req.op==="preview")return result;
       data.receipts=[...data.receipts.slice(-127),token];
       await doc.setFlag(M,"archive",data);
     }
     await publish(doc,data.notes);
+    return result;
   });
 }
 export function updateNote(req){

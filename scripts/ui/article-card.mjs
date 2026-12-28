@@ -65,7 +65,8 @@ export function openArticle(ui, start, cell = null) {
     if (!st || atlas !== b.atlas) return dialog.close();
     dialog.dataset.id = id;
     const seq = ++revision, sys = st.system, data = articlesOf(atlas);
-    const page = data.get(id), canWrite = b.isGM;
+    const page = data.get(id), canWrite = b.isGM || !!page?.isOwner;
+    if(mode==="edit"&&!canWrite)return dialog.close();
     const origin=id===start?cell:null;
     const pin=b.isGM && sys.kind!=="object" && activityCell(st,origin,s.grid);
     const recent=ui.life?events(atlas).filter(e=>e.id===id).slice(0,3):[];
@@ -97,11 +98,11 @@ export function openArticle(ui, start, cell = null) {
         <label>Описание<textarea rows="5" class="art-proposal">${esc(ui.objectText(st))}</textarea></label>` : '<div class="art-article-text"></div>';
     const actions = mode !== "view"
       ? button("cancel", t("cancel")) + button("save", suggest && !b.isGM ? t("send") : ui.t("ART.Save"), "check", true)
-      : (canWrite && page?.parent.sheet ? button("native", t("native"), "book-open") : "")
+      : (b.isGM && page?.parent.sheet ? button("native", t("native"), "book-open") : "")
         + (page && b.isGM && globalThis.foundry?.applications.apps.DocumentOwnershipConfig ? button("access", t("access"), "users") : "")
         + (!ready ? esc(t("draft")) : tools ? "" : button(canWrite?"edit":"suggest",canWrite?t("edit"):t("propose"),"pen"));
     const lead = ui.objectText(st);
-    const summary = edit && b.isGM ? `<label>${esc(ui.t("VMAP.Feature.name"))}<input class="art-page-name" value="${esc(st.name)}"></label>
+    const summary = edit && canWrite ? `<label>${esc(ui.t("VMAP.Feature.name"))}<input class="art-page-name" value="${esc(st.name)}"></label>
       <label>${esc(ui.t("ART.Obj.details"))}<textarea class="art-page-desc" rows="2" ${/<[^>]*>/.test(st.text) ? "readonly" : ""}>${esc(lead)}</textarea></label>`
       : `<h2>${esc(st.name)}</h2><p class="art-page-lead">${esc(lead)}</p>`;
     dialog.innerHTML = `<header>${history.length && mode === "view" ? button("back", t("back"), "arrow-left") : ""}
@@ -110,9 +111,8 @@ export function openArticle(ui, start, cell = null) {
       <div class="art-page-body"><article><div class="art-page-type">
         <button type="button" class="ar-emblem" aria-label="Изменить значок объекта" data-cmd="emblem" ${mode!=="view"?"disabled":""}>${ui.uFeatureIcon(st)}</button>
         ${facts.map(esc).join(" · ")} ${mode==="view"?button("fields","Изменить объект","pen"):""}</div>
-        ${suggest?"":summary}${article}${suggest?'<div class="ar-instance"></div>':""}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
+        ${suggest?"":summary}${ready&&mode==="view"?'<section class="ar-notes"></section>':""}${article}${suggest||edit?'<div class="ar-instance"></div>':""}${mode === "view" && !page && !lead && b.isGM ? `<p class="art-page-empty">${esc(t("empty"))}</p>` : ""}</article>
       <aside>${ready&&ui.life?'<div class="al-row">'+button("activity",L("ART.Life.historyShort"))+(pin?button("pin",L("ART.Life.mapPoint")):"")+'</div>':""}${section(ui.t("ART.Obj.levels"), `${tools?button("add","+ "+L("ART.Aspect.add")):""}<div class="art-chiprow">${chips || esc(t("noChips"))}</div>`)}
-        ${ready&&mode==="view"?'<section class="ar-notes"></section>':""}
         ${section(t("links"), [...out].map(([to, role]) => related(to, role)).join(""))}
         ${section(L("ART.Life.recent"),recent.map(e=>`<p>${e.round} · ${esc(e.what)}</p>`).join(""))}
         ${section(t("backlinks"), [...incoming].map(from => related(from)).join(""))}
@@ -172,7 +172,7 @@ export function openArticle(ui, start, cell = null) {
       };
     }
     last = { page, st, raw:contentOf(page), lead, user:b.userId,
-      appearance:suggest?instanceFields(ui,find(".ar-instance"),st):null };
+      appearance:suggest||edit?instanceFields(ui,find(".ar-instance"),st):null };
   }
 
   async function save() {
@@ -201,18 +201,23 @@ export function openArticle(ui, start, cell = null) {
       const content = compileLinks(raw, atlas, s.states, t("unknown"));
       const name = find(".art-page-name")?.value.trim() || st.name;
       const desc = find(".art-page-desc")?.value;
-      const update = b.isGM && (name !== last.st.name || desc !== last.lead);
-      if (update && (last.st.name !== st.name || last.st.text !== st.text)) throw Error(t("stale"));
+      const update = name !== last.st.name || desc !== last.lead || JSON.stringify(last.appearance)!==JSON.stringify(last.st.system.style??{});
+      if (update && JSON.stringify(last.st)!==JSON.stringify(st)) throw Error(t("stale"));
       const next = update ? { ...st, name, text:desc === last.lead ? st.text : esc(desc) } : st;
-      if ((!page && content.trim() && content !== "<p></p>") || (page && (content !== last.raw || (update && page.name !== name))))
+      if ((!page && content.trim() && content !== "<p></p>") || (page && (content !== last.raw || (b.isGM && update && page.name !== name))))
         {
           await saveArticle(atlas, next, page, content, t("book") + " · " + atlas.name, t("stale"));
         }
       if (update) {
         await s.flush();
         const current = s.states.get(id);
-        if (!current || current.name !== st.name || current.text !== st.text ||
-            !await s._commit([{ action:"update", id, state:{ ...current, name, text:next.text } }])) throw Error(t("partial"));
+        if (!current || JSON.stringify(current)!==JSON.stringify(st) || (!b.isGM&&!articlesOf(atlas).get(id)?.isOwner) ||
+            !await s._commit([{ action:"update", id, state:{ ...current, name, text:next.text,system:{...current.system,style:last.appearance} } }])) throw Error(t("partial"));
+        if(!b.isGM){
+          const ops=b.draftOps();
+          if(ops.length===1&&ops[0].id===id)await b.submitDraft({title:"Правка · "+name});
+          b.notify("info",L(ops.some(o=>o.id!==id)?"ART.Life.draftKept":"ART.Life.claimSaved"));
+        }
       }
     }
     mode = "view";
@@ -263,7 +268,7 @@ export function openArticle(ui, start, cell = null) {
         case "access": await new foundry.applications.apps.DocumentOwnershipConfig({document:last.page}).render({force:true}); break;
         case "cancel": mode = "view"; render(); break;
         case "fields": case "emblem":
-          mode="suggest";render();
+          mode=articlesOf(atlas).get(id)?.isOwner||b.isGM?"edit":"suggest";render();
           if(el.dataset.cmd==="emblem")find(".ar-instance details").open=true;
           break;
         case "edit": case "suggest": mode = el.dataset.cmd; render(); break;

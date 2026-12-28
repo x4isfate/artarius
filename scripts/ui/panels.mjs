@@ -454,7 +454,10 @@ export default class ArtariusUI {
       setMode: el => s.setMode(el.dataset.mode),
       toggleHints: () => { s.showHints = !s.showHints; s.changed("ui"); },
       dockRight: () => { this.host?.dock?.("right", !this.host.isDocked("right")); this.render(); },
-      brushMode: el => s.setBrush(el.dataset.mode),
+      brushMode: el => {
+        s.setBrush(el.dataset.mode);
+        this.renderBrushbar();
+      },
       brushDone: () => s.setTool("select", { toggle: false }),
       hideToast: () => s.hideToast(),
       permRole: el => this._setPerm(cfg => { ((cfg.roles ??= {})[el.dataset.role] ??= {})[el.dataset.perm] = el.checked; }),

@@ -438,3 +438,13 @@ dialog.art-read-page > :is(header,footer) button { width:auto; flex:none; margin
 @container (max-width:660px) {
   .art-read-page .art-page-body > :is(article,aside) { grid-column:1/-1; padding:14px; }
 }
+
+#artarius-brushbar .art-brush-in .art-seg button.art-btn[data-action="brushMode"][aria-pressed="false"] {
+  background:#21191df5; border:1px solid #87684c; color:#f6e8cd; box-shadow:none;
+}
+#artarius-brushbar .art-brush-in .art-seg button.art-btn[data-action="brushMode"][aria-pressed="true"] {
+  background:#872334; border:1px solid #ffd78b; color:#fff7e2; box-shadow:inset 0 0 0 2px #551521,inset 0 0 0 3px #ffd78b80;
+}
+#artarius-brushbar .art-brush-in button[data-action="brushDone"] { margin-inline-start:6px; }
+.art-read-page .ar-notes {margin-block:12px;padding-block:8px;border-block:1px solid #bb935747}
+.art-read-page .art-page-editor>prose-mirror,.art-read-page .art-page-editor>textarea {min-height:300px}

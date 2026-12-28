@@ -245,6 +245,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       level = 2;
       await cmd("close"); await show();
       assert(card().textContent.includes("Следы") && !card().textContent.includes("Секрет"), "доступ читателя");
+      assert(!card().querySelector("[data-cmd=edit]"),"читателю доступен редактор статьи");
       assert(!card().querySelector("[data-cmd=board]"),"доска у читателя");
       const actor={id:"deva",name:"Древада",testUserPermission:()=>true};
       game.actors.set(actor.id,actor);p1.character=actor;b.emit();await settle();
@@ -253,7 +254,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       assert(b.myClaims().some(c=>c.objectId===mark&&!c.ops.length),"нет вмешательства");
       level = 3;
       await cmd("close"); await show();
-      assert(!card().querySelector("[data-cmd=edit]")&&card().querySelector("[data-cmd=suggest]"),"обход заявки");
+      assert(card().querySelector("[data-cmd=edit]")&&!card().querySelector("[data-cmd=native]"),"нет редактора соавтора или обход заявки");
       assert(page.getFlag("artarius","board").nodes[0].name===oldBoard.nodes[0].name,"утрачены старые данные");
       assert(gm.getFlag("artarius","signals."+b.atlas.id)[0].text==="Ищем строителей","потерян архив");
     } finally { card()?.close(); game.user = gm; b.emit(); await settle(); }
