@@ -12,13 +12,15 @@ export function decorateCharacterSheet(sheet, html) {
   // array-like too: only unwrap [0] on a non-element wrapper.
   const element = node => node?.matches ? node : node?.[0];
   const from = node => element(node)?.closest?.(SHEETS) ?? element(node)?.querySelector?.(SHEETS);
-  const root = from(html) ?? from(sheet.element);
+  const native = element(sheet.element) ?? element(html);
+  const root = from(sheet.element) ?? from(html) ??
+    native?.closest?.(".application:has(.v-char-roll,.v-brief-card)");
   if (!root || (!root.matches(".actor,.type-character,.type-npc,.vitruvium-stats") && !root.querySelector(".v-char-roll,.v-brief-card"))) return;
 
   root.classList.add("artarius-actor");
   // In newer versions the system swaps the theme on <body>, including for open windows.
   root.classList.toggle("artarius-legacy", !CONFIG.VITRUVIUM?.themes);
-  if (actor.type === "character") mountFrame(root);
+  if (actor.type === "character" || root.querySelector(".v-char-roll,.v-brief-card")) mountFrame(root,sheet);
   const axes = root.querySelectorAll(".v-radar-axis[data-tooltip]");
   for (const key of KEYS) {
     const hint = game.i18n.localize(`VMAP.CharacterHint.${key}`);

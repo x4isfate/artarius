@@ -1,6 +1,7 @@
 import { gazeSettings, watchGaze } from "../gaze-settings.mjs";
 
 const mounted = new WeakMap();
+const windows = new WeakMap();
 const ns = "http://www.w3.org/2000/svg";
 const polygon = pts => "polygon("+pts.map(([x,y])=>x/8.5+"% "+y/8.9+"%").join(",")+")";
 
@@ -36,8 +37,11 @@ function mosaic(w,h) {
   return {rim,pieces};
 }
 
-export function mountFrame(root) {
-  if (!root.isConnected || !root.animate || !root.matches(".artarius-legacy,body.vitruvium-theme-artarius .artarius-actor")) return;
+export function mountFrame(root,app) {
+  if (!root.animate) return;
+  const old=windows.get(app);
+  if(old&&old!==root)mounted.get(old)?.dispose();
+  if(app)windows.set(app,root);
   const existing=mounted.get(root);
   if (existing) {
     if(existing.seams && !existing.seams.isConnected)existing.restore();
@@ -53,7 +57,7 @@ export function mountFrame(root) {
     stop();
     state.seams?.remove();
     const {level,motion}=gazeSettings();
-    if(!level||!root.isConnected)return;
+    if(!level||!root.isConnected||!root.matches(".artarius-legacy,body.vitruvium-theme-artarius .artarius-actor"))return;
     const {rim,pieces}=mosaic(root.offsetWidth,root.offsetHeight);
     const svg=state.seams=document.createElementNS(ns,"svg");
     svg.setAttribute("viewBox","0 0 850 890");
@@ -125,12 +129,35 @@ export function mountFrame(root) {
       };
     });
   }
-  state.restore=()=>paint();
+  // ApplicationV2 can announce a render before attachment or final positioning.
+  // Let the window settle once, without restarting on subsequent part renders.
+  let previous,stable=0,waiting=true;
+  const until=performance.now()+1600;
+  function ready(){
+    const box=root.getBoundingClientRect();
+    const key=[box.x,box.y,box.width,box.height].map(Math.round).join();
+    const visible=root.isConnected&&box.width>0&&box.height>0&&getComputedStyle(root).visibility!=="hidden";
+    stable=visible&&previous===key?stable+1:0;
+    previous=key;
+    if(stable<3&&performance.now()<until){state.frame=requestAnimationFrame(ready);return}
+    waiting=false;
+    if(!visible){state.dispose();return}
+    paint(true);
+  }
+  state.restore=()=>{if(!waiting)paint()};
   state.off=watchGaze(state.restore);
-  state.dispose=()=>{cancelAnimationFrame(state.frame);stop();state.off();state.seams?.remove();mounted.delete(root)};
-  state.frame=requestAnimationFrame(()=>paint(true));
+  const theme=new MutationObserver(()=>{
+    if(!waiting&&!root.isConnected)return state.dispose();
+    const enabled=document.body.classList.contains("vitruvium-theme-artarius");
+    if(enabled!==state.theme){state.theme=enabled;state.restore()}
+  });
+  state.theme=document.body.classList.contains("vitruvium-theme-artarius");
+  theme.observe(document.body,{attributes:true,attributeFilter:["class"]});
+  state.dispose=()=>{cancelAnimationFrame(state.frame);theme.disconnect();stop();state.off();state.seams?.remove();mounted.delete(root)};
+  state.frame=requestAnimationFrame(ready);
 }
 export function closeFrame(app){
-  const root=app.element?.matches ? app.element : app.element?.[0];
+  const root=windows.get(app)??(app.element?.matches ? app.element : app.element?.[0]);
+  windows.delete(app);
   mounted.get(root)?.dispose();
 }

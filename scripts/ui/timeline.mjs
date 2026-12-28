@@ -1,3 +1,4 @@
+import { movable } from "./panel-position.mjs";
 import { timeglass } from "./timeglass.mjs";
 import { esc } from "./dom.mjs";
 import { rounds, pendingEvents, chapters } from "../data/chronicle.mjs";
@@ -14,6 +15,7 @@ export function timeline(app,tools,popup,time,root){
   const toggle=document.createElement("button");
   toggle.type="button";toggle.dataset.round="toggle";
   tools.append(toggle,strip);
+  const position=movable(strip,"timeline",".art-round-head");
   function paint(){
     if(!b.atlas)return;
     const now=rounds(b.atlas);
@@ -144,6 +146,6 @@ export function timeline(app,tools,popup,time,root){
     }catch(err){b.notify("warn",err.message)}finally{busy=false}
   });
   paint.hide=()=>glass.show(0);
-  paint.destroy=glass.destroy;
+  paint.destroy=()=>{position.dispose();glass.destroy()};
   return paint;
 }

@@ -172,6 +172,9 @@ window.addEventListener("unhandledrejection", ev => showModuleError(ev.reason));
 // Ошибки внутри хуков Foundry ловит сам и пишет в консоль; хук "error" отдаёт их сюда.
 Hooks.on("error", (location, err) => showModuleError(err));
 Hooks.on("closeApplicationV2", closeFrame);
+Hooks.on("closeVitruviumActorSheet", closeFrame);
+Hooks.on("closeStatsWindow", closeFrame);
+Hooks.on("renderActorSheet", decorateCharacterSheet);
 Hooks.on("renderApplicationV2", decorateCharacterSheet);
 Hooks.on("renderActorSheetV2", decorateCharacterSheet);
 Hooks.on("renderVitruviumActorSheet", decorateCharacterSheet);

@@ -24,7 +24,7 @@
 
 
 /* Never override pane visibility, tab geometry, transforms or motion.mjs's thumb positions. */
-body.vitruvium-theme-artarius .vitruvium.application.artarius-actor,
+body.vitruvium-theme-artarius .application.artarius-actor,
 .vitruvium.application.artarius-actor.artarius-legacy {
   --art-actor-seal: var(--art-facets), linear-gradient(165deg, var(--art-accent), #591823);
   --art-actor-panel: var(--art-glass), var(--art-bg-2);

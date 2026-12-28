@@ -1,3 +1,4 @@
+import { movable } from "./panel-position.mjs";
 import { esc } from "./dom.mjs";
 import { L, dateOnly } from "../i18n.mjs";
 import { showBlocking } from "./layering.mjs";
@@ -153,6 +154,7 @@ function time(app,round=null){
         await s.flush();await flushDirect();await endRound(scene,el.querySelector(".al-title").value.trim());d.close();app.life.refresh();time(app);
       }
     },"al-time");
+  movable(d,"history");
   let timer=0;
   function stop(){clearInterval(timer);timer=0;d.querySelector('[data-life="play"]').textContent="▶ "+L("ART.Life.play")}
   d.addEventListener("close",stop);

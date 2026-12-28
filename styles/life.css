@@ -137,3 +137,6 @@ body.crlngn-ui #interface #ui-right #sidebar #chat-notifications :is(#chat-contr
 dialog.art-plan-dialog{width:min(450px,94vw)}
 dialog.art-plan-dialog .al-body{display:grid;gap:10px;padding:16px}
 dialog.art-plan-dialog input{display:block;width:100%;margin-top:5px;border:1px solid #936645;background:#201318;color:#ffeacb;padding:6px}
+.art-life.art-movable>header,.art-round-head,.ax-tools .art-move-grip{touch-action:none;user-select:none;cursor:grab}
+.ax-map .ax-tools .art-move-grip{display:grid;place-items:center;pointer-events:auto;background:#301c22f5;color:#ffdd9e;border:1px solid #aa764f;border-radius:4px;width:20px;height:32px}
+.ax-map .ax-tools .art-move-grip:hover{background:#88283a}

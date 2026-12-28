@@ -1,3 +1,4 @@
+import { movable } from "./panel-position.mjs";
 import { timeline } from "./timeline.mjs";
 import { esc } from "./dom.mjs";
 import { MARK_SHAPES,shapeSwatch } from "../data/mark-shape.mjs";
@@ -94,6 +95,9 @@ export function exploration(app,popup,time){
   const tools=document.createElement("div");
   tools.className="ax-tools";
   tools.innerHTML=button("search",L("ART.Life.search"))+button("feed",L("ART.Life.feed"));
+  const grip=document.createElement("span");
+  grip.className="art-move-grip";grip.title="Переместить панель";grip.textContent="⠿";tools.prepend(grip);
+  const dockPosition=movable(tools,"shortcuts",".art-move-grip");
   const paintTime=timeline(app,tools,popup,time,root);
   const option=k=>read(b.atlas,k,true);
   const favorites=()=>new Set(read(b.atlas,"favorites",[]));
@@ -298,7 +302,7 @@ export function exploration(app,popup,time){
   const resize=()=>refresh(false);
   window.addEventListener("resize",resize);refresh();
   function destroy(){
-    paintTime.destroy?.();unsubscribe?.();sidebar.stop();cancelAnimationFrame(frame);
+    dockPosition.dispose();paintTime.destroy?.();unsubscribe?.();sidebar.stop();cancelAnimationFrame(frame);
     window.removeEventListener("resize",resize);root.remove();
   }
   s.onInspectMark=(id,cell)=>app.objectPage(id,cell);
@@ -328,6 +332,7 @@ export function exploration(app,popup,time){
         else s.panTo(row.id);
       }
     });
+    movable(d,feed?"feed":"search");
     let limit=60;
     const render=()=>{
       const q=d.querySelector("input").value.trim().toLowerCase();
