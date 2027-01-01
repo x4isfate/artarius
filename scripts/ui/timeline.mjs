@@ -1,3 +1,4 @@
+import { mountFrame, unmountFrame } from "./gaze-frame.mjs";
 import { movable } from "./panel-position.mjs";
 import { timeglass } from "./timeglass.mjs";
 import { esc } from "./dom.mjs";
@@ -30,6 +31,7 @@ export function timeline(app,tools,popup,time,root){
     toggle.setAttribute("aria-expanded",String(open));
     toggle.classList.toggle("on",!!active||!!due.length);
     glass.show(open && cursor!==null ? cursor-now : 0);
+    if(!open&&!strip.hidden)unmountFrame(strip);
     strip.hidden=!open;
     if(!open){strip.replaceChildren();return}
     const at=cursor??now,first=Math.max(1,at-2);
@@ -50,6 +52,7 @@ export function timeline(app,tools,popup,time,root){
       ${due.length?button("due","Пора решить · "+due.length,true):""}
       ${at>now?button("new","+ План · Р"+at,true):at===now?button("new","+ План · Р"+(at+1),true):button("past:"+at,"Смотреть снимок")}
       </div>`;
+    mountFrame(strip);
   }
   async function flush(){
     if(app.readPage?.canLeave?.()===false)return false;
@@ -119,8 +122,8 @@ export function timeline(app,tools,popup,time,root){
       if(cmd==="prev"||cmd==="next")cursor=Math.max(1,(cursor??round)+(cmd==="prev"?-1:1));
       if(cmd==="go")cursor=Number(arg);
       if(cmd==="now")cursor=null;
-      if(cmd==="time")time(app);
-      if(cmd==="feed")tools.querySelector("[data-life=feed]").click();
+      if(cmd==="time")time(app,paint.pastRound());
+      if(cmd==="feed")time(app);
       if(cmd==="past"){cursor=Number(arg);time(app,cursor)}
       if(cmd==="new"||cmd==="item"){
         if(!await flush())return;
@@ -145,7 +148,8 @@ export function timeline(app,tools,popup,time,root){
       paint();
     }catch(err){b.notify("warn",err.message)}finally{busy=false}
   });
+  paint.pastRound=()=>open&&cursor!==null&&cursor<round?cursor:null;
   paint.hide=()=>glass.show(0);
-  paint.destroy=()=>{position.dispose();glass.destroy()};
+  paint.destroy=()=>{unmountFrame(strip);position.dispose();glass.destroy()};
   return paint;
 }

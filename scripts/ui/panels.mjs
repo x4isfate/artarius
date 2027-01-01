@@ -1,3 +1,4 @@
+import { mountFrame, unmountFrame } from "./gaze-frame.mjs";
 /**
  * Интерфейс гекс-мира на чистом DOM: части left (инструмент),
  * right (гекс и заявки), wheel (круглое меню, только в стенде без Foundry).
@@ -205,6 +206,7 @@ export default class ArtariusUI {
 
   destroy() {
     this.reviewDialog?.close();
+    this.reviewBook?.close();this.timeDialog?.close();
     this.life?.destroy?.();
     this._stopItemReturn?.();
     this.readPage?.remove();
@@ -213,7 +215,7 @@ export default class ArtariusUI {
     this.hud.remove();
     this.tip.remove();
     this.bar.remove();
-    this.goto.remove();
+    unmountFrame(this.goto);this.goto.remove();
     this.layerbar.remove();
     this.brushbar?.remove();
     this.toastEl?.remove();
@@ -480,11 +482,14 @@ export default class ArtariusUI {
       clearSelection: () => s.clearSelection(),
       zoneTarget: el => { this.mapTab = null; s.setZoneTarget(el.dataset.id); if (el.dataset.id !== "new") s.setBrush("paint"); },
       pickZone: el => {
-        // Кисть открывается в режиме слоя этой зоны: местность или владения.
         const z = s.states.get(el.dataset.id);
-        if ( z ) s.zone.scope = "";
+        if (!s.canPaintZone(z)) return;
+        this.mapTab = null;
+        s.zone.scope = "";
+        s.zone.detachLayer = layerIdOf(z, s.layerTypes);
         s.setTool("zone", { toggle: false });
-        s.setZoneTarget(el.dataset.id);
+        s.setZoneTarget(z.id);
+        s.setBrush("paint");
       },
       focusFeature: el => s.focusFeature(el.dataset.id),
       catalogFold: el => {
@@ -1309,13 +1314,14 @@ export default class ArtariusUI {
 
   /** Поле «Перейти к гексу» (Shift+Пробел). */
   openGoto() {
+    if(this.life?.browse)return this.life.browse("search");
     const g = this.goto;
     g.innerHTML = `<form class="art-goto-in"><label for="art-goto-field">${esc(this.t("ART.Goto.title"))}</label>
       <input id="art-goto-field" type="text" inputmode="numeric" autocomplete="off" placeholder="${esc(this.t("ART.Goto.ph"))}">
       <span class="art-hint">${esc(this.t("ART.Goto.hint"))}</span></form>`;
-    g.hidden = false;
+    g.hidden = false;mountFrame(g);
     const input = g.querySelector("input");
-    const close = () => { g.hidden = true; g.innerHTML = ""; };
+    const close = () => { unmountFrame(g);g.hidden = true; g.innerHTML = ""; };
     g.querySelector("form").addEventListener("submit", ev => {
       ev.preventDefault();
       if ( this.studio.goTo(input.value) ) close();

@@ -7,11 +7,20 @@ const polygon = pts => "polygon("+pts.map(([x,y])=>x/8.5+"% "+y/8.9+"%").join(",
 
 // Walk the rim clockwise. Both sides of a joint use the same vertices.
 // Keep cuts within the margin even on the compact sheet.
-function mosaic(w,h) {
+function mosaic(w,h,actor) {
   const rim=[], pieces=[];
+  const size=Math.min(w,h);
+  const large=actor||size>=560;
+  const medium=size>=300;
+  const pair=Math.floor(Math.random()*2);
+  let index=0;
   function edge(p,corner,dx,dy,r,split) {
+    if(!corner&&!medium&&!large)return;
     rim.push(...p);
     function piece(points,seam,x,y,angle){ pieces.push({points,seam,x,y,angle}); }
+    if(corner&&!large&&(size<180||index++%2===pair)){
+      return piece([...p,corner],p,dx,dy,r);
+    }
     if (!split) return piece(p,p,dx,dy,r);
     const [at,outer,cut,end]=split;
     const lo=p.slice(0,at+1);
@@ -27,27 +36,44 @@ function mosaic(w,h) {
   edge([[850,669],[833,712],[826,807],[805,851],[747,866],[676,862],[633,890]],[850,890],32,26,4,[3,[850,823],4,[779,890]]);
   edge([[211,890],[175,866],[104,865],[54,853],[23,824],[19,738],[0,695]],[0,890],-32,26,-4,[3,[85,890],4,[0,794]]);
   edge([[0,499],[18,477],[27,443],[17,389],[25,316],[0,271]],null,-28,-5,-3);
-  const sx=Math.min(.76,14*850/(27*w)),sy=Math.min(.8,17*890/(26*h));
+  const sx=Math.min(.76,(actor?14:7)*850/(27*w)),sy=Math.min(.8,(actor?17:8)*890/(26*h));
+  // Warp shared vertices once, preserving order and keeping outer edges straight.
+  const bend=()=>Math.random()*.42-.21;
+  const bx=bend(),by=bend(),flip=Math.random()<.5;
+  const warp=(v,max,k)=>v+k*Math.sin(2*Math.PI*v/max)*max/(2*Math.PI);
   for (const pt of new Set(pieces.flatMap(p=>p.points))) {
     if(pt[0]<35)pt[0]*=sx;
     if(pt[0]>780)pt[0]=850-(850-pt[0])*sx;
     if(pt[1]<40)pt[1]*=sy;
     if(pt[1]>845)pt[1]=890-(890-pt[1])*sy;
+    pt[0]=warp(pt[0],850,bx);
+    pt[1]=warp(pt[1],890,by);
+    if(flip)pt[0]=850-pt[0];
   }
+  if(flip)for(const piece of pieces){piece.x*=-1;piece.angle*=-1}
   return {rim,pieces};
 }
 
+const moduleWindows=".artarius-part,.artarius-dialog,.artarius-news,#artarius-guide,.artarius-azgaar-frame,#artarius-azgaar";
+export function renderModuleFrame(app,html){
+  const root=app.element?.matches?app.element:html?.matches?html:html?.[0];
+  if(root?.matches?.(moduleWindows))mountFrame(root,app);
+}
+export function unmountFrame(root){mounted.get(root)?.dispose()}
+
 export function mountFrame(root,app) {
-  if (!root.animate) return;
+  if (!root.animate || !globalThis.game?.settings?.get) return;
+  const actor=root.classList.contains("artarius-actor");
   const old=windows.get(app);
   if(old&&old!==root)mounted.get(old)?.dispose();
   if(app)windows.set(app,root);
   const existing=mounted.get(root);
   if (existing) {
-    if(existing.seams && !existing.seams.isConnected)existing.restore();
+    if(existing.seams && !existing.seams.isConnected)root.append(existing.seams);
     return;
   }
   const state={};
+  if(root.tagName==="DIALOG")root.addEventListener("close",()=>unmountFrame(root),{once:true});
   mounted.set(root,state);
   function stop(){
     state.cancel?.();
@@ -56,9 +82,11 @@ export function mountFrame(root,app) {
   function paint(first=false){
     stop();
     state.seams?.remove();
+    state.seams=null;
     const {level,motion}=gazeSettings();
-    if(!level||!root.isConnected||!root.matches(".artarius-legacy,body.vitruvium-theme-artarius .artarius-actor"))return;
-    const {rim,pieces}=mosaic(root.offsetWidth,root.offsetHeight);
+    if(!level||!root.isConnected||(actor&&!root.matches(".artarius-legacy,body.vitruvium-theme-artarius .artarius-actor")))return;
+    state.shape??=mosaic(root.offsetWidth,root.offsetHeight,actor);
+    const {rim,pieces}=state.shape;
     const svg=state.seams=document.createElementNS(ns,"svg");
     svg.setAttribute("viewBox","0 0 850 890");
     svg.setAttribute("preserveAspectRatio","none");
@@ -72,38 +100,47 @@ export function mountFrame(root,app) {
     }
     root.append(svg);
     svg.style.opacity=level===2?".92":".6";
-    if(!first||!motion||!root.offsetWidth||root.style.clipPath)return;
-    const box=root.getBoundingClientRect(),css=getComputedStyle(root);
+    const clip=root.style.clipPath;
+    if(!first||!motion||!root.offsetWidth||(clip&&clip!=="none"))return;
+    const css=getComputedStyle(root);
     const layer=document.createElement("div");
     layer.className="art-gaze-rim";
     layer.setAttribute("aria-hidden","true");
-    Object.assign(layer.style,{left:box.left+"px",top:box.top+"px",width:box.width+"px",height:box.height+"px",zIndex:css.zIndex});
     root.after(layer);
     root.style.clipPath=polygon(rim);
+    const ownClip=root.style.clipPath;
     svg.style.visibility="hidden";
     const controller=new AbortController();
     const interrupt=()=>stop();
     for(const type of ["pointerdown","wheel","resize","keydown"])window.addEventListener(type,interrupt,{signal:controller.signal,capture:true,passive:true});
-    const observer=new MutationObserver(()=>{
-      const current=root.getBoundingClientRect();
-      if(["x","y","width","height"].some(key=>Math.abs(current[key]-box[key])>1))stop();
-      else layer.style.zIndex=css.zIndex;
-    });
-    observer.observe(root,{attributes:true,attributeFilter:["style"]});
+    // Foundry and UI themes may finish positioning after render. Follow their
+    // transform during assembly only. A real user gesture still ends it.
+    let follow,previous;
+    function sync(){
+      if(!root.isConnected||!layer.isConnected)return stop();
+      const {left,top,width,height}=root.getBoundingClientRect();
+      const key=[left,top,width,height,css.zIndex].join();
+      if(previous!==key){
+        Object.assign(layer.style,{left:left+"px",top:top+"px",width:width+"px",height:height+"px",zIndex:css.zIndex});
+        previous=key;
+      }
+      follow=requestAnimationFrame(sync);
+    }
     state.cancel=()=>{
-      controller.abort();observer.disconnect();layer.remove();
-      root.style.removeProperty("clip-path");
+      controller.abort();cancelAnimationFrame(follow);layer.remove();
+      if(root.style.clipPath===ownClip)root.style.clipPath=clip;
       svg.style.visibility="";
     };
+    sync();
     // Sample the frame only. Never duplicate actor forms, controls or document IDs.
-    const header=root.querySelector(":scope > .window-header");
+    const header=root.querySelector(":scope > :is(.window-header,header,.art-round-head)");
     const headerStyle=header && getComputedStyle(header);
     const skin={borderRadius:css.borderRadius};
     if(css.borderTopStyle!=="none")skin.border=css.borderTop;
     if(css.boxShadow!=="none")skin.boxShadow=css.boxShadow;
     if(css.backgroundColor!=="rgba(0, 0, 0, 0)")skin.background=css.background;
     let pending=pieces.length;
-    pieces.forEach(({points,x,y,angle},i)=>{
+    pieces.forEach(({points,seam,x,y,angle},i)=>{
       const part=document.createElement("div");
       layer.append(part);
       const [cx,cy]=points[Math.floor(points.length/2)];
@@ -113,6 +150,15 @@ export function mountFrame(root,app) {
         Object.assign(band.style,{background:headerStyle.background,height:header.offsetHeight+"px",borderBottom:headerStyle.borderBottom});
         part.append(band);
       }
+      // Keep the metal edge visible while its matching socket is open.
+      const joint=svg.cloneNode(false);
+      joint.style.visibility="visible";
+      const line=document.createElementNS(ns,"path");
+      line.setAttribute("d","M"+seam.join("L"));
+      line.setAttribute("vector-effect","non-scaling-stroke");
+      line.setAttribute("stroke-width","2");
+      joint.append(line);
+      part.append(joint);
       const strength=level===2?1:.64;
       const pose=(k,s=0)=>`translate(${(x*k-y*s)*strength/8.5}%,${(y*k+x*s)*strength/8.9}%) rotate(${angle*k*strength}deg)`;
       const wait=[213,252,205,266,233][i%5],total=wait+[342,315,375,338,365][i%5],turn=i%2?1:-1;
@@ -136,7 +182,8 @@ export function mountFrame(root,app) {
   function ready(){
     const box=root.getBoundingClientRect();
     const key=[box.x,box.y,box.width,box.height].map(Math.round).join();
-    const visible=root.isConnected&&box.width>0&&box.height>0&&getComputedStyle(root).visibility!=="hidden";
+    const style=getComputedStyle(root);
+    const visible=root.isConnected&&box.width>0&&box.height>0&&style.visibility!=="hidden"&&Number(style.opacity)>.01;
     stable=visible&&previous===key?stable+1:0;
     previous=key;
     if(stable<3&&performance.now()<until){state.frame=requestAnimationFrame(ready);return}
@@ -152,7 +199,7 @@ export function mountFrame(root,app) {
     if(enabled!==state.theme){state.theme=enabled;state.restore()}
   });
   state.theme=document.body.classList.contains("vitruvium-theme-artarius");
-  theme.observe(document.body,{attributes:true,attributeFilter:["class"]});
+  if(actor)theme.observe(document.body,{attributes:true,attributeFilter:["class"]});
   state.dispose=()=>{cancelAnimationFrame(state.frame);theme.disconnect();stop();state.off();state.seams?.remove();mounted.delete(root)};
   state.frame=requestAnimationFrame(ready);
 }

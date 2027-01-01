@@ -25,7 +25,6 @@
 .al-overlay .al-gem i,.al-overlay .al-gem b{position:absolute;transform:rotate(-45deg);border-radius:24px;min-width:12px;height:12px;background:#d11e44;top:-15px;left:6px;border:1px solid #ffe7c0}
 .al-overlay .al-gem b{background:#321623;color:#ffecbe;left:22px;top:-5px;height:17px;min-width:18px;font:700 11px/15px "Segoe UI"}
 .art-qi-bar button.al-hud{display:flex;max-width:390px;padding:6px 12px;font-size:13px}
-.art-life.al-time{width:min(1120px,96vw)}
 .al-map{position:relative;aspect-ratio:1500/840;overflow:hidden}
 .al-map canvas,.art-life .al-map input{position:absolute;inset:0;width:100%;height:100%}
 .al-map i{position:absolute;height:100%;width:3px;background:#ffdd97;top:0}
@@ -140,3 +139,63 @@ dialog.art-plan-dialog input{display:block;width:100%;margin-top:5px;border:1px 
 .art-life.art-movable>header,.art-round-head,.ax-tools .art-move-grip{touch-action:none;user-select:none;cursor:grab}
 .ax-map .ax-tools .art-move-grip{display:grid;place-items:center;pointer-events:auto;background:#301c22f5;color:#ffdd9e;border:1px solid #aa764f;border-radius:4px;width:20px;height:32px}
 .ax-map .ax-tools .art-move-grip:hover{background:#88283a}
+
+.art-scalable{box-sizing:border-box;min-width:min(420px,90vw);min-height:145px}
+.art-scalable::after{content:"";position:absolute;bottom:2px;right:2px;width:18px;height:18px;background:repeating-linear-gradient(135deg,transparent 0 3px,#cca467 4px 5px);clip-path:polygon(100% 0,100% 100%,0 100%);cursor:nwse-resize}
+.art-life.al-time,.art-life.ar-book{width:min(1390px,96vw);height:min(820px,92vh);min-width:min(720px,94vw);min-height:min(420px,85vh);overflow:hidden}
+.art-life:is(.al-time,.ar-book)[open]{display:flex;flex-direction:column}
+.art-life.al-time .al-body,.art-chronicle,.ar-leaves{flex:1;min-height:0}
+.art-chronicle{display:grid;grid-template-columns:clamp(195px,20%,260px) minmax(0,1fr);gap:16px}
+.art-chronicle :is(aside,main){overflow:auto;min-height:0}
+.art-chronicle aside{display:flex;flex-direction:column;gap:8px;padding-right:10px;border-right:1px solid #946443}
+.art-chronicle aside section{overflow:auto}
+.art-life.al-time aside button{display:block;width:100%;height:auto;white-space:normal;text-align:left;padding:7px;margin-bottom:4px}
+.art-chronicle small{display:block;color:#dbbf9d}
+.art-life.ar-book{margin-right:3vw;width:min(925px,94vw);height:min(670px,87vh);color:#fff1cb;background:#29171c;padding:0}
+.art-life.ar-book>header{cursor:grab;height:52px;flex:none;background:linear-gradient(90deg,#260f16c9,transparent 60%),url(../assets/ruby/sun.svg) center/cover}
+.ar-book header strong{max-width:45%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ar-book nav,.ar-book footer,.ar-leaves{display:flex}
+.ar-book nav{overflow:auto;flex:none}
+.ar-book nav button,.ar-book footer>div,.ar-leaves article{flex:1;min-width:0}
+.ar-book .ar-leaves{overflow:auto;background:linear-gradient(90deg,#f6dfb6,#fff3d6 43%,#d1af7b 49.9%,#ffe8b9 50%,#fff5d8 56%,#efdbb3);color:#422820;color-scheme:light}
+.ar-leaves article{padding:21px;overflow-wrap:anywhere;font:16px/1.4 Georgia,serif}
+.ar-leaves article :is(h2,h3,small){color:#79372c;border:none;margin:0;text-shadow:none}
+.ar-leaves article h2{font:bold 26px Georgia;margin:5px 0 12px;color:#68162a}
+.ar-leaves article small,.ar-leaves article h3{font:600 11px Georgia;letter-spacing:1px;text-transform:uppercase;display:block;margin:4px 0}
+.ar-leaves section+section{clear:both}
+.ar-leaves section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.ar-leaves .ar-delta{color:#762238}
+.ar-leaves img{max-width:42px;max-height:42px}
+.ar-leaves input[type=checkbox]{width:15px;height:15px;vertical-align:middle;accent-color:#93243c;margin:0 6px 0 0}
+.art-life.ar-book button.ar-place{float:right;width:108px;height:80px;background:transparent;border:none;box-shadow:none;padding:0;display:grid;place-items:center}
+.ar-book .art-book-mark{width:64px;height:64px;display:inline-grid;position:relative}
+.ar-book footer{padding:12px 20px;gap:14px;border-top:1px solid #c89759}
+.ar-book footer>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ar-book footer label{display:flex;align-items:center;gap:6px}
+.ar-book footer small{width:100%}
+.art-life.ar-book footer button{width:auto;height:auto;flex:auto;font:14px Georgia;padding:7px}
+.art-life.ar-book [data-do=accept],.art-life.ar-book [aria-pressed=true],.art-life.al-time [aria-pressed=true]{background:#812236;border-color:#ffc679}
+.art-life.ar-book button:hover{outline:1px solid #d5a261}
+.art-life.ar-book .ar-leaves article section{background:none;border:0;border-top:1px solid #a4774047;border-radius:0;padding:10px 0}
+.art-life.ar-book .ar-leaves article h2{line-height:1.2}
+.art-life.ar-book footer label{white-space:nowrap;flex:none}
+.art-life.ar-book footer>div:first-child{flex-direction:column;align-items:start}
+.art-life.ar-book .ar-leaves article .ar-field{line-height:1.55}
+.art-life.ar-book .ar-leaves .ar-prose{font-style:italic;grid-column:1/-1}
+.art-life.ar-book footer input[type=range]{width:135px}
+.art-life.ar-book .ar-leaves article small{color:#805035;letter-spacing:.65px}
+.art-life.ar-book .ar-leaves article .ar-delta{font-weight:500}
+.art-life.ar-book .ar-leaves article .ar-swatch{display:inline-block;width:25px;height:22px;border:1px solid #744e35;border-radius:50%}
+
+.art-life.ar-book .ar-leaves [data-locate]{cursor:pointer}
+.art-life.ar-book .ar-leaves [data-locate]:hover{text-decoration:underline}
+.art-life.ar-book .ar-field img{background:#523436;padding:3px;border-radius:4px}
+.art-life.ar-book .ar-leaves .ar-prose small{font-style:normal}
+.art-life.al-time .art-chronicle main{container-type:size}
+.art-life.al-time .art-chronicle main .al-map{margin:12px auto;width:min(100%,calc((100cqh - 122px)*1.78));min-width:55%}
+.art-life.al-time .art-chronicle aside section{padding:0;background:none;border:0}
+.art-life.al-time .art-chronicle aside button[data-event]{line-height:1.28}
+.art-life.al-time .art-chronicle aside button[data-event] small{font-weight:400;margin-top:3px}
+.art-life.al-time .art-chronicle aside label{display:flex;align-items:center;gap:6px}
+.art-life.al-time .art-chronicle [data-read]{font-size:13px}
+body:has(.ar-book[open]) :is(.application,.art-right):has(.art-claim[data-claim-row]){visibility:hidden;pointer-events:none}

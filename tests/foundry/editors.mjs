@@ -280,7 +280,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     document.querySelector(".art-life").close();await settle();p1.character=null;game.actors.delete("deva");b.emit();
     s.setTool("select",{toggle:false});await settle();
     document.querySelector('[data-life=feed]').click();await settle();
-    document.querySelector('[data-life=time]').click();await settle();
+    assert(document.querySelector(".al-time aside"),"нет событий рядом с картой");
     const oldConfirm=window.confirm;window.confirm=()=>true;
     try{document.querySelector('[data-life=end]').click();await settle();await settle()}finally{window.confirm=oldConfirm}
     assert(b.atlas.getFlag("artarius","round")===2,"не закрыт раунд");
@@ -568,7 +568,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       Hooks.callAll("canvasPan",canvas,{scale});await settle();
     }
     const search=async()=>{
-      document.querySelector(".ax-tools [data-life=search]").click();await settle();
+      document.body.dispatchEvent(new KeyboardEvent("keydown",{code:"Space",shiftKey:true,bubbles:true}));await settle();
       const input=modal().querySelector("input");
       assert(!modal().textContent.includes("Тайное святилище")||game.user.isGM,"секрет в поиске");
       input.value="Переправа демиурга";input.dispatchEvent(new Event("input",{bubbles:true}));
@@ -594,7 +594,7 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
       await info([4,3]);
       assert(win("right").querySelector(`[data-id="${id}"] .ax-read-state.ax-changed`),"изменения не показаны в Инфо");
       document.querySelector(".ax-tools [data-life=feed]").click();await settle();
-      await choose("allread");
+      modal().querySelector("[data-read]").click();await settle();
       modal()?.close();await settle();
       assert(!signals.entries.some(e=>["new","changed"].includes(e.kind)),"1.6.3: «Отметить всё как просмотренное» оставило значки");
     });
@@ -633,14 +633,20 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     const saved=entry();
     s.openQueue();await settle();
     const article=()=>document.querySelector('[data-claim-row="'+saved.claim.id+'"]');
-    assert(article().querySelector(".ar-swatch")&&article().querySelector(".ar-size")&&article().querySelector(".ar-line img"),"нет наглядного сравнения");
-    const act=(field,cmd)=>article().querySelector('[data-group="'+keys(field)[0]+'"][data-do="'+cmd+'"]').click();
-    act("name","accept");await settle();
+    const open=async()=>{article().querySelector("[data-do=book]").click();await settle();return document.querySelector(".ar-book[open]")};
+    const pages=await open();
+    assert(pages.querySelector(".ar-swatch")&&pages.querySelector(".ar-size")&&pages.querySelector(".ar-field img"),"нет наглядного сравнения");
+    const act=async(field,cmd)=>{
+      const book=document.querySelector(".ar-book[open]")??await open();
+      book.querySelector('[data-part="'+keys(field)[0]+'"]').click();
+      book.querySelector('[data-do="'+cmd+'"]').click();
+    };
+    await act("name","accept");await settle();
     assert(b.atlasStates().get(id).name==="Пристань"&&b.atlasStates().get(id).system.style.color==="#aabbcc","принято лишнее");
     let stale=false;
     try{await reviewFields(saved,{keys:keys("text"),action:"accept"})}catch{stale=true}
     assert(stale,"повторное решение");
-    act("style.color","edit");await settle();
+    await act("style.color","edit");await settle();
     const edit=document.querySelector(".ar-decision[open]");
     const color=edit.querySelector("input[type=color]");
     color.value="#882255";color.dispatchEvent(new Event("input"));
@@ -727,7 +733,10 @@ export async function editors({ api, F, check, assert, scene, gm, p1, win, tick,
     await setClaims([...getClaims(p1),c],p1);
     s.setTool("select",{toggle:false});s.openQueue();await settle();
     const edit=async()=>{
-      const btn=document.querySelector('[data-claim-row="'+c.id+'"] [data-do=edit]');
+      document.querySelector('[data-claim-row="'+c.id+'"] [data-do=book]').click();await settle();
+      const book=document.querySelector(".ar-book[open]");
+      book.querySelector("[data-part]").click();
+      const btn=book.querySelector("[data-do=edit]");
       assert(btn,"нет кнопки редактирования геометрии");
       btn.click();await settle();
       const dlg=document.querySelector(".ar-decision[open]");

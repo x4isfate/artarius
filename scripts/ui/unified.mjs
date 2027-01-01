@@ -1129,6 +1129,7 @@ export const UnifiedUI = {
       body = `<div class="art-citem-body">${text ? `<p class="art-citem-text">${esc(text)}</p>` : ""}
         ${!expanded && chips ? `<div class="art-chiprow">${chips}</div>` : ""}
         <div class="art-quick-name art-object-actions"><button type="button" class="art-btn art-accent" data-action="objectPage" data-id="${esc(st.id)}" data-cell="${esc(s.inspected?.join(","))}">${icon("book-open")} ${esc(this.t(`ART.Obj.page.${st.system.kind}`))}</button>
+        ${s.canPaintZone(st) ? `<button type="button" class="art-btn" data-action="pickZone" data-id="${esc(st.id)}">${icon("paintbrush")} ${esc(this.t("ART.Zone.editBounds"))}</button>` : ""}
         <button type="button" class="art-btn" data-action="entryEdit" data-id="${esc(st.id)}" aria-pressed="${this.entriesId === st.id}">${icon("pen")} ${esc(this.t("ART.Obj.levels"))}</button></div>
         ${this.entriesId === st.id ? this.renderEntries(st) : ""}</div>`;
     }

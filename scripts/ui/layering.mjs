@@ -1,3 +1,4 @@
+import { mountFrame } from "./gaze-frame.mjs";
 /**
  * Свои окна поверх окон Foundry, но под его уведомлениями и подсказками.
  * Foundry раздаёт окнам z-index по счётчику ApplicationV2._maxZ: берём следующий номер там же.
@@ -45,5 +46,5 @@ export function showBlocking(dialog) {
   }, { once: true });
   raise(dialog);
   shade.style.zIndex = dialog.style.zIndex;
-  dialog.show();
+  dialog.show();mountFrame(dialog);
 }

@@ -676,6 +676,11 @@ export default class Studio {
     this.changed("overlay");
   }
 
+  canPaintZone(zone) {
+    return zone?.system?.kind === "area" && !this.reviewMap &&
+      (this.backend.isGM || zone.system.author === this.backend.userId || this.backend.permissions().draw !== false);
+  }
+
   setZoneTarget(target) {
     this.listEditor = null;
     this.zone.target = target || "new";

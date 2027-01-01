@@ -1310,27 +1310,49 @@ export default class HexRenderer {
     g.clear();
     const gh = this.ghosts;
     gh.clear();
-    for ( const { state, mode, tint = GHOST[mode] ?? 0xffffff, width } of studio.reviewMap?.ghosts ?? studio.ghosts() ) {
+    // Only the two pages of a marker review need sprites. Reuse them as the slider moves.
+    const preview=studio.reviewMap?null:studio.bookGhosts;
+    if(gh.children?.length)for(const child of [...gh.children]){
+      if(child.bookState&&!preview?.some(p=>p.state===child.bookState)){
+        gh.removeChild(child);child.destroy({children:true});
+      }
+    }
+    for ( const { state, mode, tint = GHOST[mode] ?? 0xffffff, width, opacity=1, origin } of studio.reviewMap?.ghosts ?? studio.bookGhosts ?? studio.ghosts() ) {
       const kind = state.system?.kind;
       if ( kind === "area" ) {
         const cells = zoneCells(state);
-        gh.beginFill(tint, 0.12);
+        gh.beginFill(tint, 0.12*opacity);
         for ( const c of cells ) gh.drawPolygon(flatV(grid.vertices(c)));
         gh.endFill();
-        gh.lineStyle({ width: width ?? 4, color: tint, alpha: 0.95 });
+        gh.lineStyle({ width: width ?? 4, color: tint, alpha: 0.95*opacity });
         for ( const [a, b] of boundaryEdges(cells, grid.vertices) ) { gh.moveTo(a[0], a[1]); gh.lineTo(b[0], b[1]); }
         gh.lineStyle(0);
       } else if ( kind === "line" ) {
         const pts = state.system.geometry?.points ?? [];
         if ( pts.length >= 2 ) {
-          gh.lineStyle({ width: width ?? 10, color: tint, alpha: 0.5, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
+          gh.lineStyle({ width: width ?? 10, color: tint, alpha: 0.5*opacity, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
           gh.moveTo(pts[0][0], pts[0][1]);
           for ( const p of pts.slice(1) ) gh.lineTo(p[0], p[1]);
           gh.lineStyle(0);
         }
       } else if ( kind === "object" ) {
         const { x = 0, y = 0 } = state.system.geometry ?? {};
-        gh.lineStyle({ width: 4, color: tint, alpha: 0.95 }).drawCircle(x, y, grid.radius * 0.5);
+        if(preview){
+          let sprite=gh.children.find(child=>child.bookState===state);
+          if(!sprite){
+            const style=resolveStyleOf(state,studio.layerTypes);
+            sprite=this._drawMark(state,style,{x,y,d:grid.radius*2*Math.min(style.size??.6,.8)},false,gh);
+            sprite.bookState=state;
+          }
+          sprite.alpha=opacity*.8;
+        }
+        if(origin&&Number.isFinite(origin.x)&&Number.isFinite(origin.y)&&(origin.x!==x||origin.y!==y)){
+          const a=Math.atan2(y-origin.y,x-origin.x),l=grid.radius*.38;
+          gh.lineStyle({width:4,color:tint,alpha:opacity});
+          gh.moveTo(origin.x,origin.y);gh.lineTo(x,y);
+          for(const angle of [a-.5,a+.5]){gh.moveTo(x,y);gh.lineTo(x-l*Math.cos(angle),y-l*Math.sin(angle))}
+        }
+        gh.lineStyle({ width: 4, color: tint, alpha: 0.95*opacity }).drawCircle(x, y, grid.radius * 0.5);
         gh.lineStyle(0);
       }
     }

@@ -2,7 +2,7 @@ import { MODULE_ID, FEATURE_TYPE, ASPECT_TYPE, CLAIM_STATUS, WORLD_DEFAULTS } fr
 import { publicFeature, recordEvents } from "./data/chronicle.mjs";
 import { prepareMail } from "./review/mailbox.mjs";
 import { mountLife, addTrace } from "./ui/life.mjs";
-import { closeFrame } from "./ui/gaze-frame.mjs";
+import { closeFrame, renderModuleFrame } from "./ui/gaze-frame.mjs";
 import { registerGaze } from "./gaze-settings.mjs";
 import { decorateCharacterSheet } from "./ui/actor-sheet.mjs";
 import FeatureModel from "./data/feature-model.mjs";
@@ -176,6 +176,7 @@ Hooks.on("closeVitruviumActorSheet", closeFrame);
 Hooks.on("closeStatsWindow", closeFrame);
 Hooks.on("renderActorSheet", decorateCharacterSheet);
 Hooks.on("renderApplicationV2", decorateCharacterSheet);
+Hooks.on("renderApplicationV2", renderModuleFrame);
 Hooks.on("renderActorSheetV2", decorateCharacterSheet);
 Hooks.on("renderVitruviumActorSheet", decorateCharacterSheet);
 Hooks.on("renderStatsWindow", decorateCharacterSheet);

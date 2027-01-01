@@ -1,6 +1,6 @@
 import { movable } from "./panel-position.mjs";
 import { esc } from "./dom.mjs";
-import { L, dateOnly } from "../i18n.mjs";
+import { L, dateOnly, dateTime } from "../i18n.mjs";
 import { showBlocking } from "./layering.mjs";
 import { activityCell, cellKey, isCell } from "../data/world.mjs";
 import { rounds, events, publicFeature, endRound, chapters, snapshot } from "../data/chronicle.mjs";
@@ -140,23 +140,24 @@ export function mountLife(app){return exploration(app,popup,time)}
 
 function time(app,round=null){
   const a=app.backend.atlas,s=app.studio,old=chapters(a),scene=canvas.scene;
-  const d=popup(app,L("ART.Life.world"),`<div class="al-row"><select name="left"></select><span>↔</span><select name="right"></select>${btn("play","▶ "+L("ART.Life.play"))}</div>
+  app.timeDialog?.close();
+  const d=popup(app,L("ART.Life.world"),`<div class="art-chronicle"><aside><b></b><input type="search" placeholder="Поиск по событиям"><label><input type="checkbox" name="star"> Избранное</label><label><input type="checkbox" name="fresh" checked> Скрыть просмотренное</label><button type="button" data-read>${esc(L("ART.Life.allSeen"))}</button><section></section></aside><main><div class="al-row"><select name="left"></select><span>↔</span><select name="right"></select>${btn("play","▶ "+L("ART.Life.play"))}</div>
     <div class="al-map"><canvas width="1500" height="840"></canvas><canvas width="1500" height="840"></canvas><i></i>
     <input type="range" min="0" max="100" value="45" aria-label="${esc(L("ART.Life.compareEdge"))}"></div>
-    <div class="al-row"><small>${esc(L("ART.Life.compareHint"))}</small>${!round&&!app.backend.plans?.active&&game.user.isGM?`<input class="al-title" placeholder="${esc(L("ART.Life.roundName"))}" maxlength="80">`+btn("end",L("ART.Life.endRound"),"al-main"):""}</div>`,async(cmd,el)=>{
+    <div class="al-row"><small>${esc(L("ART.Life.compareHint"))}</small>${!round&&!app.backend.plans?.active&&game.user.isGM?`<input class="al-title" placeholder="${esc(L("ART.Life.roundName"))}" maxlength="80">`+btn("end",L("ART.Life.endRound"),"al-main"):""}</div></main></div>`,async(cmd,el)=>{
       if(cmd==="play"){
         if(timer)return stop();
-        right.selectedIndex=0;update();el.querySelector('[data-life="play"]').textContent="Ⅱ "+L("ART.Life.pause");
-        timer=setInterval(()=>{if(!el.open||right.selectedIndex>=old.length)return stop();right.selectedIndex++;update()},1500);
+        picked=null;right.selectedIndex=0;update();el.querySelector('[data-life="play"]').textContent="Ⅱ "+L("ART.Life.pause");
+        timer=setInterval(()=>{picked=null;if(!el.open||right.selectedIndex>=old.length)return stop();right.selectedIndex++;update()},1500);
         return;
       }
-      if(cmd==="end"&&!round&&!app.backend.plans?.active&&game.user.isGM&&await app.backend.confirm(L("ART.Life.endAsk",{n:rounds(a)}))){
+      if(cmd==="end"&&right.selectedIndex===old.length&&!round&&!app.backend.plans?.active&&game.user.isGM&&await app.backend.confirm(L("ART.Life.endAsk",{n:rounds(a)}))){
         await s.flush();await flushDirect();await endRound(scene,el.querySelector(".al-title").value.trim());d.close();app.life.refresh();time(app);
       }
     },"al-time");
-  movable(d,"history");
+  app.timeDialog=d;movable(d,"history");
   let timer=0;
-  function stop(){clearInterval(timer);timer=0;d.querySelector('[data-life="play"]').textContent="▶ "+L("ART.Life.play")}
+  function stop(){clearInterval(timer);timer=0;const end=d.querySelector('[data-life="end"]');if(end)end.disabled=right.selectedIndex!==old.length;d.querySelector('[data-life="play"]').textContent="▶ "+L("ART.Life.play")}
   d.addEventListener("close",stop);
   const [left,right]=d.querySelectorAll("select"),[base,top]=d.querySelectorAll("canvas"),range=d.querySelector("input[type=range]");
   const now=snapshot(a),allowed=new Set(now.map(o=>o.id));
@@ -165,7 +166,7 @@ function time(app,round=null){
   if(round){
     const at=old.findIndex(p=>p.getFlag("artarius","chapter")===round);
     if(at<0){d.close();return app.backend.notify("warn","Снимок этого раунда недоступен.")}
-    left.selectedIndex=right.selectedIndex=at;
+    left.selectedIndex=Math.max(0,at-1);right.selectedIndex=at;
   }
   const grid=s.grid,rect=canvas.dimensions?.sceneRect??{x:0,y:0,width:scene.width||4000,height:scene.height||3000};
   function paint(c,k){
@@ -190,8 +191,76 @@ function time(app,round=null){
         const [x,y]=f.points[0];ctx.arc(x,y,5/scale,0,Math.PI*2);ctx.fillStyle="#522131";ctx.fill();ctx.strokeStyle="#ffe1a0";ctx.stroke();
       }
     }
+    if(picked)highlight(ctx,k,scale);
   }
-  function update(){paint(base,left.selectedIndex);paint(top,right.selectedIndex)}
+  const records=events(a),fav=app.life.favorites(),side=d.querySelector("aside");
+  for(const e of records)if(e.deleted&&!a.pages.get(e.id))allowed.add(e.id);
+  const user=game.user.id;
+  const off=s.subscribe(what=>{
+    if(what!=="data"||!d.open)return;
+    if(game.user.id!==user||a!==app.backend.atlas||canvas.scene!==scene)return d.close();
+    const types=getTypes(a);
+    if(now.some(f=>!current(a,f.id,types)))d.close();
+  });
+  d.addEventListener("close",off,{once:true});
+  let picked=null;
+  function listing(){
+    const n=old[right.selectedIndex]?.getFlag("artarius","chapter")??rounds(a);
+    const q=side.querySelector("input").value.trim().toLowerCase(),seen=app.life.seenEvents(),read=new Set();
+    const list=records.filter(e=>{
+      if(seen[e.id]===app.life.rowMark(e))read.add(e.id);
+      if(e.round!==n||!allowed.has(e.id)||side.querySelector("[name=star]").checked&&!fav.has(e.id)
+        ||side.querySelector("[name=fresh]").checked&&read.has(e.id))return false;
+      return [e.name,s.states.get(e.id)?.name,e.what].join(" ").toLowerCase().includes(q);
+    }).sort((a,b)=>Number(fav.has(b.id))-Number(fav.has(a.id)));
+    side.querySelector("b").textContent="Раунд "+n+" · "+list.length;
+    side.querySelector("section").innerHTML=list.map((e,i)=>{
+      const by=app.backend.actors().find(o=>e.actor&&o.id===e.actor)?.name??game.users.get(e.by)?.name??"";
+      return `<button type="button" data-event="${i}" aria-pressed="${picked===e}">${fav.has(e.id)?"★ ":""}${esc(e.name||s.states.get(e.id)?.name||"Событие")}<small>${esc(e.what)}<br>${esc([by,e.date&&dateTime(e.date)].filter(Boolean).join(" · "))}</small></button>`;
+    }).join("")||esc(L("ART.Life.noRows"));
+    side.querySelector("section").onclick=ev=>{
+      const target=ev.target.closest("[data-event]");if(!target)return;
+      stop();picked=list[target.dataset.event];
+      for(const row of side.querySelectorAll("[data-event]"))row.setAttribute("aria-pressed",row===target);
+      paint(base,left.selectedIndex);paint(top,right.selectedIndex);
+    };
+  }
+  side.oninput=()=>{picked=null;update()};
+  side.querySelector("[data-read]").onclick=()=>{app.life.markAllRead();picked=null;update()};
+  function highlight(ctx,k,scale){
+    const frames=i=>i===old.length?now:old[i]?.getFlag("artarius","frame")??[];
+    const find=i=>frames(i).find(f=>f.id===picked.id);
+    const before=find(left.selectedIndex),after=find(right.selectedIndex);
+    const f=find(k)??before??after;
+    if(!f&&!isCell(picked.cell)&&!picked.from&&!picked.to)return;
+    ctx.strokeStyle=k===left.selectedIndex&&k!==right.selectedIndex?"#9ce4ff":"#fff2a9";ctx.lineWidth=5/scale;ctx.shadowColor="#462022";ctx.shadowBlur=6;
+    ctx.beginPath();
+    if(f?.kind==="area"){
+      const other=f===before?after:before;
+      const cells=new Set(other?.points.map(cellKey)??[]);
+      const delta=f.points.filter(c=>!cells.has(cellKey(c)));
+      for(const cell of delta.length?delta:f.points){
+        grid.vertices(cell).forEach(({x,y},i)=>ctx[i?"lineTo":"moveTo"](x,y));ctx.closePath();
+      }
+    }else if(f?.kind==="line"){for(const p of f.points)ctx.lineTo(...p)}
+    else{
+      const pts=[picked.from??before?.points[0],picked.to??after?.points[0]].filter(Array.isArray).map(p=>{
+        if(picked.kind!=="area")return p;
+        const {x,y}=grid.center(p);return [x,y];
+      });
+      for(const p of pts)ctx.lineTo(...p);
+      for(const [x,y] of pts){ctx.moveTo(x+17/scale,y);ctx.arc(x,y,17/scale,0,Math.PI*2)}
+    }
+    if(isCell(picked.cell)){
+      const {x,y}=grid.center(picked.cell);ctx.moveTo(x+22/scale,y);ctx.arc(x,y,22/scale,0,Math.PI*2);
+    }
+    ctx.stroke();ctx.shadowBlur=0;
+  }
+  function update(){
+    listing();paint(base,left.selectedIndex);paint(top,right.selectedIndex);
+    const end=d.querySelector('[data-life="end"]');
+    if(end)end.disabled=right.selectedIndex!==old.length||!!timer;
+  }
   range.oninput=()=>{top.style.clipPath="inset(0 0 0 "+range.value+"%)";d.querySelector(".al-map i").style.left=range.value+"%"};
-  left.onchange=right.onchange=update;update();range.oninput();
+  left.onchange=right.onchange=()=>{stop();picked=null;update()};update();range.oninput();
 }

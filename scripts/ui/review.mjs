@@ -1,3 +1,7 @@
+import { raise } from "./layering.mjs";
+import { demiurgesOf } from "../data/access.mjs";
+import { movable } from "./panel-position.mjs";
+import { mountFrame } from "./gaze-frame.mjs";
 import { esc, icon } from "./dom.mjs";
 import { reviewRows,styles } from "../review/parts.mjs";
 import { reviewFields } from "../review/claims.mjs";
@@ -106,16 +110,9 @@ export function reviewView(app,c,base,blocked) {
   let rows;
   try { rows=reviewRows(c.ops,base,s.layerTypes,s.layers); }
   catch { return "<p>Не удалось сравнить объект. Проверьте его версию.</p>"; }
-  const groups=Map.groupBy(rows,r=>r.group);
   const decided=(c.history??[]).filter(h=>["accept","reject"].includes(h.action)).reduce((n,h)=>n+h.rows.length,0);
-  const controls=(key,edit)=>blocked?"":`<div class="art-row-btns">${button("accept","Принять",key)}${button("reject","Отклонить",key)}${edit?button("edit","Редактировать",key):""}</div>`;
-  return `<section class="ar-review"><b>${decided} из ${rows.length+decided} · ${c.offer?"Ждём ответа":c.status==="check"?"Ждём броска":"На рассмотрении"}</b>${[...groups].map(([key,part])=>{
-    const tag=`data-group="${esc(key)}"`;
-    return `<details class="ar-group" ${groups.size<4?"open":""}><summary>${blocked?"":`<input type="checkbox" aria-label="Выбрать изменение" data-part="${esc(key)}">`}
-      ${esc(base.get(part[0].id)?.name??part[0].after?.name)} · ${esc(part[0].reason??title(part[0].field))}</summary>
-      ${part.length>1?"<small>Решение общее для всех связанных изменений</small>":""}
-      ${part.map(r=>rowView(app,r)).join("")}${controls(tag,part.some(r=>r.field!=="delete"))}</details>`;
-  }).join("")}${groups.size>1&&!blocked?`<b>Выбранные изменения</b>${controls("",true)}`:""}</section>`;
+  return `<section class="ar-review">${button("book","Страницы мира",blocked?"data-readonly":"")} · ${decided} из ${decided+rows.length} ${c.offer?"· Ждём ответа":c.status==="check"?"· Ждём броска":""}</section>`;
+
 }
 
 
@@ -300,7 +297,7 @@ function mapEditor(app,box,rows,changes,refresh){
   go();
 }
 
-export async function reviewAction(app,btn){
+export async function reviewAction(app,btn,selection){
   const s=app.studio, article=btn.closest("[data-claim-row]"), id=article.dataset.claimRow, cmd=btn.dataset.do;
   if(!app.backend.isGM){
     if(!["agree","return"].includes(cmd))return;
@@ -311,12 +308,15 @@ export async function reviewAction(app,btn){
   const [entry]=s.reviewEntries([id]);
   const c=entry.claim;
   if(c.sceneId!==app.backend.sceneId)throw Error("Откройте сцену этой заявки.");
-  const groups=btn.dataset.group?[btn.dataset.group]:[...article.querySelectorAll("[data-part]:checked")].map(el=>el.dataset.part);
-  const rows=reviewRows(c.ops,app.backend.atlasStates(),s.layerTypes,s.layers).filter(r=>groups.includes(r.group));
+  if(cmd==="book")return openBook(app,c,btn.hasAttribute("data-readonly"));
+  if(article.dataset.version!==undefined&&article.dataset.version!==String(c.revision??0))throw Error("Заявка изменилась. Откройте её заново.");
+  const groups=new Set(selection);
+  const rows=reviewRows(c.ops,app.backend.atlasStates(),s.layerTypes,s.layers).filter(r=>groups.has(r.group));
   if(!rows.length)throw Error("Выберите изменения.");
   const edits=Object.create(null);
   const send=async(action,comment="")=>{
     await reviewFields(entry,{action,keys:rows.map(r=>r.key),edits,comment});
+    app.reviewBook?.close();
     s.reviewVersions.delete(id);s.checkedIds.delete(id);s.previewIds.delete(id);
     s.changed("ui");s.changed("overlay");
   };
@@ -326,6 +326,7 @@ export async function reviewAction(app,btn){
     return;
   }
   if(app.reviewDialog?.open)throw Error("Завершите предыдущую правку.");
+  app.reviewBook?.close();
   const dlg=el("dialog",{className:"artarius ar-decision"});
   app.reviewDialog=dlg;
   dlg.innerHTML=`<header>Решение мастера<button type="button" aria-label="Отмена">×</button></header><form>
@@ -354,7 +355,7 @@ export async function reviewAction(app,btn){
     try{await send(btn.dataset.choice,find("form>label textarea").value.trim());dlg.close()}
     catch(err){find("[role=alert]").textContent=err.message;btn.disabled=false}
   };
-  refresh();document.body.append(dlg);dlg.show();
+  refresh();document.body.append(dlg);dlg.show();mountFrame(dlg);
   mapEditor(app,find(".ar-map"),rows,edits,refresh);
 }
 
@@ -371,4 +372,116 @@ export function instanceFields(app,host,st){
     });
   }
   return style;
+}
+
+function silhouette(app,st,pair){
+  const {kind,geometry:g}=st.system;
+  if(kind==="object")return app.uFeatureIcon(st," art-book-mark");
+  const paths=o=>kind==="area"?o.system.geometry.cells.map(c=>app.studio.grid.vertices(c).map(p=>[p.x,p.y])):[o.system.geometry.points];
+  const points=pair.flatMap(paths).flat();
+  if(!points.length)return "";
+  let x=Infinity,y=Infinity,x2=-Infinity,y2=-Infinity;
+  for(const [a,b] of points){x=Math.min(x,a);y=Math.min(y,b);x2=Math.max(x2,a);y2=Math.max(y2,b)}
+  const ink=color(resolveStyleOf(st,app.studio.layerTypes).color),area=kind==="area";
+  return `<svg width="105" height="75" viewBox="${x-6} ${y-6} ${x2-x+12} ${y2-y+12}" fill="${area?ink:"none"}" stroke="${area?"#fff1c8":ink}" stroke-width="${area?1:4}" stroke-linecap="round">${paths(st).map(p=>`<path vector-effect="non-scaling-stroke" d="M${p.map(([a,b])=>Number(a)+" "+Number(b)).join(" L")}${area?"Z":""}"/>`).join("")}</svg>`;
+}
+
+function openBook(app,c,blocked){
+  app.reviewBook?.close();
+  const s=app.studio,b=app.backend,base=b.atlasStates(),rows=reviewRows(c.ops,base,s.layerTypes,s.layers);
+  const groups=Map.groupBy(rows,r=>r.group),selected=new Set(),d=el("dialog",{className:"artarius art-life ar-book"});
+  const user=game.user.id,atlas=b.atlas;
+  const pref="artarius.onlyChanges."+game.user.id;
+  let only=true,index=0;
+  try{only=localStorage.getItem(pref)!=="false"}catch{}
+  const ops=c.ops.filter(o=>rows.some(r=>r.id===o.id));
+  if(!ops.length)return;
+  app.reviewBook=d;
+  d.dataset.claimRow=c.id;d.dataset.version=String(c.revision??0);
+  const label=o=>esc(o.state?.name||base.get(o.id)?.name||"Без названия");
+  const linked=[...groups.values()].some(list=>new Set(list.map(r=>r.id)).size>1);
+  const nav=ops.length===1?"":linked?`<nav>${ops.map((o,i)=>`<button data-index="${i}">${label(o)}</button>`).join("")}</nav>`:
+    `<select aria-label="Объект">${ops.map(o=>`<option>${label(o)}</option>`).join("")}</select>`;
+  d.innerHTML=`<header><strong>Страницы мира</strong><button aria-label="Закрыть">×</button></header>${nav}
+    <div class="ar-leaves"></div>
+    <footer><div><label><input type="checkbox" name="changes" ${only?"checked":""}> Только изменения</label>
+    <label>Мир <input type="range" min="0" max="100" value="60" aria-label="Сравнить на карте"> Заявка</label></div>
+    <div><small></small>${blocked?"Только просмотр":button("accept","Принять")+button("reject","Отклонить")+button("edit","Изменить или согласовать")}</div></footer>`;
+  const find=q=>d.querySelector(q);
+  function pair(){
+    const op=ops[index];return [base.get(op.id),op.action==="delete"?null:op.state];
+  }
+  function preview(){
+    const t=find("[type=range]").value/100,[old,next]=pair();
+    s.bookGhosts=[{state:old,tint:0x70cfff,opacity:1-t},{state:next,tint:0xffc258,opacity:t,origin:old?.system.geometry}].filter(p=>p.state&&p.opacity);
+    s.changed("overlay");
+  }
+  function sync(){
+    const parts=rows.filter(r=>selected.has(r.group));
+    const reason=parts.find(r=>r.reason)?.reason;
+    find("footer small").textContent="Выбрано правок · "+parts.length+(parts.length>selected.size?" · "+(reason||"Связанные правки решаются вместе"):"");
+    for(const input of d.querySelectorAll("[data-part]"))input.checked=selected.has(input.dataset.part);
+    for(const btn of d.querySelectorAll("[data-do]"))btn.disabled=!parts.length||btn.dataset.do==="edit"&&parts.every(r=>r.field==="delete");
+  }
+  function render(){
+    const op=ops[index],changes=rows.filter(r=>r.id===op.id),atomic=changes.find(r=>["create","delete"].includes(r.field));
+    for(const tab of d.querySelectorAll("[data-index]"))tab.setAttribute("aria-pressed",Number(tab.dataset.index)===index);
+    find("header strong").textContent="Страницы мира · "+(op.state??base.get(op.id)).name;
+    find(".ar-leaves").scrollTop=0;
+    find(".ar-leaves").innerHTML=pair().map((st,i)=>{
+      const check=r=>i&&r&&!blocked?`<input type="checkbox" aria-label="${esc(r.reason||title(r.field))}" data-part="${esc(r.group)}">`:"";
+      const head=`<small>${i?"Заявка игрока":"Текущий мир"} ${atomic?esc(title(atomic.field)):""} ${check(atomic)}</small>`;
+      if(!st)return `<article>${head}<h2>${i?"Удаление объекта":"Новый объект"}</h2></article>`;
+      const sys=st.system,style=resolveStyleOf(st,s.layerTypes);
+      const fields={text:st.text,typeId:sys.typeId,demiurge:demiurgesOf(st),statuses:sys.statuses,aspects:sys.aspects,links:sys.links,visibility:sys.visibility,geometry:sys.geometry,layerId:sys.layerId,sort:sys.sort,blend:sys.blend};
+      for(const k of Object.keys(styles))if(style[k]!=null)fields["style."+k]=style[k];
+      const section=[[],[],[]],name=changes.find(r=>r.field==="name");
+      for(const field of new Set([...Object.keys(fields),...changes.map(r=>r.field)])){
+        if(["create","delete","name"].includes(field))continue;
+        const diff=changes.filter(r=>r.field===field),v=fields[field];
+        if(!diff.length&&((only&&!atomic)||v==null||v===""||Array.isArray(v)&&!v.length))continue;
+        if(!only&&diff.some(r=>r.item)&&Array.isArray(v)){
+          const unchanged=v.filter(x=>!diff.some(r=>r.item===(x.id||x.target||x.itemId||x.key)));
+          if(unchanged.length)section[0].push('<div class="ar-field"><small>'+esc(title(field))+'</small>'+value(app,{field,kind:sys.kind},unchanged,true)+'</div>');
+        }
+        const n=field.startsWith("style.")||["sort","blend"].includes(field)?2:["geometry","layerId"].includes(field)?1:0;
+        for(const r of diff.length?diff:[null]){
+          const out=value(app,r??{field,kind:sys.kind},r?(i?r.after:r.before):v,!i);
+          section[n].push(`<div class="ar-field ${r?"ar-delta":""}${field==="text"?" ar-prose":""}" ${field==="geometry"?"data-locate":""}><small>${esc(title(field))}</small>${check(r)}${out}</div>`);
+        }
+      }
+      return `<article>${head}<button class="ar-place" data-place="${i}" title="Показать на карте">${silhouette(app,st,pair().filter(Boolean))}</button>
+        <h2>${check(name)}${esc(st.name||"Без названия")}</h2>${section.map((a,j)=>a.length?`<section>${j?"<h3>"+(j===1?"Местность":"Внешний вид")+"</h3>":""}<div>${a.join("")}</div></section>`:"").join("")}</article>`;
+    }).join("");
+    sync();preview();
+  }
+  d.onchange=e=>{
+    const t=e.target;
+    if(t.name==="changes"){only=t.checked;try{localStorage.setItem(pref,String(only))}catch{}render()}
+    if(t.matches("select")){index=t.selectedIndex;render()}
+    if(t.dataset.part){selected[t.checked?"add":"delete"](t.dataset.part);sync()}
+  };
+  find("[type=range]").oninput=preview;
+  find(".ar-leaves").addEventListener("click",ev=>{
+    const loc=ev.target.closest("[data-locate]");
+    if(loc&&!ev.target.closest("input,button"))loc.closest("article").querySelector("[data-place]")?.click();
+  });
+  d.onclick=async e=>{
+    const btn=e.target.closest("button");if(!btn)return;
+    if(btn.closest("header"))return d.close();
+    if(btn.dataset.index){index=Number(btn.dataset.index);render()}
+    if(btn.dataset.place){const p=s.pointOf(pair()[Number(btn.dataset.place)]);if(p)b.panTo(p)}
+    if(btn.dataset.do){
+      btn.disabled=true;
+      try{await reviewAction(app,btn,selected)}catch(err){b.notify("warn",err.message)}finally{sync()}
+    }
+  };
+  d.onkeydown=e=>{e.stopPropagation();if(e.key==="Escape")d.close()};
+  const off=s.subscribe(what=>{
+    if(what!=="data"||!d.open)return;
+    const live=b.claims().find(e=>e.claim.id===c.id)?.claim;
+    if(game.user.id!==user||!b.isGM||b.atlas!==atlas||!live||(live.revision??0)!==(c.revision??0))d.close();
+  });
+  d.onclose=()=>{off();d.remove();if(app.reviewBook===d){app.reviewBook=null;s.bookGhosts=null;s.changed("overlay")}};
+  document.body.append(d);d.show();raise(d);d.addEventListener("pointerdown",()=>raise(d));render();movable(d,"book");mountFrame(d);
 }

@@ -370,6 +370,7 @@
       "createEmpty": "Create an empty zone",
       "createdEmpty": "Zone «{name}» created with no hexes. It is in the Archive; paint with it any time.",
       "noneFound": "No such zones.",
+      "editBounds": "Edit boundaries",
       "paintWith": "Paint with this zone",
       "nothingHere": "No zone of this mode here.",
       "picked": "Brush: «{name}»",

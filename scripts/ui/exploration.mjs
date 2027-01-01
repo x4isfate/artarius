@@ -8,7 +8,7 @@ import { isResourceType, isShown } from "../data/view.mjs";
 import { events } from "../data/chronicle.mjs";
 import { latestByObject, indicator, rowMark, crestSpot } from "../data/discovery.mjs";
 import { reviseClaim } from "../review/claims.mjs";
-import { L, dateTime } from "../i18n.mjs";
+import { L } from "../i18n.mjs";
 
 const names={area:"ART.Settings.sec.area",object:"ART.Settings.sec.object",line:"ART.Settings.sec.line"};
 const symbol={new:"♦",changed:"!"};
@@ -94,7 +94,7 @@ export function exploration(app,popup,time){
   const signals=()=>globalThis.canvas?.artarius?.renderer?.signals;
   const tools=document.createElement("div");
   tools.className="ax-tools";
-  tools.innerHTML=button("search",L("ART.Life.search"))+button("feed",L("ART.Life.feed"));
+  tools.innerHTML=button("feed",L("ART.Life.feed"));
   const grip=document.createElement("span");
   grip.className="art-move-grip";grip.title="Переместить панель";grip.textContent="⠿";tools.prepend(grip);
   const dockPosition=movable(tools,"shortcuts",".art-move-grip");
@@ -312,57 +312,53 @@ export function exploration(app,popup,time){
     return ["crests","alerts"].map(k=>`<button type="button" class="art-btn" data-action="exploreToggle" data-key="${k}" aria-pressed="${option(k)}">${option(k)?"✓":"○"} ${esc(L("ART.Life."+k))}</button>`).join("");
   }
   function browse(mode) {
-    const feed=mode==="feed",a=b.atlas,fav=favorites();
-    let seen=read(a,"feed",{});
-    const rows=feed?events(a):[...s.states.values()];
-    const deleted=new Map(rows.filter(r=>r.deleted).map(r=>[r.id,r.name]));
-    const d=popup(app,L(feed?"ART.Life.feedTitle":"ART.Life.searchTitle"),`<input type="search" placeholder="${esc(L("ART.Field.name"))}" aria-label="${esc(L("ART.Field.name"))}">
-      <div class="al-row ax-filters"><label><input type="checkbox" name="star"> ${esc(L("ART.Life.favorites"))}</label>
-      ${feed?`<label><input type="checkbox" name="fresh" checked> ${esc(L("ART.Life.hideSeen"))}</label>`+button("allread",L("ART.Life.allSeen"))+button("time",L("ART.Life.rounds")):""}</div><div class="ax-results"></div>`,async(cmd,doc)=>{
-      if(cmd==="time"){doc.close();return time(app)}
-      if(cmd==="allread"){markAllRead();seen=read(a,"feed",{});render();return}
+    if(mode==="feed")return time(app,paintTime.pastRound());
+    const fav=favorites();
+    const rows=[...s.states.values()];
+    const d=popup(app,"Гекс или объект",`<div class="al-row"><input id="art-goto-field" type="search" placeholder="Название или гекс · 36:49" aria-label="Название или координаты">${button("goto","Перейти")}</div>
+      <div class="al-row ax-filters"><label><input type="checkbox" name="star"> ${esc(L("ART.Life.favorites"))}</label></div><div class="ax-results"></div>`,async(cmd,doc)=>{
+      if(cmd==="goto"){
+        const q=d.querySelector("input").value.trim();
+        if(s.parseCoords(q)||/^[\d:;,.\s]+$/.test(q)){if(s.goTo(q))d.close()}
+        else d.querySelector('.ax-results [data-life^="map:"]')?.click();
+        return;
+      }
       if(cmd==="more"){limit+=60;render();return}
       const [act,n]=cmd.split(":"),row=rows[n];
       if(!row)return;
       const st=s.states.get(row.id);doc.close();
       if(st&&act==="open")return app.objectPage(row.id,row.cell);
-      if(st&&act==="map"){
-        if(row.cell)s.goTo(row.cell.join(":"));
-        else if(row.to)b.panTo(row.kind==="area"?s.grid.center(row.to):{x:row.to[0],y:row.to[1]});
-        else s.panTo(row.id);
-      }
+      if(st&&act==="map")s.panTo(row.id);
     });
-    movable(d,feed?"feed":"search");
+    movable(d,"search");
     let limit=60;
     const render=()=>{
       const q=d.querySelector("input").value.trim().toLowerCase();
-      const only=d.querySelector("[name=star]").checked,unread=d.querySelector("[name=fresh]")?.checked;
-      const past=new Set(),sections=new Map();
+      const only=d.querySelector("[name=star]").checked;
+      const sections=new Map();
       for(const [n,r] of rows.entries()){
         const st=s.states.get(r.id);
-        if(feed&&seen[r.id]===rowMark(r))past.add(r.id);
-        if((!st&&!deleted.has(r.id))||(only&&!fav.has(r.id))||(unread&&past.has(r.id)))continue;
-        const name=st?.name??r.name??deleted.get(r.id)??"";
+        if(!st||(only&&!fav.has(r.id)))continue;
+        const name=st.name??"";
         if(!name.toLowerCase().includes(q))continue;
-        const group=feed?(fav.has(r.id)?"star":"events"):st.system.kind;
+        const group=st.system.kind;
         if(!sections.has(group))sections.set(group,[]);
         sections.get(group).push(n);
       }
       let html="",total=0;
-      for(const group of ["star","events",...Object.keys(names)]){
+      for(const group of Object.keys(names)){
         const list=sections.get(group);if(!list?.length)continue;
-        const title=group==="star"?"★ "+L("ART.Life.favorites"):L(names[group]??"ART.Life.events");
+        const title=L(names[group]);
         if(total<limit)html+=`<h3>${esc(title)} · ${list.length}</h3>`;
         for(const n of list){
           if(total++>=limit)continue;
           const row=rows[n],st=s.states.get(row.id);
-          const by=b.actors().find(o=>row.actor&&row.actor===o.id)?.name??game.users.get(row.by)?.name??"";
-          const who=feed?`<small>${esc([L("ART.Life.round",{n:row.round}),by,dateTime(row.date)].filter(Boolean).join(" · "))}</small><p>${esc(row.what)}</p>`:"";
-          html+=`<section>${who}<div class="al-row">${st?button("open:"+n,st.name||L("ART.Card.unnamed"))+button("map:"+n,L("ART.Unified.onMap")):esc(row.name??deleted.get(row.id)??"")}</div></section>`;
+          html+=`<section><div class="al-row">${button("open:"+n,st.name||L("ART.Card.unnamed"))+button("map:"+n,L("ART.Unified.onMap"))}</div></section>`;
         }
       }
       d.querySelector(".ax-results").innerHTML=(html||esc(L("ART.Life.noRows")))+(total>limit?button("more",L("ART.Life.more")):"");
     };
+    d.querySelector("input").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();d.querySelector('[data-life=goto]').click()}};
     d.oninput=render;render();d.querySelector("input").focus();
   }
   function quick(initial="object") {
@@ -430,6 +426,6 @@ export function exploration(app,popup,time){
       d.close();app.readPage?.refreshArticle();
     });
   }
-  return {activateSignal,hoverCrest,dropCrest,addStatus,refresh,markRead,readBadges,fitSidebar:sidebar.schedule,destroy,star,favorites,quick,editClaim,pins,toggle,settings,browse,
+  return {activateSignal,hoverCrest,dropCrest,addStatus,refresh,markRead,readBadges,fitSidebar:sidebar.schedule,destroy,star,favorites,quick,editClaim,pins,toggle,settings,browse,rowMark,markAllRead,seenEvents:()=>read(b.atlas,"feed",{}),
     hud:sum=>sum.cells>1?`<div class="ax-confirm">${esc(L("ART.Life.hexes",{n:sum.cells}))} <button data-action="quickCreate">${esc(L("ART.Life.createHere"))}</button><button data-action="cancelSelection">${esc(L("ART.Cancel"))}</button></div>`:""};
 }

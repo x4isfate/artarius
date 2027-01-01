@@ -1,3 +1,4 @@
+import { mountFrame } from "./gaze-frame.mjs";
 import { activity } from "./life.mjs";
 import { instanceFields } from "./review.mjs";
 import { mountNotes } from "./notes.mjs";
@@ -150,6 +151,7 @@ export function openArticle(ui, start, cell = null) {
       };
       range.oninput();
     }
+    if(dialog.open)mountFrame(dialog);
     draggable(dialog, find("header"));
     dialog.refreshNotes=find(".ar-notes")?mountNotes(find(".ar-notes"),b.sceneId,id):null;
     ui._bind(find(".art-chiprow"));
@@ -290,6 +292,6 @@ export function openArticle(ui, start, cell = null) {
   // Как у окон Foundry: щелчок или фокус поднимает страницу над остальными окнами.
   for (const type of ["pointerdown", "focusin"]) dialog.addEventListener(type, () => raise(dialog), true);
   render();
-  dialog.show();
+  dialog.show();mountFrame(dialog);
   ui.life?.markRead(id);
 }
